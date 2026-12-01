@@ -15,6 +15,21 @@ export const MANDATORY_ACCOUNTING_CC = [
   "louis.berody@gamersorigin.com",
 ] as const;
 
+export const DEFAULT_PROJECT_LEAD_CC = [
+  { email: "h.deboves@gamersorigin.com", name: "Hugo" },
+  { email: "p.samuelson@gamersorigin.com", name: "Paul" },
+] as const;
+
+/**
+ * Legacy fabricated/ghost addresses previously generated from bare first names
+ * ("Souléimane, Louis, Paul"). Always stripped from accounting email CC lists.
+ */
+export const LEGACY_GHOST_EMAILS: ReadonlySet<string> = new Set([
+  "paul@gamersorigin.com",
+  "souleimane@gamersorigin.com",
+  "louis@gamersorigin.com",
+]);
+
 export const USER_ROLE_META: Record<
   UserRole,
   {

@@ -13,6 +13,7 @@ import {
   getAccountingToAddress,
   requiresVigilanceAttestation,
 } from "@/lib/invoices/accounting-email";
+import { normalizeCcList } from "@/lib/invoices/validate";
 import {
   assertInvoiceOwnerAccess,
   buildVisibleInvoicesWhere,
@@ -38,28 +39,51 @@ describe("M9 Cockpit Invoice Dropzone, Vigilance >3k€, Multi-CP, Roles & Accou
       "louis.berody@gamersorigin.com",
     ]);
 
-    const cc = buildAccountingCcEntries({
+    // Legacy bare first names MUST NOT generate ghost emails
+    expect(normalizeCcList("Souléimane, Louis, Paul")).toEqual([]);
+    expect(
+      normalizeCcList(
+        "s.aslam@gamersorigin.com, paul@gamersorigin.com, souleimane@gamersorigin.com, louis@gamersorigin.com"
+      )
+    ).toEqual(["s.aslam@gamersorigin.com"]);
+
+    // Case 1: Paul sends from p.samuelson@gamersorigin.com -> Hugo is in CC, Paul & ghosts are excluded
+    const ccAsPaul = buildAccountingCcEntries({
       projectCollaborators: [
-        { email: "paul@gamersorigin.com", name: "Paul", role: "CHEF_DE_PROJET" },
+        { email: "p.samuelson@gamersorigin.com", name: "Paul", role: "CHEF_DE_PROJET" },
+        { email: "paul@gamersorigin.com", name: "Ghost Paul", role: "MEMBER" },
         { email: "claire@gamersorigin.com", name: "Claire", role: "CHEF_DE_PROJET" },
       ],
       accountingUsers: [
-        { email: "compta@gamersorigin.com", name: "Service Compta" },
         { email: "s.aslam@gamersorigin.com", name: "Souleimane" }, // duplicate test
+        { email: "souleimane@gamersorigin.com", name: "Ghost Souleimane" },
+        { email: "louis@gamersorigin.com", name: "Ghost Louis" },
       ],
-      currentUserEmail: "paul@gamersorigin.com", // duplicate test
+      currentUserEmail: "p.samuelson@gamersorigin.com",
     });
 
-    const emails = cc.map((e) => e.email);
-    expect(emails).toEqual([
+    expect(ccAsPaul.map((e) => e.email)).toEqual([
       "s.aslam@gamersorigin.com",
       "louis.berody@gamersorigin.com",
-      "compta@gamersorigin.com",
-      "paul@gamersorigin.com",
+      "h.deboves@gamersorigin.com",
       "claire@gamersorigin.com",
     ]);
-    expect(cc[0].mandatory).toBe(true);
-    expect(cc[1].mandatory).toBe(true);
+    expect(ccAsPaul[0].mandatory).toBe(true);
+    expect(ccAsPaul[1].mandatory).toBe(true);
+
+    // Case 2: Hugo sends from h.deboves@gamersorigin.com -> Hugo is excluded, Paul is in CC
+    const ccAsHugo = buildAccountingCcEntries({
+      projectCollaborators: [
+        { email: "h.deboves@gamersorigin.com", name: "Hugo", role: "CHEF_DE_PROJET" },
+      ],
+      currentUserEmail: "h.deboves@gamersorigin.com",
+    });
+
+    expect(ccAsHugo.map((e) => e.email)).toEqual([
+      "s.aslam@gamersorigin.com",
+      "louis.berody@gamersorigin.com",
+      "p.samuelson@gamersorigin.com",
+    ]);
   });
 
   it("formats exact accounting email subject & body for single and multi-project invoices", () => {

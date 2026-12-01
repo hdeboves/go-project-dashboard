@@ -1,6 +1,7 @@
 import type { Invoice, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import {
+  LEGACY_GHOST_EMAILS,
   MANDATORY_ACCOUNTING_CC,
   MANDATORY_ACCOUNTING_TO,
 } from "@/lib/auth/roles";
@@ -73,27 +74,23 @@ export function normalizeCcList(rawCc: string): string[] {
     .map((t) => t.trim())
     .filter(Boolean);
 
-  const stripDiacritics = (s: string) =>
-    s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const seen = new Set<string>();
+  const out: string[] = [];
 
-  return tokens.map((token) => {
-    if (token.includes("@")) {
-      const angleIdx = token.indexOf("<");
-      if (angleIdx > 0) {
-        const display = stripDiacritics(token.slice(0, angleIdx)).trim();
-        const addrPart = token.slice(angleIdx);
-        return display ? `${display} ${addrPart}` : addrPart;
-      }
-      return token;
+  for (const token of tokens) {
+    // Only accept real email addresses — never fabricate ghost emails from bare first names!
+    if (!token.includes("@")) continue;
+    const angleMatch = /<([^<>@\s]+@[^<>@\s]+)>/.exec(token);
+    const cleanEmail = (angleMatch ? angleMatch[1] : token).trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) continue;
+    if (LEGACY_GHOST_EMAILS.has(cleanEmail)) continue;
+    if (!seen.has(cleanEmail)) {
+      seen.add(cleanEmail);
+      out.push(cleanEmail);
     }
-    const asciiDisplay = stripDiacritics(token).trim();
-    const localSlug =
-      asciiDisplay
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, ".")
-        .replace(/^\.+|\.+$/g, "") || "team";
-    return `${asciiDisplay || token} <${localSlug}@gamersorigin.com>`;
-  });
+  }
+
+  return out;
 }
 
 async function readSettingSafe(
@@ -247,9 +244,17 @@ export async function validateInvoicePipeline(params: {
   getGoogleGateway: (projectId?: string) => Promise<GoogleWorkspacePort>;
   projectId: string;
   invoiceId: string;
+  currentUserEmail?: string | null;
   rawInput?: unknown;
 }) {
-  const { prisma, getGoogleGateway, projectId, invoiceId, rawInput } = params;
+  const {
+    prisma,
+    getGoogleGateway,
+    projectId,
+    invoiceId,
+    currentUserEmail,
+    rawInput,
+  } = params;
   const input = ValidateInvoiceSchema.parse(rawInput ?? {});
 
   const project = await prisma.project.findUnique({ where: { id: projectId } });
@@ -731,14 +736,19 @@ export async function validateInvoicePipeline(params: {
     }
   }
 
-  const finalCcEntries = buildAccountingCcEntries({
-    projectCollaborators,
-    accountingUsers,
-    extraCc: [
-      ...pennylane.cc,
-      ...(input.ccEmails ?? []),
-    ],
-  });
+  const hasExplicitCcFromUi = Array.isArray(input.ccEmails);
+  const finalCcEntries = hasExplicitCcFromUi
+    ? buildAccountingCcEntries({
+        currentUserEmail,
+        extraCc: input.ccEmails,
+        includeDefaultLeads: false,
+      })
+    : buildAccountingCcEntries({
+        projectCollaborators,
+        accountingUsers,
+        currentUserEmail,
+        extraCc: pennylane.cc,
+      });
   const finalCc = finalCcEntries.map((c) => c.email);
 
   const subject =

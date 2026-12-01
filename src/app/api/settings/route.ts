@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { toErrorResponse } from "@/lib/api-error";
+import {
+  MANDATORY_ACCOUNTING_CC,
+  MANDATORY_ACCOUNTING_TO,
+} from "@/lib/auth/roles";
 import { requireAdminOrBootstrap } from "@/lib/auth/session";
 import { decryptSecret, encryptSecret, maskSecret } from "@/lib/crypto";
 import { computeMissingScopes } from "@/lib/google/oauth";
@@ -13,8 +17,8 @@ import {
 } from "@/lib/google/sandbox-guard";
 import { prisma } from "@/lib/prisma";
 
-const DEFAULT_PENNYLANE_EMAIL = "gamersorigin-8j117x7x@suppliers.pennylane.com";
-const DEFAULT_CC_LIST = "Souléimane, Louis, Paul";
+const DEFAULT_PENNYLANE_EMAIL = MANDATORY_ACCOUNTING_TO;
+const DEFAULT_CC_LIST = MANDATORY_ACCOUNTING_CC.join(", ");
 
 const UpdateSettingsSchema = z.object({
   googleClientId: z.string().optional(),
@@ -95,7 +99,10 @@ export async function GET() {
       },
       pennylane: {
         pennylaneEmail: dbPennylane?.trim() || DEFAULT_PENNYLANE_EMAIL,
-        defaultCcEmails: dbDefaultCc?.trim() || DEFAULT_CC_LIST,
+        defaultCcEmails:
+          dbDefaultCc?.trim() && dbDefaultCc.includes("@")
+            ? dbDefaultCc.trim()
+            : DEFAULT_CC_LIST,
       },
       sandbox: {
         sandboxMode: isSandboxModeEnabled(),

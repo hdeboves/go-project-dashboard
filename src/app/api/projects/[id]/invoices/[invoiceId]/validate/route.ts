@@ -40,6 +40,7 @@ export async function POST(
       getGoogleGateway,
       projectId: id,
       invoiceId,
+      currentUserEmail: currentUser?.email ?? null,
       rawInput: body,
     });
 

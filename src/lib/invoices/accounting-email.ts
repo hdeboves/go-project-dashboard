@@ -1,8 +1,18 @@
 import {
+  DEFAULT_PROJECT_LEAD_CC,
+  LEGACY_GHOST_EMAILS,
   MANDATORY_ACCOUNTING_CC,
   MANDATORY_ACCOUNTING_TO,
 } from "@/lib/auth/roles";
 import { normalizeIsoDate } from "@/lib/shared/format";
+
+function extractCleanEmail(raw: string | null | undefined): string {
+  const trimmed = (raw ?? "").trim();
+  if (!trimmed) return "";
+  const angleMatch = /<([^<>@\s]+@[^<>@\s]+)>/.exec(trimmed);
+  const candidate = (angleMatch ? angleMatch[1] : trimmed).trim().toLowerCase();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(candidate) ? candidate : "";
+}
 
 export const VIGILANCE_THRESHOLD_EUR = 3000;
 
@@ -101,12 +111,18 @@ export function buildAccountingCcEntries(params: {
   accountingUsers?: Array<{ email: string; name?: string | null }>;
   currentUserEmail?: string | null;
   extraCc?: string[];
+  includeDefaultLeads?: boolean;
 }): AccountingCcEntry[] {
   const map = new Map<string, AccountingCcEntry>();
+  const senderEmail = extractCleanEmail(params.currentUserEmail);
 
   const add = (entry: AccountingCcEntry) => {
-    const cleanEmail = entry.email.trim().toLowerCase();
-    if (!cleanEmail || !cleanEmail.includes("@")) return;
+    const cleanEmail = extractCleanEmail(entry.email);
+    if (!cleanEmail) return;
+    // Never include legacy ghost/fabricated addresses
+    if (LEGACY_GHOST_EMAILS.has(cleanEmail)) return;
+    // Never CC the sender themselves (when Paul sends -> exclude Paul; when Hugo sends -> exclude Hugo)
+    if (senderEmail && cleanEmail === senderEmail) return;
     if (!map.has(cleanEmail)) {
       map.set(cleanEmail, { ...entry, email: cleanEmail });
     }
@@ -119,6 +135,17 @@ export function buildAccountingCcEntries(params: {
       source: "MANDATORY_COMPTA",
       mandatory: true,
     });
+  }
+
+  if (params.includeDefaultLeads !== false) {
+    for (const lead of DEFAULT_PROJECT_LEAD_CC) {
+      add({
+        email: lead.email,
+        label: `${lead.name} (Chef de projet)`,
+        source: "PROJECT_PM",
+        mandatory: false,
+      });
+    }
   }
 
   for (const u of params.accountingUsers ?? []) {
@@ -135,15 +162,6 @@ export function buildAccountingCcEntries(params: {
       email: collab.email,
       label: collab.name ? `${collab.name} (Chef de projet)` : "Chef de projet",
       source: "PROJECT_PM",
-      mandatory: false,
-    });
-  }
-
-  if (params.currentUserEmail) {
-    add({
-      email: params.currentUserEmail,
-      label: "Vous",
-      source: "CURRENT_USER",
       mandatory: false,
     });
   }
