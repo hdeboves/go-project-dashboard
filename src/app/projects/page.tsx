@@ -166,6 +166,7 @@ export default function ProjectsPage() {
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [bootstrapping, setBootstrapping] = useState(false);
+  const [bootstrappingCristaline, setBootstrappingCristaline] = useState(false);
   const [creating, setCreating] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [openingId, setOpeningId] = useState<string | null>(null);
@@ -316,6 +317,70 @@ export default function ProjectsPage() {
     }
   }
 
+  async function handleCreateCristaline() {
+    setBootstrappingCristaline(true);
+    setFeedback(null);
+    try {
+      const shouldProvisionDrive = Boolean(shellStatus?.googleConnected);
+      const res = await fetch("/api/projects", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          codeProjet: "326018",
+          client: "Cristaline",
+          nomJeu: "Gaming",
+          category: "JEU",
+          seedBlankTemplates: true,
+          isSandbox: sandboxMode,
+          provisionDrive: shouldProvisionDrive,
+          activateProject: true,
+        }),
+      });
+      const json = (await res.json()) as {
+        error?: string;
+        project?: { id: string };
+        provisioning?: {
+          internalNodesCount?: number;
+          externalNodesCount?: number;
+          workspaceFiles?: {
+            budgetSheetId?: string | null;
+            retroplanningSheetId?: string | null;
+            reportingSheetId?: string | null;
+            weeklyTemplateSlidesId?: string | null;
+            reportingTemplateSlidesId?: string | null;
+          };
+          warnings?: string[];
+        } | null;
+      };
+      if (!res.ok) {
+        setFeedback({
+          type: "error",
+          text:
+            json.error ??
+            "Impossible de créer le projet Cristaline (326018). Vérifiez Google dans Paramètres.",
+        });
+      } else {
+        const filesCreatedCount = json.provisioning?.workspaceFiles
+          ? Object.values(json.provisioning.workspaceFiles).filter(Boolean)
+              .length
+          : 0;
+        const driveDetails = json.provisioning
+          ? ` — ${json.provisioning.internalNodesCount ?? 0} dossiers internes, ${json.provisioning.externalNodesCount ?? 0} dossiers client et ${filesCreatedCount} fichiers Google Workspace créés.`
+          : " — Architecture prête (connectez Google dans Paramètres pour provisionner Drive).";
+        const msg = `Projet Cristaline — Gaming (326018) créé et activé${driveDetails}`;
+        setFeedback({ type: "success", text: msg });
+        showToast(msg);
+        if (json.project?.id) {
+          setActiveProjectId(json.project.id);
+        }
+        await loadProjects();
+        window.dispatchEvent(new CustomEvent("go:shell-refresh"));
+      }
+    } finally {
+      setBootstrappingCristaline(false);
+    }
+  }
+
   async function handleCreateProject(e: React.FormEvent) {
     e.preventDefault();
     setCreating(true);
@@ -335,10 +400,17 @@ export default function ProjectsPage() {
           launchDate: launchDate || undefined,
           isSandbox: sandboxMode,
           provisionDrive,
+          activateProject: true,
         }),
       });
       const json = (await res.json()) as {
         error?: string;
+        project?: { id: string };
+        provisioning?: {
+          internalNodesCount?: number;
+          externalNodesCount?: number;
+          workspaceFiles?: Record<string, string | null>;
+        } | null;
         templatesSeeded?: {
           budgetLinesCount?: number;
           retroTasksCount?: number;
@@ -353,11 +425,21 @@ export default function ProjectsPage() {
         const catLabel = PROJECT_CATEGORY_META[category].label;
         const seededMsg =
           seedBlankTemplates && json.templatesSeeded
-            ? ` (${json.templatesSeeded.budgetLinesCount ?? 0} postes budget vierges + ${json.templatesSeeded.retroTasksCount ?? 0} tâches rétroplanning)`
+            ? ` (${json.templatesSeeded.budgetLinesCount ?? 0} postes budget + ${json.templatesSeeded.retroTasksCount ?? 0} tâches rétro)`
             : "";
-        const msg = `Projet « ${client} — ${nomJeu} » (${catLabel}) créé${seededMsg}.`;
+        const filesCount = json.provisioning?.workspaceFiles
+          ? Object.values(json.provisioning.workspaceFiles).filter(Boolean)
+              .length
+          : 0;
+        const driveMsg = json.provisioning
+          ? ` · ${json.provisioning.internalNodesCount ?? 0}+${json.provisioning.externalNodesCount ?? 0} dossiers Drive & ${filesCount} fichiers Workspace`
+          : "";
+        const msg = `Projet « ${client} — ${nomJeu} » (${catLabel}) créé et activé${seededMsg}${driveMsg}.`;
         setFeedback({ type: "success", text: msg });
         showToast(msg);
+        if (json.project?.id) {
+          setActiveProjectId(json.project.id);
+        }
         setCodeProjet("");
         setClient("");
         setNomJeu("");
@@ -586,6 +668,7 @@ export default function ProjectsPage() {
   }
 
   const hasPilotProject = projects.some((p) => p.codeProjet === "326027");
+  const hasCristalineProject = projects.some((p) => p.codeProjet === "326018");
   const totalAlerts =
     (summary?.totalPendingInvoices ?? 0) + (summary?.totalLateTasks ?? 0);
 
@@ -641,6 +724,22 @@ export default function ProjectsPage() {
             >
               <Rocket className="h-3.5 w-3.5 text-slate-500" />
               {bootstrapping ? "Initialisation..." : "Pilote Caisse d'Épargne"}
+            </button>
+          )}
+
+          {!hasCristalineProject && (
+            <button
+              type="button"
+              disabled={bootstrappingCristaline}
+              onClick={() => void handleCreateCristaline()}
+              data-testid="bootstrap-cristaline-btn"
+              title="Provisionner l'architecture complète Cristaline — Gaming (CP 326018) : 61 dossiers Drive internes, 8 dossiers client [EXT], Budget Sheet, Rétroplanning Sheet et modèles Weekly & Reporting"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100/80 disabled:opacity-50 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200 dark:hover:bg-indigo-500/25"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+              {bootstrappingCristaline
+                ? "Création Cristaline (326018)..."
+                : "Créer Cristaline (326018)"}
             </button>
           )}
 
@@ -790,8 +889,9 @@ export default function ProjectsPage() {
             Créer un nouveau projet
           </h2>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            Les 61 dossiers Google Drive internes et l&apos;espace client sont
-            provisionnés automatiquement.
+            Provisionne automatiquement l&apos;architecture complète (61 dossiers
+            Google Drive internes, 8 dossiers client [EXT], Google Sheets Budget
+            &amp; Rétroplanning et modèles Weekly / Reporting).
           </p>
 
           <div className="mt-4 grid gap-4 md:grid-cols-3">

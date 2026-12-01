@@ -1105,6 +1105,7 @@ export async function pushBudgetToAttachedSheet(params: {
 
   let spreadsheetId = project.budgetSheetId;
   let postesTitle = "Postes de dépenses";
+  let justCreatedSheet = false;
   const warnings: string[] = [];
 
   if (!spreadsheetId) {
@@ -1126,6 +1127,7 @@ export async function pushBudgetToAttachedSheet(params: {
       body: "",
     });
     spreadsheetId = created.id;
+    justCreatedSheet = true;
 
     await upsertBudgetDriveNode(prisma, {
       projectId,
@@ -1141,6 +1143,27 @@ export async function pushBudgetToAttachedSheet(params: {
 
   const sheetData = await readSheetMatrices(gateway, spreadsheetId);
   postesTitle = sheetData.postesTitle || "Postes de dépenses";
+  if (justCreatedSheet && postesTitle !== "Postes de dépenses") {
+    try {
+      await gateway.sheets.batchUpdate({
+        spreadsheetId,
+        requests: [
+          {
+            updateSheetProperties: {
+              properties: {
+                sheetId: sheetData.postesSheetId,
+                title: "Postes de dépenses",
+              },
+              fields: "title",
+            },
+          },
+        ],
+      });
+      postesTitle = "Postes de dépenses";
+    } catch {
+      // Non-fatal: continue writing to the existing first sheet title
+    }
+  }
   const escapedTitle = postesTitle.replace(/'/g, "''");
 
   const layout =

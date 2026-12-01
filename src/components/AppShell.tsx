@@ -7,6 +7,7 @@ import {
   BarChart3,
   Calendar,
   CheckSquare,
+  ChevronDown,
   Eye,
   FileSpreadsheet,
   FolderGit2,
@@ -730,20 +731,45 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 pathname !== "/team" &&
                 pathname !== "/profile" && (
                   <>
-                    <button
-                      type="button"
-                      onClick={() => setMobileOpen(true)}
-                      className="inline-flex max-w-[130px] items-center gap-1 truncate rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200 sm:hidden"
-                      title={`Projet actif : ${activeProject.client} · ${activeProject.nomJeu}`}
-                    >
-                      <span className="truncate">{activeProject.client}</span>
-                    </button>
-                    <Link
-                      href="/"
-                      className="hidden max-w-[260px] truncate font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white sm:inline"
-                    >
-                      {activeProject.client} · {activeProject.nomJeu}
-                    </Link>
+                    {(status?.projects.length ?? 0) > 1 ? (
+                      <div className="relative inline-flex max-w-[240px] items-center sm:max-w-[300px]">
+                        <select
+                          aria-label="Changer de projet rapidement"
+                          data-testid="topbar-project-switcher"
+                          value={status?.activeProjectId ?? activeProject.id}
+                          disabled={switching}
+                          onChange={(e) =>
+                            void handleProjectChange(e.target.value)
+                          }
+                          title="Basculer instantanément d'un projet à l'autre"
+                          className="w-full appearance-none truncate rounded-lg border border-slate-200/80 bg-slate-50/90 py-1 pr-6 pl-2.5 text-xs font-semibold text-slate-700 transition-colors hover:border-indigo-300 hover:bg-white focus:border-indigo-500 focus:outline-none disabled:opacity-60 dark:border-slate-700/80 dark:bg-slate-800/80 dark:text-slate-100 dark:hover:border-indigo-500/60"
+                        >
+                          {(status?.projects ?? []).map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.client} · {p.nomJeu} ({p.codeProjet})
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown className="pointer-events-none absolute top-1/2 right-1.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-500 dark:text-slate-400" />
+                      </div>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setMobileOpen(true)}
+                          className="inline-flex max-w-[130px] items-center gap-1 truncate rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200 sm:hidden"
+                          title={`Projet actif : ${activeProject.client} · ${activeProject.nomJeu}`}
+                        >
+                          <span className="truncate">{activeProject.client}</span>
+                        </button>
+                        <Link
+                          href="/"
+                          className="hidden max-w-[260px] truncate font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white sm:inline"
+                        >
+                          {activeProject.client} · {activeProject.nomJeu}
+                        </Link>
+                      </>
+                    )}
                     <span className="hidden text-slate-300 dark:text-slate-700 sm:inline">
                       /
                     </span>

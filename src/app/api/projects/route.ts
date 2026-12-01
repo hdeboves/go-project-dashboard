@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { toErrorResponse } from "@/lib/api-error";
+import { ACTIVE_PROJECT_COOKIE } from "@/lib/auth/cookies";
 import {
   buildVisibleInvoicesWhere,
   buildVisibleProjectsWhere,
@@ -8,7 +9,6 @@ import {
   toPublicUser,
 } from "@/lib/auth/session";
 import { getGoogleGateway } from "@/lib/container";
-import { provisionProjectTree } from "@/lib/drive/tree-service";
 import { AppHttpError } from "@/lib/errors";
 import {
   SandboxViolationError,
@@ -16,12 +16,15 @@ import {
 } from "@/lib/google/sandbox-guard";
 import { normalizeCp } from "@/lib/isolation/cp-guard";
 import { prisma } from "@/lib/prisma";
+import { provisionCompleteProjectWorkspace } from "@/lib/projects/provision-workspace";
 import { startOfParisTodayUtc } from "@/lib/shared/dates";
 import {
   normalizeProjectCategory,
   seedBlankBudgetForProject,
   seedBlankRetroForProject,
 } from "@/lib/templates/project-templates";
+
+export const maxDuration = 60;
 
 const CreateProjectSchema = z.object({
   codeProjet: z.string().min(2),
@@ -33,6 +36,7 @@ const CreateProjectSchema = z.object({
   isSandbox: z.boolean().optional(),
   provisionDrive: z.boolean().optional(),
   seedBlankTemplates: z.boolean().optional(),
+  activateProject: z.boolean().optional(),
   cloneFromProjectId: z.string().trim().optional(),
   kickoffDate: z.string().trim().optional(),
   launchDate: z.string().trim().optional(),
@@ -594,14 +598,29 @@ export async function POST(req: NextRequest) {
     let provisioningResult: {
       internalNodesCount: number;
       externalNodesCount: number;
+      workspaceFiles?: {
+        budgetSheetId: string | null;
+        retroplanningSheetId: string | null;
+        reportingSheetId: string | null;
+        weeklyTemplateSlidesId: string | null;
+        reportingTemplateSlidesId: string | null;
+      };
+      warnings?: string[];
     } | null = null;
 
     if (gateway) {
       try {
-        const tree = await provisionProjectTree(prisma, gateway.drive, project.id);
+        const workspace = await provisionCompleteProjectWorkspace({
+          prisma,
+          gateway,
+          projectId: project.id,
+          actor: currentUser?.email ?? "user",
+        });
         provisioningResult = {
-          internalNodesCount: tree.internalNodesCount,
-          externalNodesCount: tree.externalNodesCount,
+          internalNodesCount: workspace.internalNodesCount,
+          externalNodesCount: workspace.externalNodesCount,
+          workspaceFiles: workspace.workspaceFiles,
+          warnings: workspace.warnings,
         };
       } catch (err) {
         await prisma.project
@@ -609,6 +628,15 @@ export async function POST(req: NextRequest) {
           .catch(() => undefined);
         throw err;
       }
+    }
+
+    if (body.activateProject && currentUser) {
+      await prisma.user
+        .update({
+          where: { id: currentUser.id },
+          data: { lastActiveProjectId: project.id },
+        })
+        .catch(() => undefined);
     }
 
     await prisma.auditLog.create({
@@ -627,6 +655,7 @@ export async function POST(req: NextRequest) {
           provisionDrive: Boolean(body.provisionDrive),
           seededBudgetLines,
           seededRetroTasks,
+          workspaceFiles: provisioningResult?.workspaceFiles ?? null,
         }),
       },
     });
@@ -635,7 +664,7 @@ export async function POST(req: NextRequest) {
       where: { id: project.id },
     });
 
-    return NextResponse.json(
+    const response = NextResponse.json(
       {
         project: refreshed ?? project,
         provisioning: provisioningResult,
@@ -647,6 +676,17 @@ export async function POST(req: NextRequest) {
       },
       { status: 201 }
     );
+
+    if (body.activateProject) {
+      response.cookies.set(ACTIVE_PROJECT_COOKIE, project.id, {
+        httpOnly: false,
+        sameSite: "lax",
+        path: "/",
+        maxAge: 60 * 60 * 24 * 30,
+      });
+    }
+
+    return response;
   } catch (err) {
     return toErrorResponse(err);
   }

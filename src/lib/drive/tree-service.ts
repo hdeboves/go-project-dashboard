@@ -25,6 +25,22 @@ export const PILOT_SANDBOX_CONFIG = {
   },
 } as const;
 
+export const CRISTALINE_PROJECT_PRESET = {
+  codeProjet: "326018",
+  client: "Cristaline",
+  nomJeu: "Gaming",
+  category: "JEU",
+} as const;
+
+export function buildProjectFilePrefix(project: {
+  codeProjet: string;
+  isSandbox: boolean;
+}): string {
+  return project.isSandbox
+    ? `[PILOTE ${project.codeProjet}]`
+    : `[${project.codeProjet}]`;
+}
+
 export function slugifySegment(value: string): string {
   return value
     .normalize("NFD")
@@ -34,7 +50,7 @@ export function slugifySegment(value: string): string {
     .replace(/^_+|_+$/g, "") || "item";
 }
 
-function buildRootNames(project: {
+export function buildRootNames(project: {
   codeProjet: string;
   client: string;
   nomJeu: string;
@@ -289,6 +305,126 @@ export async function provisionProjectTree(
     project,
     internalNodesCount: codeToNode.size,
     externalNodesCount: extCodeToNode.size,
+  };
+}
+
+export async function provisionProjectTemplateCopies(
+  prisma: PrismaClient,
+  drive: DrivePort,
+  projectId: string
+): Promise<{
+  project: Project;
+  reportingSheetId: string | null;
+  weeklyTemplateSlidesId: string | null;
+  reportingTemplateSlidesId: string | null;
+  warnings: string[];
+}> {
+  let project = await prisma.project.findUnique({ where: { id: projectId } });
+  if (!project) {
+    throw new AppHttpError(404, "PROJECT_NOT_FOUND", "Projet introuvable.");
+  }
+
+  const prefix = buildProjectFilePrefix(project);
+  const templateMappings: Array<{
+    field:
+      | "reportingSheetId"
+      | "weeklyTemplateSlidesId"
+      | "reportingTemplateSlidesId";
+    sourceFileId: string;
+    folderCode: string;
+    fileCode: string;
+    copyName: string;
+    mimeType: string;
+  }> = [
+    {
+      field: "reportingSheetId",
+      sourceFileId: PILOT_SANDBOX_CONFIG.prodTemplates.reportingSheetId,
+      folderCode: "006.2",
+      fileCode: "006.2.sheet",
+      copyName: `${prefix} Reporting ${project.client} - ${project.nomJeu}`,
+      mimeType: "application/vnd.google-apps.spreadsheet",
+    },
+    {
+      field: "weeklyTemplateSlidesId",
+      sourceFileId: PILOT_SANDBOX_CONFIG.prodTemplates.weeklyTemplateSlidesId,
+      folderCode: "003.2",
+      fileCode: "003.2.template",
+      copyName: `${prefix} Template Weekly - ${project.client}`,
+      mimeType: "application/vnd.google-apps.presentation",
+    },
+    {
+      field: "reportingTemplateSlidesId",
+      sourceFileId: PILOT_SANDBOX_CONFIG.prodTemplates.reportingTemplateSlidesId,
+      folderCode: "006.3",
+      fileCode: "006.3.slides",
+      copyName: `${prefix} Reporting - ${project.client}`,
+      mimeType: "application/vnd.google-apps.presentation",
+    },
+  ];
+
+  const warnings: string[] = [];
+  const projectUpdates: Partial<Project> = {};
+
+  await Promise.all(
+    templateMappings.map(async (mapping) => {
+      if (project![mapping.field]) {
+        return;
+      }
+      try {
+        const parentFolderNode = await prisma.driveNode.findFirst({
+          where: { projectId: project!.id, code: mapping.folderCode },
+        });
+        if (!parentFolderNode?.driveFileId) {
+          warnings.push(`Dossier ${mapping.folderCode} introuvable pour ${mapping.copyName}.`);
+          return;
+        }
+
+        const existingChildren = await drive.listChildren(
+          parentFolderNode.driveFileId
+        );
+        const existingCopy = existingChildren.find(
+          (f) => f.name === mapping.copyName && !f.trashed
+        );
+        const copied =
+          existingCopy ??
+          (await drive.copyFile({
+            sourceFileId: mapping.sourceFileId,
+            destinationParentId: parentFolderNode.driveFileId,
+            name: mapping.copyName,
+          }));
+
+        projectUpdates[mapping.field] = copied.id;
+
+        await upsertDriveNodeWithPolicy(prisma, {
+          projectId: project!.id,
+          code: mapping.fileCode,
+          name: mapping.copyName,
+          driveFileId: copied.id,
+          parentNodeId: parentFolderNode.id,
+          isFolder: false,
+          mimeType: mapping.mimeType,
+        });
+      } catch (err) {
+        warnings.push(
+          `Impossible de provisionner ${mapping.copyName} : ${err instanceof Error ? err.message : "erreur inconnue"}`
+        );
+      }
+    })
+  );
+
+  if (Object.keys(projectUpdates).length > 0) {
+    project = await prisma.project.update({
+      where: { id: project.id },
+      data: projectUpdates,
+    });
+  }
+
+  return {
+    project,
+    reportingSheetId: project.reportingSheetId,
+    weeklyTemplateSlidesId: project.weeklyTemplateSlidesId,
+    reportingTemplateSlidesId: project.reportingTemplateSlidesId,
+    warnings,
   };
 }
 

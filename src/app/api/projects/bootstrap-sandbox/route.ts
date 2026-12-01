@@ -6,6 +6,8 @@ import { getGoogleGateway } from "@/lib/container";
 import { bootstrapPilotSandbox } from "@/lib/drive/tree-service";
 import { prisma } from "@/lib/prisma";
 
+export const maxDuration = 60;
+
 export async function POST() {
   try {
     await requireAdminOrBootstrap(prisma);
