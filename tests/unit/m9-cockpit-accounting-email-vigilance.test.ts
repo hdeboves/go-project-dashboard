@@ -6,6 +6,10 @@ import {
   normalizeUserRole,
 } from "@/lib/auth/roles";
 import {
+  appendGmailSignatureToDraftBody,
+  htmlSignatureToPlainText,
+} from "@/lib/google/gmail";
+import {
   buildAccountingCcEntries,
   buildAccountingEmailBody,
   buildAccountingEmailSubject,
@@ -118,6 +122,28 @@ describe("M9 Cockpit Invoice Dropzone, Vigilance >3k€, Multi-CP, Roles & Accou
     ).toBe(
       "Hello,\n\nVous trouverez en pièce jointe la facture de Vertigo Studio pour le 326027 / 326018\n\nMerci"
     );
+
+    // Gmail user HTML signature appended cleanly to both HTML & plain text parts
+    const sigHtml =
+      '<div><b>Paul Samuelson</b><br>Chef de projet &amp; Prod<br>GamersOrigin</div>';
+    expect(htmlSignatureToPlainText(sigHtml)).toBe(
+      "Paul Samuelson\nChef de projet & Prod\nGamersOrigin"
+    );
+    const withSig = appendGmailSignatureToDraftBody({
+      textBody: "Hello,\n\nMerci",
+      signatureHtml: sigHtml,
+    });
+    expect(withSig.textBody).toContain("--\nPaul Samuelson");
+    expect(withSig.htmlBody).toContain("Hello,<br><br>Merci");
+    expect(withSig.htmlBody).toContain('class="gmail_signature"');
+    expect(withSig.htmlBody).toContain(sigHtml);
+
+    // No signature configured -> leaves plain text draft untouched
+    const withoutSig = appendGmailSignatureToDraftBody({
+      textBody: "Hello",
+      signatureHtml: null,
+    });
+    expect(withoutSig).toEqual({ textBody: "Hello", htmlBody: undefined });
   });
 
   it("triggers attestation de vigilance reminder strictly above 3 000 €", () => {

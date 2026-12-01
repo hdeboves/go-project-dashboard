@@ -20,6 +20,79 @@ function encodeRfc2047Subject(subject: string): string {
   return `=?UTF-8?B?${b64}?=`;
 }
 
+function escapeHtmlForEmail(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function plainTextToEmailHtml(text: string): string {
+  const htmlLines = escapeHtmlForEmail(text).replace(/\r?\n/g, "<br>");
+  return `<div dir="ltr">${htmlLines}</div>`;
+}
+
+export function htmlSignatureToPlainText(html: string): string {
+  return html
+    .replace(/<style[\s\S]*?<\/style>/gi, "")
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(?:p|div|tr|li|h[1-6])>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+export function appendGmailSignatureToDraftBody(params: {
+  textBody: string;
+  htmlBody?: string;
+  signatureHtml?: string | null;
+}): { textBody: string; htmlBody?: string } {
+  const sigHtml = (params.signatureHtml ?? "").trim();
+  if (!sigHtml) {
+    return { textBody: params.textBody, htmlBody: params.htmlBody };
+  }
+
+  // Avoid double-appending if caller already injected a Gmail signature block
+  if (params.htmlBody && /class=["'][^"']*gmail_signature/i.test(params.htmlBody)) {
+    return { textBody: params.textBody, htmlBody: params.htmlBody };
+  }
+
+  const sigPlain = htmlSignatureToPlainText(sigHtml);
+  const nextTextBody = sigPlain
+    ? `${params.textBody.trimEnd()}\n\n--\n${sigPlain}`
+    : params.textBody;
+
+  const signatureDiv = `<div class="gmail_signature" dir="ltr" data-smartmail="gmail_signature">${sigHtml}</div>`;
+  let nextHtmlBody: string;
+  if (params.htmlBody) {
+    if (/<\/body>/i.test(params.htmlBody)) {
+      nextHtmlBody = params.htmlBody.replace(
+        /<\/body>/i,
+        `<br><br>${signatureDiv}</body>`
+      );
+    } else {
+      nextHtmlBody = `${params.htmlBody}<br><br>${signatureDiv}`;
+    }
+  } else {
+    nextHtmlBody = `${plainTextToEmailHtml(params.textBody)}<br><br>${signatureDiv}`;
+  }
+
+  return {
+    textBody: nextTextBody,
+    htmlBody: nextHtmlBody,
+  };
+}
+
 function extractParts(
   payload: gmail_v1.Schema$MessagePart | undefined,
   acc: {
@@ -184,6 +257,21 @@ export class GmailAdapter implements GmailPort {
     });
   }
 
+  private async fetchDefaultSignatureHtml(): Promise<string | null> {
+    try {
+      const res = await this.api.users.settings.sendAs.list({ userId: "me" });
+      const aliases = res.data.sendAs ?? [];
+      const preferred =
+        aliases.find((a) => a.isDefault && a.signature?.trim()) ??
+        aliases.find((a) => a.isPrimary && a.signature?.trim()) ??
+        aliases.find((a) => Boolean(a.signature?.trim()));
+      return preferred?.signature?.trim() || null;
+    } catch {
+      // Graceful fallback: never block draft creation if sendAs settings are unavailable
+      return null;
+    }
+  }
+
   async createDraft(params: {
     to: string;
     cc?: string[];
@@ -196,6 +284,15 @@ export class GmailAdapter implements GmailPort {
       content: Buffer;
     }>;
   }): Promise<{ draftId: string; messageId: string | null }> {
+    const signatureHtml = await this.fetchDefaultSignatureHtml();
+    const composed = appendGmailSignatureToDraftBody({
+      textBody: params.textBody,
+      htmlBody: params.htmlBody,
+      signatureHtml,
+    });
+    const effectiveTextBody = composed.textBody;
+    const effectiveHtmlBody = composed.htmlBody;
+
     const stripCrlf = (val: string) => val.replace(/[\r\n]+/g, " ").trim();
     const safeTo = stripCrlf(params.to);
     const safeCc = (params.cc ?? [])
@@ -213,11 +310,11 @@ export class GmailAdapter implements GmailPort {
       Boolean(params.attachments) && (params.attachments?.length ?? 0) > 0;
     let bodySection: string;
 
-    if (!hasAttachments && !params.htmlBody) {
+    if (!hasAttachments && !effectiveHtmlBody) {
       headers.push('Content-Type: text/plain; charset="UTF-8"');
       headers.push("Content-Transfer-Encoding: base64");
-      bodySection = Buffer.from(params.textBody, "utf8").toString("base64");
-    } else if (!hasAttachments && params.htmlBody) {
+      bodySection = Buffer.from(effectiveTextBody, "utf8").toString("base64");
+    } else if (!hasAttachments && effectiveHtmlBody) {
       const altBoundary = `go_alt_${Date.now().toString(16)}`;
       headers.push(
         `Content-Type: multipart/alternative; boundary="${altBoundary}"`
@@ -227,12 +324,12 @@ export class GmailAdapter implements GmailPort {
         'Content-Type: text/plain; charset="UTF-8"',
         "Content-Transfer-Encoding: base64",
         "",
-        Buffer.from(params.textBody, "utf8").toString("base64"),
+        Buffer.from(effectiveTextBody, "utf8").toString("base64"),
         `--${altBoundary}`,
         'Content-Type: text/html; charset="UTF-8"',
         "Content-Transfer-Encoding: base64",
         "",
-        Buffer.from(params.htmlBody, "utf8").toString("base64"),
+        Buffer.from(effectiveHtmlBody, "utf8").toString("base64"),
         `--${altBoundary}--`,
       ].join("\r\n");
     } else {
@@ -242,7 +339,7 @@ export class GmailAdapter implements GmailPort {
       );
 
       const parts: string[] = [];
-      if (params.htmlBody) {
+      if (effectiveHtmlBody) {
         const altBoundary = `go_alt_${Date.now().toString(16)}`;
         parts.push(
           `--${mixedBoundary}`,
@@ -252,12 +349,12 @@ export class GmailAdapter implements GmailPort {
           'Content-Type: text/plain; charset="UTF-8"',
           "Content-Transfer-Encoding: base64",
           "",
-          Buffer.from(params.textBody, "utf8").toString("base64"),
+          Buffer.from(effectiveTextBody, "utf8").toString("base64"),
           `--${altBoundary}`,
           'Content-Type: text/html; charset="UTF-8"',
           "Content-Transfer-Encoding: base64",
           "",
-          Buffer.from(params.htmlBody, "utf8").toString("base64"),
+          Buffer.from(effectiveHtmlBody, "utf8").toString("base64"),
           `--${altBoundary}--`
         );
       } else {
@@ -266,7 +363,7 @@ export class GmailAdapter implements GmailPort {
           'Content-Type: text/plain; charset="UTF-8"',
           "Content-Transfer-Encoding: base64",
           "",
-          Buffer.from(params.textBody, "utf8").toString("base64")
+          Buffer.from(effectiveTextBody, "utf8").toString("base64")
         );
       }
 
