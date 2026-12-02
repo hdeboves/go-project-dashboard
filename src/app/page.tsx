@@ -29,6 +29,7 @@ import {
   CockpitTaskCreator,
   type CockpitTeamUserOption,
 } from "@/components/cockpit/CockpitTaskModal";
+import { Studio3DDiorama } from "@/components/cockpit/Studio3DDiorama";
 import { UpcomingTasksCard } from "@/components/cockpit/UpcomingTasksCard";
 import {
   buildVisibleInvoicesWhere,
@@ -657,6 +658,23 @@ export default async function CommandCenterPage({
             </div>
           </Link>
         </section>
+      )}
+
+      {/* 2B. INTERACTIVE 3D STUDIO DIORAMA */}
+      {activeProject && (
+        <Studio3DDiorama
+          projectName={`${activeProject.client} — ${activeProject.nomJeu}`}
+          codeProjet={activeProject.codeProjet}
+          tasksPct={tasksPct}
+          doneTasks={doneTasks}
+          totalTasks={totalTasks}
+          pendingInvoices={pendingInvoices}
+          tasks={upcomingTasks.map((t) => ({
+            tache: t.tache,
+            owner: t.owner,
+            status: t.status,
+          }))}
+        />
       )}
 
       {/* 3. ACTIONABLE 2-COLUMN COCKPIT (min-w-0 prevents mobile overflow!) */}

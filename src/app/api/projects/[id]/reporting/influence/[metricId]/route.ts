@@ -4,7 +4,10 @@ import { toErrorResponse } from "@/lib/api-error";
 import { assertProjectAccess, getCurrentUser } from "@/lib/auth/session";
 import { AppHttpError } from "@/lib/errors";
 import { prisma } from "@/lib/prisma";
-import { verifyInfluenceMetric } from "@/lib/reporting/influence-service";
+import {
+  refreshInfluenceMetricFromYouTube,
+  verifyInfluenceMetric,
+} from "@/lib/reporting/influence-service";
 
 const PatchInfluenceSchema = z.object({
   views: z.number().nullable().optional(),
@@ -16,6 +19,7 @@ const PatchInfluenceSchema = z.object({
   contentUrl: z.string().nullable().optional(),
   sparkCode: z.string().nullable().optional(),
   verifiedByHuman: z.boolean().optional(),
+  refreshFromYouTube: z.boolean().optional(),
 });
 
 export async function PATCH(
@@ -32,7 +36,14 @@ export async function PATCH(
     }
 
     const body = PatchInfluenceSchema.parse(await req.json());
-    const metric = await verifyInfluenceMetric(prisma, id, metricId, body);
+    const metric = body.refreshFromYouTube
+      ? await refreshInfluenceMetricFromYouTube(
+          prisma,
+          id,
+          metricId,
+          body.contentUrl
+        )
+      : await verifyInfluenceMetric(prisma, id, metricId, body);
 
     return NextResponse.json({
       ok: true,

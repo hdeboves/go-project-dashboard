@@ -49,13 +49,17 @@ interface ShellInfo {
 
 const CATEGORY_FILTERS = [
   { prefix: "ALL", label: "Tous" },
-  { prefix: "001", label: "Budget" },
-  { prefix: "002", label: "Pilotage" },
-  { prefix: "003", label: "Présentations" },
-  { prefix: "004", label: "Production" },
-  { prefix: "005", label: "Admin" },
-  { prefix: "006", label: "Reporting" },
+  { prefix: "001", label: "01. Budget" },
+  { prefix: "002", label: "02. Pilotage" },
+  { prefix: "003", label: "03. Présentations" },
+  { prefix: "004", label: "04. Production" },
+  { prefix: "005", label: "05. Admin" },
+  { prefix: "006", label: "06. Reporting" },
 ];
+
+function formatDisplayDriveCode(code: string): string {
+  return code.replace(/^0(0[1-9])/, "$1");
+}
 
 export default function DrivePage() {
   const [projectId, setProjectId] = useState<string | null>(null);
@@ -525,8 +529,8 @@ export default function DrivePage() {
                                 : "text-indigo-400"
                         }`}
                       />
-                      <span className="shrink-0 font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                        {node.code}
+                      <span className="shrink-0 font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+                        {formatDisplayDriveCode(node.code)}
                       </span>
                       <span
                         title={node.name}

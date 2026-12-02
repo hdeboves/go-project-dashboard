@@ -803,3 +803,84 @@ export async function provisionTalentFolders(
 
   return { talentName, slug, createdNodes };
 }
+
+/**
+ * Migrates existing projects that still have legacy "00X..." Drive folder names
+ * to the canonical "0X..." naming both in PostgreSQL and in-place on Google Drive.
+ */
+export async function normalizeLegacyDriveFolderNames(
+  prisma: PrismaClient,
+  drive: DrivePort | null,
+  projectId: string
+): Promise<{ updatedDbCount: number; renamedDriveCount: number }> {
+  const canonicalByCode = new Map<string, string>();
+  for (const item of INTERNAL_FOLDER_TREE) {
+    canonicalByCode.set(item.code, item.name);
+  }
+  for (const item of EXTERNAL_MIRROR_TREE) {
+    canonicalByCode.set(item.code, item.name);
+  }
+
+  const nodes = await prisma.driveNode.findMany({
+    where: { projectId, isFolder: true },
+    select: { id: true, code: true, name: true, driveFileId: true },
+  });
+
+  const legacyNodes = nodes
+    .map((node) => {
+      const canonical = canonicalByCode.get(node.code);
+      if (canonical && node.name !== canonical && /^00[1-9]/.test(node.name)) {
+        return { node, targetName: canonical };
+      }
+      if (/^00[1-9]\./.test(node.name)) {
+        return { node, targetName: node.name.slice(1) };
+      }
+      return null;
+    })
+    .filter(
+      (entry): entry is { node: (typeof nodes)[number]; targetName: string } =>
+        entry !== null
+    );
+
+  if (legacyNodes.length === 0) {
+    return { updatedDbCount: 0, renamedDriveCount: 0 };
+  }
+
+  let updatedDbCount = 0;
+  let renamedDriveCount = 0;
+
+  // Rename in Google Drive in bounded batches of 6 (best-effort; never blocks UI)
+  if (drive) {
+    const batchSize = 6;
+    for (let i = 0; i < legacyNodes.length; i += batchSize) {
+      const batch = legacyNodes.slice(i, i + batchSize);
+      await Promise.all(
+        batch.map(async ({ node, targetName }) => {
+          if (!node.driveFileId) return;
+          try {
+            await drive.updateFile({
+              fileId: node.driveFileId,
+              name: targetName,
+            });
+            renamedDriveCount++;
+          } catch {
+            // Non-fatal: e.g. immutable PROD folder or offline Drive
+          }
+        })
+      );
+    }
+  }
+
+  // Update DriveNode names in PostgreSQL
+  await Promise.all(
+    legacyNodes.map(async ({ node, targetName }) => {
+      await prisma.driveNode.update({
+        where: { id: node.id },
+        data: { name: targetName },
+      });
+      updatedDbCount++;
+    })
+  );
+
+  return { updatedDbCount, renamedDriveCount };
+}

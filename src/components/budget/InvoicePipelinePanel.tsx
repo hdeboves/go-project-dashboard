@@ -13,6 +13,7 @@ import {
   Upload,
 } from "lucide-react";
 import { useState } from "react";
+import { BudgetLinePicker } from "@/components/budget/BudgetLinePicker";
 import {
   type BudgetLineDto,
   type InvoiceDto,
@@ -792,26 +793,25 @@ export function InvoicePipelinePanel({
                             >
                               Poste budgétaire
                             </label>
-                            <select
-                              id={`inv-line-${inv.id}`}
+                            <BudgetLinePicker
+                              inputId={`inv-line-${inv.id}`}
+                              projectId={projectId}
+                              lines={budgetLines}
                               value={edits.budgetLineId}
                               disabled={isBlocked}
-                              onChange={(e) =>
-                                updateEdit(inv, "budgetLineId", e.target.value)
+                              onChange={(lineId) =>
+                                updateEdit(inv, "budgetLineId", lineId)
                               }
-                              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                            >
-                              <option value="">— Choisir un poste —</option>
-                              {budgetLines.map((line) => {
-                                const rem = line.preOpTotalHt - line.postOpTotalHt;
-                                return (
-                                  <option key={line.id} value={line.id}>
-                                    {line.category} — {line.objet} (Reste :{" "}
-                                    {formatEur(rem)})
-                                  </option>
-                                );
-                              })}
-                            </select>
+                              onLineCreated={() => {
+                                void onRefresh();
+                              }}
+                              suggestedObjet={
+                                edits.prestationLabel || edits.vendorName
+                              }
+                              suggestedAmountHt={
+                                Number(edits.amountHt) || undefined
+                              }
+                            />
                             {(() => {
                               const picked = budgetLines.find(
                                 (l) => l.id === edits.budgetLineId

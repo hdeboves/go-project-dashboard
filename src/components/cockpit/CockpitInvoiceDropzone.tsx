@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { BudgetLinePicker } from "@/components/budget/BudgetLinePicker";
 import {
   evaluateInvoiceVerificationWarnings,
   normalizeProjectCodesList,
@@ -1524,22 +1525,15 @@ export function CockpitInvoiceDropzone({
                         <label className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                           Poste budgétaire *
                         </label>
-                        <select
+                        <BudgetLinePicker
+                          projectId={project.id}
+                          lines={budgetLines}
                           value={budgetLineId}
-                          onChange={(e) => setBudgetLineId(e.target.value)}
-                          className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs text-slate-900 focus:border-rose-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                        >
-                          <option value="">— Choisir un poste —</option>
-                          {budgetLines.map((line) => (
-                            <option key={line.id} value={line.id}>
-                              {line.category} — {line.objet} (Reste :{" "}
-                              {formatEur(
-                                line.preOpTotalHt - line.postOpTotalHt
-                              )}
-                              )
-                            </option>
-                          ))}
-                        </select>
+                          onChange={setBudgetLineId}
+                          onLineCreated={() => router.refresh()}
+                          suggestedObjet={prestationLabel || vendorName}
+                          suggestedAmountHt={Number(amountHt) || undefined}
+                        />
                       </div>
 
                       {quotes.length > 0 && (
@@ -2093,12 +2087,23 @@ export function CockpitInvoiceDropzone({
                         <ExternalLink className="h-3 w-3" />
                       </a>
                     </div>
-                    <iframe
-                      key={selectedDriveFile.id}
-                      src={selectedDriveFile.previewUrl}
-                      title={selectedDriveFile.name}
-                      className="h-full w-full flex-1 border-0"
-                    />
+                    {selectedDriveFile.mimeType.startsWith("image/") ? (
+                      <div className="flex flex-1 items-center justify-center overflow-auto p-4">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={selectedDriveFile.previewUrl}
+                          alt={selectedDriveFile.name}
+                          className="max-h-full max-w-full rounded-lg object-contain shadow-sm"
+                        />
+                      </div>
+                    ) : (
+                      <iframe
+                        key={selectedDriveFile.id}
+                        src={selectedDriveFile.previewUrl}
+                        title={selectedDriveFile.name}
+                        className="h-full w-full flex-1 border-0 bg-white dark:bg-slate-950"
+                      />
+                    )}
                   </>
                 ) : (
                   <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-xs text-slate-500 dark:text-slate-400">

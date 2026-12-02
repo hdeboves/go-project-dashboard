@@ -26,7 +26,7 @@ export type InfluencePlatform = (typeof INFLUENCE_PLATFORMS)[number];
 
 export const PLATFORM_LABELS: Record<InfluencePlatform, string> = {
   TIKTOK: "TikTok",
-  YOUTUBE_SHORTS: "YouTube Shorts",
+  YOUTUBE_SHORTS: "YouTube / Shorts",
   INSTAGRAM: "Instagram",
   SNAPCHAT: "Snapchat",
 };

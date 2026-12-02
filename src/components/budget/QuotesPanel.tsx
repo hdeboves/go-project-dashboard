@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { BudgetLinePicker } from "@/components/budget/BudgetLinePicker";
 import {
   type BudgetLineDto,
   type InvoiceDto,
@@ -408,18 +409,19 @@ export function QuotesPanel({
               <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
                 Poste budgétaire
               </label>
-              <select
+              <BudgetLinePicker
+                projectId={projectId}
+                lines={budgetLines}
                 value={budgetLineId}
-                onChange={(e) => setBudgetLineId(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-              >
-                <option value="">— Optionnel —</option>
-                {budgetLines.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.category} — {l.objet}
-                  </option>
-                ))}
-              </select>
+                optional
+                onChange={setBudgetLineId}
+                onLineCreated={() => {
+                  void onRefresh();
+                }}
+                suggestedObjet={description || vendorName}
+                suggestedAmountHt={Number(amountHt) || undefined}
+                placeholder="— Optionnel : choisir ou créer un poste —"
+              />
             </div>
           </div>
 

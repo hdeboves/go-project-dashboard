@@ -72,7 +72,7 @@ export async function GET(
               modifiedTime: f.modifiedTime ?? null,
               webViewLink:
                 f.webViewLink || `https://drive.google.com/file/d/${f.id}/view`,
-              previewUrl: `https://drive.google.com/file/d/${f.id}/preview`,
+              previewUrl: `/api/projects/${id}/invoices/drive-folder/${encodeURIComponent(f.id)}#toolbar=1&navpanes=0`,
               isAttestation,
               sequenceNumber: isAttestation
                 ? null
@@ -121,8 +121,8 @@ export async function GET(
     const fallbackFiles: DriveInvoiceFolderItem[] = dbInvoices.map((inv) => {
       const name = inv.renamedFilename || inv.originalFilename;
       const previewUrl = inv.driveFileId
-        ? `https://drive.google.com/file/d/${inv.driveFileId}/preview`
-        : `/api/projects/${id}/invoices/${inv.id}/preview`;
+        ? `/api/projects/${id}/invoices/drive-folder/${encodeURIComponent(inv.driveFileId)}#toolbar=1&navpanes=0`
+        : `/api/projects/${id}/invoices/${inv.id}/preview#toolbar=1&navpanes=0`;
       const webViewLink = inv.driveFileId
         ? `https://drive.google.com/file/d/${inv.driveFileId}/view`
         : `/api/projects/${id}/invoices/${inv.id}/preview`;

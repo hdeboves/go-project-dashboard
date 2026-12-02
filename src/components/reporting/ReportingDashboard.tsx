@@ -28,6 +28,10 @@ import {
   computeInteractions,
   formatFrenchInteger,
 } from "@/lib/reporting/types";
+import {
+  extractYouTubeVideoId,
+  isYouTubeUrl,
+} from "@/lib/reporting/youtube-fetcher";
 
 interface ShellStatus {
   activeProjectId: string | null;
@@ -221,6 +225,9 @@ export function ReportingDashboard() {
   const [infDriveFileId, setInfDriveFileId] = useState("");
   const [driveCandidates, setDriveCandidates] = useState<DriveCandidate[]>([]);
   const [uploadingInfluence, setUploadingInfluence] = useState(false);
+  const [refreshingYoutubeId, setRefreshingYoutubeId] = useState<string | null>(
+    null
+  );
 
   const [verbatims, setVerbatims] = useState<VerbatimItem[]>([]);
   const [verbHandle, setVerbHandle] = useState("");
@@ -532,17 +539,20 @@ export function ReportingDashboard() {
   async function handleInfluenceUpload() {
     if (!projectId) return;
     const cleanTalent = infTalent.trim();
-    if (!cleanTalent) {
+    const cleanUrl = infContentUrl.trim();
+    const isDirectYouTube = !infFile && !infDriveFileId && isYouTubeUrl(cleanUrl);
+
+    if (!cleanTalent && !isDirectYouTube) {
       setErrorBanner({
         kind: "error",
         text: "Indiquez le nom du talent avant d'analyser.",
       });
       return;
     }
-    if (!infFile && !infDriveFileId) {
+    if (!infFile && !infDriveFileId && !isDirectYouTube) {
       setErrorBanner({
         kind: "error",
-        text: "Choisissez une capture image ou un fichier Drive.",
+        text: "Choisissez une capture image, un fichier Drive, ou collez un lien vidéo YouTube.",
       });
       return;
     }
@@ -556,7 +566,7 @@ export function ReportingDashboard() {
         form.append("file", infFile);
         form.append("talentName", cleanTalent);
         form.append("platform", infPlatform);
-        if (infContentUrl.trim()) form.append("contentUrl", infContentUrl.trim());
+        if (cleanUrl) form.append("contentUrl", cleanUrl);
         if (infSparkCode.trim()) form.append("sparkCode", infSparkCode.trim());
         res = await fetch(`/api/projects/${projectId}/reporting/influence`, {
           method: "POST",
@@ -567,10 +577,10 @@ export function ReportingDashboard() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            driveFileId: infDriveFileId,
+            driveFileId: infDriveFileId || undefined,
             talentName: cleanTalent,
-            platform: infPlatform,
-            contentUrl: infContentUrl.trim() || undefined,
+            platform: isDirectYouTube ? "YOUTUBE_SHORTS" : infPlatform,
+            contentUrl: cleanUrl || undefined,
             sparkCode: infSparkCode.trim() || undefined,
           }),
         });
@@ -593,11 +603,58 @@ export function ReportingDashboard() {
       }
       setInfFile(null);
       setInfDriveFileId("");
+      if (isDirectYouTube) {
+        setInfContentUrl("");
+      }
       setSuccessBanner(
-        `Capture lue pour ${cleanTalent}. Vérifiez les chiffres ci-dessous puis validez.`
+        isDirectYouTube
+          ? `Performances YouTube récupérées pour ${json.metric?.talentName ?? (cleanTalent || "la vidéo")}. Vérifiez puis validez.`
+          : `Capture lue pour ${cleanTalent}. Vérifiez les chiffres ci-dessous puis validez.`
       );
     } finally {
       setUploadingInfluence(false);
+    }
+  }
+
+  async function handleRefreshYouTubeMetric(metricId: string) {
+    if (!projectId) return;
+    const draft = metricDrafts[metricId];
+    setRefreshingYoutubeId(metricId);
+    setErrorBanner(null);
+    setSuccessBanner(null);
+    try {
+      const res = await fetch(
+        `/api/projects/${projectId}/reporting/influence/${metricId}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            refreshFromYouTube: true,
+            contentUrl: draft?.contentUrl?.trim() || undefined,
+          }),
+        }
+      );
+      const json = (await res.json()) as {
+        error?: string;
+        code?: string;
+        metric?: InfluenceMetricItem;
+      };
+      if (!res.ok) {
+        handleApiFailure(res.status, json);
+        return;
+      }
+      if (json.metric) {
+        setInfluenceMetrics((prev) =>
+          prev.map((m) => (m.id === metricId ? json.metric! : m))
+        );
+        setMetricDrafts((prev) => ({
+          ...prev,
+          [metricId]: metricToDraft(json.metric!),
+        }));
+      }
+      setSuccessBanner("Statistiques YouTube rafraîchies en direct.");
+    } finally {
+      setRefreshingYoutubeId(null);
     }
   }
 
@@ -1217,11 +1274,11 @@ export function ReportingDashboard() {
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4 dark:border-slate-800/80">
             <div>
               <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-                Captures WhatsApp Influence
+                Influence · Captures &amp; Liens YouTube
               </h2>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                L&apos;IA lit automatiquement les vues, likes et partages — vous
-                validez côte à côte.
+                Déposez une capture WhatsApp (IA) ou collez directement un lien
+                vidéo YouTube / Shorts pour lire les vues, likes et commentaires.
               </p>
             </div>
             <button
@@ -1276,15 +1333,26 @@ export function ReportingDashboard() {
 
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                Lien vidéo
+                Lien vidéo (YouTube direct)
               </label>
               <input
                 type="text"
                 value={infContentUrl}
-                onChange={(e) => setInfContentUrl(e.target.value)}
-                placeholder="https://..."
+                onChange={(e) => {
+                  const nextUrl = e.target.value;
+                  setInfContentUrl(nextUrl);
+                  if (isYouTubeUrl(nextUrl)) {
+                    setInfPlatform("YOUTUBE_SHORTS");
+                  }
+                }}
+                placeholder="https://youtube.com/watch?v=... ou /shorts/..."
                 className="w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 dark:border-slate-800 dark:bg-[#111827] dark:text-white"
               />
+              {isYouTubeUrl(infContentUrl) && !infFile && !infDriveFileId && (
+                <p className="mt-1 text-[10.5px] font-semibold text-emerald-600 dark:text-emerald-400">
+                  Lien YouTube détecté · lecture directe sans capture
+                </p>
+              )}
             </div>
 
             <div>
@@ -1340,10 +1408,14 @@ export function ReportingDashboard() {
                 disabled={uploadingInfluence || !projectId}
                 onClick={() => void handleInfluenceUpload()}
                 data-testid="influence-extract-btn"
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                className="go-btn-primary go-tactile inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-50"
               >
                 <Sparkles className="h-3.5 w-3.5" />
-                {uploadingInfluence ? "Lecture..." : "Lire la capture"}
+                {uploadingInfluence
+                  ? "Lecture..."
+                  : isYouTubeUrl(infContentUrl) && !infFile && !infDriveFileId
+                    ? "Lire les stats YouTube"
+                    : "Lire la capture"}
               </button>
             </div>
           </div>
@@ -1377,8 +1449,14 @@ export function ReportingDashboard() {
                 .map((m) => {
                 const draft = metricDrafts[m.id] ?? metricToDraft(m);
                 const confidenceMap = parseConfidenceMap(m.confidenceJson);
+                const youtubeInfo = extractYouTubeVideoId(
+                  draft.contentUrl || m.contentUrl
+                );
+                const isDirectYouTubeCard =
+                  Boolean(youtubeInfo) &&
+                  Boolean(m.confidenceJson?.includes('"source":"youtube_'));
                 const previewSrc =
-                  m.rawFileId && projectId
+                  m.rawFileId && projectId && !isDirectYouTubeCard
                     ? `/api/projects/${projectId}/reporting/preview/${m.rawFileId}`
                     : null;
                 const platLabel =
@@ -1434,6 +1512,24 @@ export function ReportingDashboard() {
                           alt={`Capture ${m.talentName}`}
                           className="max-h-64 w-auto rounded object-contain"
                         />
+                      ) : youtubeInfo ? (
+                        <a
+                          href={youtubeInfo.canonicalUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="group relative block w-full overflow-hidden rounded-lg"
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={youtubeInfo.thumbnailUrl}
+                            alt={`Miniature YouTube ${m.talentName}`}
+                            className="aspect-video w-full rounded-lg object-cover transition-transform duration-200 group-hover:scale-[1.02]"
+                          />
+                          <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 group-hover:underline dark:text-indigo-400">
+                            Ouvrir la vidéo sur YouTube
+                            <ExternalLink className="h-3 w-3" />
+                          </span>
+                        </a>
                       ) : (
                         <div className="py-10 text-xs text-slate-400">
                           Aperçu indisponible
@@ -1510,7 +1606,22 @@ export function ReportingDashboard() {
                         })}
                       </div>
 
-                      <div className="flex justify-end">
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        {youtubeInfo && (
+                          <button
+                            type="button"
+                            disabled={refreshingYoutubeId === m.id}
+                            onClick={() => void handleRefreshYouTubeMetric(m.id)}
+                            className="go-tactile inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/80 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25"
+                          >
+                            <RefreshCw
+                              className={`h-3.5 w-3.5 ${refreshingYoutubeId === m.id ? "animate-spin" : ""}`}
+                            />
+                            {refreshingYoutubeId === m.id
+                              ? "Lecture YouTube..."
+                              : "Rafraîchir YouTube"}
+                          </button>
+                        )}
                         <button
                           type="button"
                           disabled={savingMetricId === m.id}

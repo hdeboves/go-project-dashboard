@@ -4,7 +4,10 @@ import { assertProjectAccess, getCurrentUser } from "@/lib/auth/session";
 import { getGoogleGateway } from "@/lib/container";
 import { getSyncPolicy, isRetroplanningNodeCode } from "@/lib/drive/sync-policy";
 import { refreshProjectDriveDrift } from "@/lib/drive/sync-service";
-import { provisionProjectTree } from "@/lib/drive/tree-service";
+import {
+  normalizeLegacyDriveFolderNames,
+  provisionProjectTree,
+} from "@/lib/drive/tree-service";
 import { AppHttpError } from "@/lib/errors";
 import { prisma } from "@/lib/prisma";
 
@@ -22,9 +25,33 @@ export async function GET(
     }
 
     const refresh = req.nextUrl.searchParams.get("refresh") === "1";
+    let drivePort: Awaited<ReturnType<typeof getGoogleGateway>>["drive"] | null =
+      null;
     if (refresh) {
       const gateway = await getGoogleGateway(id);
+      drivePort = gateway.drive;
       await refreshProjectDriveDrift(prisma, gateway.drive, id);
+    }
+
+    // Automatically migrate any legacy "00X..." folder names to "0X..." in DB and Google Drive
+    const hasLegacyNames = await prisma.driveNode.findFirst({
+      where: {
+        projectId: id,
+        isFolder: true,
+        name: { startsWith: "00" },
+      },
+      select: { id: true },
+    });
+    if (hasLegacyNames) {
+      if (!drivePort) {
+        try {
+          const gateway = await getGoogleGateway(id);
+          drivePort = gateway.drive;
+        } catch {
+          drivePort = null;
+        }
+      }
+      await normalizeLegacyDriveFolderNames(prisma, drivePort, id);
     }
 
     const nodes = await prisma.driveNode.findMany({

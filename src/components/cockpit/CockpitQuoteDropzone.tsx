@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { BudgetLinePicker } from "@/components/budget/BudgetLinePicker";
 import type {
   CockpitBudgetLineOption,
   CockpitProjectRef,
@@ -25,7 +26,7 @@ import {
   requiresVigilanceAttestation,
 } from "@/lib/invoices/accounting-email";
 import { buildValidatedInvoiceFilename } from "@/lib/shared/filenames";
-import { formatEur, normalizeIsoDate } from "@/lib/shared/format";
+import { normalizeIsoDate } from "@/lib/shared/format";
 import { showToast } from "@/lib/toast";
 
 interface StagedQuoteItem {
@@ -910,19 +911,15 @@ export function CockpitQuoteDropzone({
                     <label className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                       Poste budgétaire *
                     </label>
-                    <select
+                    <BudgetLinePicker
+                      projectId={project.id}
+                      lines={budgetLines}
                       value={budgetLineId}
-                      onChange={(e) => setBudgetLineId(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                    >
-                      <option value="">— Choisir un poste —</option>
-                      {budgetLines.map((line) => (
-                        <option key={line.id} value={line.id}>
-                          {line.category} — {line.objet} (Reste :{" "}
-                          {formatEur(line.preOpTotalHt - line.postOpTotalHt)})
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setBudgetLineId}
+                      onLineCreated={() => router.refresh()}
+                      suggestedObjet={description || vendorName}
+                      suggestedAmountHt={Number(amountHt) || undefined}
+                    />
                   </div>
 
                   {/* > 3 000 € HT Attestation de Vigilance Reminder & Drive Upload */}

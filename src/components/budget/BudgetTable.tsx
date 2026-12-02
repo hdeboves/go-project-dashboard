@@ -35,6 +35,7 @@ import {
   round2,
   toResourceTypeOption,
 } from "@/lib/budget/calculator";
+import { BUDGET_SIMPLE_CATEGORIES } from "@/lib/budget/categories";
 import { showToast } from "@/lib/toast";
 
 interface BudgetTableProps {
@@ -1100,7 +1101,9 @@ export function BudgetTable({
                       className="w-full rounded-md border border-indigo-200 bg-white px-2 py-0.5 text-[10px] font-bold tracking-wide text-indigo-700 uppercase focus:border-indigo-500 focus:outline-none dark:border-indigo-500/30 dark:bg-slate-900 dark:text-indigo-300"
                     />
                     <datalist id="budget-categories-datalist">
-                      {allCategories.map((cat) => (
+                      {Array.from(
+                        new Set([...BUDGET_SIMPLE_CATEGORIES, ...allCategories])
+                      ).map((cat) => (
                         <option key={cat} value={cat} />
                       ))}
                     </datalist>

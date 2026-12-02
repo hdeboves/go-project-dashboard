@@ -23,6 +23,10 @@ import {
   getTalentPlatformDriveCode,
   normalizeInfluencePlatform,
 } from "@/lib/reporting/types";
+import {
+  fetchYouTubeVideoStats,
+  isYouTubeUrl,
+} from "@/lib/reporting/youtube-fetcher";
 
 export type SupportedImageMime = "image/png" | "image/jpeg" | "image/webp";
 
@@ -322,6 +326,15 @@ export async function ingestInfluenceScreenshot(
   const project = await prisma.project.findUnique({ where: { id: projectId } });
   if (!project) {
     throw new AppHttpError(404, "PROJECT_NOT_FOUND", "Projet introuvable.");
+  }
+
+  // Direct YouTube video URL ingestion (no screenshot required!)
+  if (
+    !input.fileBuffer &&
+    !input.driveFileId?.trim() &&
+    isYouTubeUrl(input.contentUrl)
+  ) {
+    return ingestYouTubeVideoMetric(prisma, project, input);
   }
 
   const talentName = input.talentName.trim();
@@ -707,4 +720,211 @@ export async function verifyInfluenceMetric(
   });
 
   return updated;
+}
+
+async function ingestYouTubeVideoMetric(
+  prisma: PrismaClient,
+  project: { id: string; codeProjet: string },
+  input: IngestInfluenceInput
+): Promise<{
+  metric: InfluenceMetric;
+  rawFile: ReportingRawFile;
+}> {
+  const url = input.contentUrl?.trim() ?? "";
+  let stats;
+  try {
+    stats = await fetchYouTubeVideoStats(url);
+  } catch (err) {
+    throw new AppHttpError(
+      400,
+      "YOUTUBE_FETCH_FAILED",
+      err instanceof Error
+        ? err.message
+        : "Impossible de lire les statistiques de cette vidéo YouTube."
+    );
+  }
+
+  const talentName = input.talentName.trim() || stats.channelName || "YouTube";
+
+  try {
+    assertNoCpConflict(
+      project.codeProjet,
+      null,
+      [talentName, url, stats.title, input.sparkCode ?? ""].join(" ")
+    );
+  } catch (err) {
+    if (err instanceof CpConflictError) {
+      await prisma.auditLog.create({
+        data: {
+          projectId: project.id,
+          actor: "system:cp-guard",
+          action: "CP_CONFLICT_BLOCKED",
+          targetType: "INFLUENCE_YOUTUBE",
+          targetId: stats.videoId,
+          detailsJson: JSON.stringify(err.result),
+        },
+      });
+    }
+    throw err;
+  }
+
+  const views = normalizeOptionalInt(stats.views);
+  const likes = normalizeOptionalInt(stats.likes);
+  const comments = normalizeOptionalInt(stats.comments);
+  const engagementRate = computeEngagementRate({
+    views,
+    likes,
+    comments,
+    shares: null,
+    reposts: null,
+    saves: null,
+  });
+
+  let parsedPublishedAt: Date | null = null;
+  const dateSource = input.publishedAt || stats.publishedAt;
+  if (dateSource) {
+    const dt = new Date(dateSource);
+    if (!Number.isNaN(dt.getTime())) parsedPublishedAt = dt;
+  }
+
+  const rawFile = await prisma.reportingRawFile.create({
+    data: {
+      projectId: project.id,
+      sourceType: "YOUTUBE_URL",
+      talentName,
+      platform: "YOUTUBE_SHORTS",
+      driveFileId: null,
+      processed: true,
+    },
+  });
+
+  const metric = await prisma.influenceMetric.create({
+    data: {
+      projectId: project.id,
+      rawFileId: rawFile.id,
+      talentName,
+      platform: "YOUTUBE_SHORTS",
+      contentUrl: stats.canonicalUrl,
+      sparkCode: input.sparkCode?.trim() || null,
+      publishedAt: parsedPublishedAt,
+      views,
+      likes,
+      comments,
+      shares: null,
+      reposts: null,
+      saves: null,
+      engagementRate,
+      confidenceJson: JSON.stringify({
+        views: views !== null ? 1 : 0.4,
+        likes: likes !== null ? 1 : 0.4,
+        comments: comments !== null ? 1 : 0.4,
+        videoTitle: stats.title,
+        channelName: stats.channelName,
+        videoId: stats.videoId,
+        source: stats.source,
+      }),
+      verifiedByHuman: false,
+    },
+  });
+
+  await prisma.auditLog.create({
+    data: {
+      projectId: project.id,
+      actor: "user",
+      action: "INFLUENCE_YOUTUBE_FETCHED",
+      targetType: "INFLUENCE_METRIC",
+      targetId: metric.id,
+      detailsJson: JSON.stringify({
+        talentName,
+        videoId: stats.videoId,
+        title: stats.title,
+        views,
+        likes,
+        comments,
+        engagementRate,
+        source: stats.source,
+      }),
+    },
+  });
+
+  return { metric, rawFile };
+}
+
+export async function refreshInfluenceMetricFromYouTube(
+  prisma: PrismaClient,
+  projectId: string,
+  metricId: string,
+  overrideUrl?: string | null
+): Promise<InfluenceMetric> {
+  const existing = await prisma.influenceMetric.findUnique({
+    where: { id: metricId },
+  });
+  if (!existing || existing.projectId !== projectId) {
+    throw new AppHttpError(
+      404,
+      "INFLUENCE_METRIC_NOT_FOUND",
+      "Métrique Influence introuvable pour ce projet."
+    );
+  }
+
+  const targetUrl = (overrideUrl ?? existing.contentUrl ?? "").trim();
+  if (!isYouTubeUrl(targetUrl)) {
+    throw new AppHttpError(
+      400,
+      "INVALID_YOUTUBE_URL",
+      "Aucun lien YouTube valide renseigné sur cette ligne."
+    );
+  }
+
+  let stats;
+  try {
+    stats = await fetchYouTubeVideoStats(targetUrl);
+  } catch (err) {
+    throw new AppHttpError(
+      400,
+      "YOUTUBE_FETCH_FAILED",
+      err instanceof Error
+        ? err.message
+        : "Impossible de rafraîchir les stats YouTube."
+    );
+  }
+
+  const nextViews = stats.views ?? existing.views;
+  const nextLikes = stats.likes ?? existing.likes;
+  const nextComments = stats.comments ?? existing.comments;
+  const engagementRate = computeEngagementRate({
+    views: nextViews,
+    likes: nextLikes,
+    comments: nextComments,
+    shares: existing.shares,
+    reposts: existing.reposts,
+    saves: existing.saves,
+  });
+
+  let parsedPublishedAt = existing.publishedAt;
+  if (!parsedPublishedAt && stats.publishedAt) {
+    const dt = new Date(stats.publishedAt);
+    if (!Number.isNaN(dt.getTime())) parsedPublishedAt = dt;
+  }
+
+  return prisma.influenceMetric.update({
+    where: { id: existing.id },
+    data: {
+      contentUrl: stats.canonicalUrl,
+      publishedAt: parsedPublishedAt,
+      views: nextViews,
+      likes: nextLikes,
+      comments: nextComments,
+      engagementRate,
+      confidenceJson: JSON.stringify({
+        views: nextViews !== null ? 1 : 0.4,
+        likes: nextLikes !== null ? 1 : 0.4,
+        comments: nextComments !== null ? 1 : 0.4,
+        videoTitle: stats.title,
+        channelName: stats.channelName,
+        videoId: stats.videoId,
+        source: stats.source,
+      }),
+    },
+  });
 }
