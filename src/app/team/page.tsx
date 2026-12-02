@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import {
   BarChart3,
   Clock,
@@ -18,8 +17,21 @@ import {
   UserCheck,
   Users,
 } from "lucide-react";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AvatarDisplay } from "@/components/AvatarDisplay";
+import {
+  Badge,
+  type BadgeTone,
+  Button,
+  Card,
+  EmptyState,
+  Input,
+  Select,
+  SkeletonCard,
+  Tabs,
+  type TabItem,
+} from "@/components/ui";
 import {
   MANDATORY_ACCOUNTING_CC,
   MANDATORY_ACCOUNTING_TO,
@@ -76,34 +88,6 @@ interface AuditEntry {
   createdAt: string;
 }
 
-function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes < 1024) return `${bytes || 0} o`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} Ko`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} Mo`;
-}
-
-function formatDateTimeFr(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString("fr-FR", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-function formatDateFr(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString("fr-FR", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-}
-
 interface WorkloadRow {
   user: {
     id: string;
@@ -137,6 +121,47 @@ interface VendorRow {
   vigilanceUploadedAt: string | null;
   vigilanceValidUntil: string | null;
   vigilanceStatus: "VALID" | "EXPIRING_SOON" | "EXPIRED" | "MISSING";
+}
+
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 1024) return `${bytes || 0} o`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} Ko`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} Mo`;
+}
+
+function formatDateTimeFr(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString("fr-FR", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function formatDateFr(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString("fr-FR", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function roleBadgeTone(role: UserRole): BadgeTone {
+  switch (role) {
+    case "ADMIN":
+      return "primary";
+    case "CHEF_DE_PROJET":
+      return "brand-intrus";
+    case "COMPTA":
+      return "success";
+    default:
+      return "neutral";
+  }
 }
 
 export default function TeamAndAdminPage() {
@@ -314,15 +339,62 @@ export default function TeamAndAdminPage() {
   const adminCount = users.filter((u) => u.role === "ADMIN").length;
   const latestBackup = backups[0] ?? null;
 
+  const tabItems: TabItem[] = useMemo(() => {
+    const base: TabItem[] = [
+      {
+        id: "team",
+        label: "Annuaire",
+        badge: users.length,
+        icon: <Users className="h-3.5 w-3.5" aria-hidden="true" />,
+      },
+      {
+        id: "workload",
+        label: "Charge Équipe",
+        badge: workload.length,
+        icon: <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />,
+      },
+      {
+        id: "vendors",
+        label: "Coffre URSSAF",
+        badge: vendors.length,
+        icon: <FileCheck2 className="h-3.5 w-3.5" aria-hidden="true" />,
+      },
+    ];
+    if (isAdmin) {
+      base.push(
+        {
+          id: "backups",
+          label: "Backups",
+          badge: backups.length,
+          icon: <DatabaseBackup className="h-3.5 w-3.5" aria-hidden="true" />,
+        },
+        {
+          id: "audit",
+          label: "Journal d'audit",
+          badge: auditLogs.length,
+          icon: <History className="h-3.5 w-3.5" aria-hidden="true" />,
+        }
+      );
+    }
+    return base;
+  }, [
+    users.length,
+    workload.length,
+    vendors.length,
+    isAdmin,
+    backups.length,
+    auditLogs.length,
+  ]);
+
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--go-text)]">
             Équipe &amp; Administration
           </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-sm text-[var(--go-muted)]">
             Consultez l&apos;annuaire des membres du hub, gérez les rôles
             administrateurs, les backups hebdomadaires et le journal d&apos;audit.
           </p>
@@ -331,92 +403,111 @@ export default function TeamAndAdminPage() {
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/projects"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-[#111827] dark:text-slate-200 dark:hover:bg-slate-800/70"
+            className="go-tactile inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--go-border-strong)] bg-[var(--go-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--go-text)] shadow-2xs hover:bg-[var(--go-surface-subtle)] sm:min-h-9"
           >
-            <FolderKanban className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+            <FolderKanban
+              className="h-3.5 w-3.5 text-[var(--go-primary)]"
+              aria-hidden="true"
+            />
             Portefeuille projets
           </Link>
           <Link
             href="/profile"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-[#111827] dark:text-slate-200 dark:hover:bg-slate-800/70"
+            className="go-tactile inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--go-border-strong)] bg-[var(--go-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--go-text)] shadow-2xs hover:bg-[var(--go-surface-subtle)] sm:min-h-9"
           >
-            <Sparkles className="h-3.5 w-3.5 text-rose-500" />
+            <Sparkles
+              className="h-3.5 w-3.5 text-[var(--go-primary)]"
+              aria-hidden="true"
+            />
             Modèles vierges &amp; Profil
           </Link>
         </div>
       </div>
 
       {/* KPI Summary Strip */}
-      <section className="grid divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:grid-cols-3 sm:divide-x sm:divide-y-0 dark:divide-slate-800 dark:border-slate-800 dark:bg-[#111827]">
-        <div className="px-5 py-4">
-          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-            Utilisateurs inscrits
-          </p>
-          <p className="mt-1 font-mono text-2xl font-bold text-slate-900 dark:text-white">
-            {users.length}
-          </p>
-          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-            <span className="font-semibold text-indigo-600 dark:text-indigo-400">
-              {adminCount} admin{adminCount > 1 ? "s" : ""}
-            </span>{" "}
-            · {users.length - adminCount} membre
-            {users.length - adminCount > 1 ? "s" : ""}
-          </p>
-        </div>
-
-        <div className="px-5 py-4">
-          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-            Backup hebdomadaire auto
-          </p>
-          <p className="mt-1 text-sm font-bold text-slate-900 dark:text-white">
-            {latestBackup
-              ? formatDateTimeFr(latestBackup.createdAt)
-              : "Aucun backup encore"}
-          </p>
-          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-            {scheduleLabel}
-          </p>
-        </div>
-
-        <div className="px-5 py-4">
-          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-            Votre rôle actuel
-          </p>
-          <div className="mt-1.5 flex items-center gap-2">
-            {currentUser?.role === "ADMIN" ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">
-                <Crown className="h-3.5 w-3.5" />
-                Administrateur
-              </span>
-            ) : currentUser ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                <UserCheck className="h-3.5 w-3.5" />
-                Membre
-              </span>
-            ) : (
-              <Link
-                href="/profile"
-                className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-100 dark:bg-amber-500/20 dark:text-amber-300"
-              >
-                Se connecter sur Profil
-              </Link>
-            )}
+      <Card as="section" padding="none" className="overflow-hidden">
+        <div className="grid divide-y divide-[var(--go-border)] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          <div className="px-5 py-4">
+            <p className="text-[11px] font-semibold text-[var(--go-muted)]">
+              Utilisateurs inscrits
+            </p>
+            <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-[var(--go-text)]">
+              {users.length}
+            </p>
+            <p className="mt-1 text-[11px] text-[var(--go-muted)]">
+              <span className="font-mono font-semibold tabular-nums text-[var(--go-primary)]">
+                {adminCount}
+              </span>{" "}
+              admin{adminCount > 1 ? "s" : ""} ·{" "}
+              <span className="font-mono tabular-nums">
+                {users.length - adminCount}
+              </span>{" "}
+              membre{users.length - adminCount > 1 ? "s" : ""}
+            </p>
           </div>
-          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-            {isAdmin
-              ? "Accès complet : rôles, backups, audit et vue globale."
-              : "Vous voyez l'annuaire équipe et vos projets partagés."}
-          </p>
+
+          <div className="px-5 py-4">
+            <p className="text-[11px] font-semibold text-[var(--go-muted)]">
+              Backup hebdomadaire auto
+            </p>
+            <p className="mt-1 font-mono text-sm font-bold tabular-nums text-[var(--go-text)]">
+              {latestBackup
+                ? formatDateTimeFr(latestBackup.createdAt)
+                : "Aucun backup encore"}
+            </p>
+            <p className="mt-1 text-[11px] text-[var(--go-muted)]">
+              {scheduleLabel}
+            </p>
+          </div>
+
+          <div className="px-5 py-4">
+            <p className="text-[11px] font-semibold text-[var(--go-muted)]">
+              Votre rôle actuel
+            </p>
+            <div className="mt-1.5 flex items-center gap-2">
+              {currentUser?.role === "ADMIN" ? (
+                <Badge
+                  tone="primary"
+                  size="md"
+                  icon={<Crown className="h-3.5 w-3.5" aria-hidden="true" />}
+                >
+                  Administrateur
+                </Badge>
+              ) : currentUser ? (
+                <Badge
+                  tone="neutral"
+                  size="md"
+                  icon={
+                    <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  }
+                >
+                  Membre
+                </Badge>
+              ) : (
+                <Link
+                  href="/profile"
+                  className="inline-flex min-h-11 items-center gap-1 rounded-full border border-amber-600/25 bg-[var(--go-warning-container)] px-3 py-1 text-xs font-semibold text-[#92400E] hover:brightness-95 sm:min-h-7 dark:text-amber-300"
+                >
+                  Se connecter sur Profil
+                </Link>
+              )}
+            </div>
+            <p className="mt-1 text-[11px] text-[var(--go-muted)]">
+              {isAdmin
+                ? "Accès complet : rôles, backups, audit et vue globale."
+                : "Vous voyez l'annuaire équipe et vos projets partagés."}
+            </p>
+          </div>
         </div>
-      </section>
+      </Card>
 
       {feedback && (
         <div
           role="status"
           className={`rounded-2xl border px-4 py-3 text-xs ${
             feedback.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300"
-              : "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200"
+              ? "border-emerald-600/25 bg-[var(--go-success-container)] text-[#047857] dark:text-emerald-300"
+              : "border-rose-600/25 bg-[var(--go-danger-container)] text-[var(--go-danger-on-container)]"
           }`}
         >
           {feedback.text}
@@ -424,121 +515,52 @@ export default function TeamAndAdminPage() {
       )}
 
       {/* Navigation Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 pb-1 dark:border-slate-800">
-        <div className="flex flex-wrap items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setActiveTab("team")}
-            className={`relative inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold transition-colors ${
-              activeTab === "team"
-                ? "text-indigo-600 dark:text-indigo-400"
-                : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
-            }`}
-          >
-            <Users className="h-3.5 w-3.5" />
-            Annuaire ({users.length})
-            {activeTab === "team" && (
-              <span className="absolute right-2 -bottom-1 left-2 h-0.5 rounded-full bg-indigo-600 dark:bg-indigo-400" />
-            )}
-          </button>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Tabs
+          items={tabItems}
+          value={activeTab}
+          onChange={(id) =>
+            setActiveTab(
+              id as "team" | "workload" | "vendors" | "backups" | "audit"
+            )
+          }
+          variant="underline"
+          ariaLabel="Sections Équipe et Administration"
+          className="min-w-0 flex-1 [&_[role=tab]]:min-h-11 sm:[&_[role=tab]]:min-h-9"
+        />
 
-          <button
-            type="button"
-            onClick={() => setActiveTab("workload")}
-            className={`relative inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold transition-colors ${
-              activeTab === "workload"
-                ? "text-indigo-600 dark:text-indigo-400"
-                : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
-            }`}
-          >
-            <BarChart3 className="h-3.5 w-3.5" />
-            Charge Équipe ({workload.length})
-            {activeTab === "workload" && (
-              <span className="absolute right-2 -bottom-1 left-2 h-0.5 rounded-full bg-indigo-600 dark:bg-indigo-400" />
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab("vendors")}
-            className={`relative inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold transition-colors ${
-              activeTab === "vendors"
-                ? "text-indigo-600 dark:text-indigo-400"
-                : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
-            }`}
-          >
-            <FileCheck2 className="h-3.5 w-3.5" />
-            Coffre URSSAF ({vendors.length})
-            {activeTab === "vendors" && (
-              <span className="absolute right-2 -bottom-1 left-2 h-0.5 rounded-full bg-indigo-600 dark:bg-indigo-400" />
-            )}
-          </button>
-
-          {isAdmin && (
-            <>
-              <button
-                type="button"
-                onClick={() => setActiveTab("backups")}
-                className={`relative inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold transition-colors ${
-                  activeTab === "backups"
-                    ? "text-indigo-600 dark:text-indigo-400"
-                    : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
-                }`}
-              >
-                <DatabaseBackup className="h-3.5 w-3.5" />
-                Backups ({backups.length})
-                {activeTab === "backups" && (
-                  <span className="absolute right-2 -bottom-1 left-2 h-0.5 rounded-full bg-indigo-600 dark:bg-indigo-400" />
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab("audit")}
-                className={`relative inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold transition-colors ${
-                  activeTab === "audit"
-                    ? "text-rose-600 dark:text-rose-400"
-                    : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
-                }`}
-              >
-                <History className="h-3.5 w-3.5" />
-                Journal d&apos;audit ({auditLogs.length})
-                {activeTab === "audit" && (
-                  <span className="absolute right-2 -bottom-1 left-2 h-0.5 rounded-full bg-rose-600 dark:bg-rose-400" />
-                )}
-              </button>
-            </>
-          )}
-        </div>
-
-        <button
-          type="button"
+        <Button
+          variant="ghost"
           onClick={() => void loadAll()}
           disabled={loading}
-          className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
+          icon={
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+            />
+          }
+          className="min-h-11 sm:min-h-9"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
           Actualiser
-        </button>
+        </Button>
       </div>
 
       {/* TAB 1: TEAM DIRECTORY */}
       {activeTab === "team" && (
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="relative w-full sm:w-72">
-              <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={searchTeam}
-                onChange={(e) => setSearchTeam(e.target.value)}
-                placeholder="Rechercher un membre (nom, email, poste)..."
-                className="w-full rounded-xl border border-slate-200 bg-white py-2 pr-3 pl-9 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-400 focus:outline-none dark:border-slate-800 dark:bg-[#111827] dark:text-white"
-              />
-            </div>
+            <Input
+              type="text"
+              aria-label="Rechercher un membre"
+              value={searchTeam}
+              onChange={(e) => setSearchTeam(e.target.value)}
+              placeholder="Rechercher un membre (nom, email, poste)..."
+              leftIcon={<Search className="h-3.5 w-3.5" />}
+              containerClassName="w-full sm:w-72"
+              className="min-h-11 text-xs sm:min-h-10"
+            />
 
             {!canEditRoles && currentUser && (
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-[var(--go-muted)]">
                 Seuls les administrateurs peuvent promouvoir ou rétrograder un
                 membre.
               </p>
@@ -546,29 +568,39 @@ export default function TeamAndAdminPage() {
           </div>
 
           {loading ? (
-            <div className="rounded-2xl border border-slate-200/80 bg-white p-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-[#111827]">
-              Chargement de l&apos;équipe...
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              <SkeletonCard />
+              <SkeletonCard />
+              <SkeletonCard />
             </div>
           ) : filteredUsers.length === 0 ? (
-            <div className="rounded-2xl border border-slate-200/80 bg-white p-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-[#111827]">
-              Aucun utilisateur trouvé. Créez un premier profil depuis la page{" "}
-              <Link href="/profile" className="font-semibold text-indigo-600 underline">
-                Mon profil
-              </Link>
-              .
-            </div>
+            <EmptyState
+              icon={<Users className="h-5 w-5" />}
+              title="Aucun utilisateur trouvé"
+              description="Créez un premier profil depuis la page Mon profil pour apparaître dans l'annuaire."
+              action={
+                <Link
+                  href="/profile"
+                  className="go-btn-primary inline-flex min-h-11 items-center rounded-lg px-4 py-2 text-xs font-semibold sm:min-h-9"
+                >
+                  Aller sur Mon profil
+                </Link>
+              }
+            />
           ) : (
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
               {filteredUsers.map((u) => {
                 const isSelf = currentUser?.id === u.id;
+                const role = normalizeUserRole(u.role);
+                const meta = USER_ROLE_META[role];
                 return (
-                  <div
+                  <Card
                     key={u.id}
                     data-testid={`team-member-${u.email}`}
-                    className={`flex flex-col justify-between rounded-2xl border p-4 transition-all ${
+                    className={`flex flex-col justify-between transition-all ${
                       isSelf
-                        ? "border-rose-200 bg-rose-50/20 dark:border-rose-500/30 dark:bg-rose-500/5"
-                        : "border-slate-200/80 bg-white dark:border-slate-800 dark:bg-[#111827]"
+                        ? "border-[var(--go-primary)]/40 bg-[var(--go-primary-container)]/35"
+                        : ""
                     }`}
                   >
                     <div>
@@ -580,40 +612,34 @@ export default function TeamAndAdminPage() {
                         />
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <h3 className="truncate text-sm font-bold text-slate-900 dark:text-white">
+                            <h3 className="truncate text-sm font-bold text-[var(--go-text)]">
                               {u.name}
                             </h3>
-                            {isSelf && (
-                              <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 dark:bg-rose-500/20 dark:text-rose-300">
-                                Vous
-                              </span>
-                            )}
+                            {isSelf && <Badge tone="primary">Vous</Badge>}
                           </div>
                           {u.jobTitle && (
-                            <p className="truncate text-xs font-medium text-indigo-600 dark:text-indigo-400">
+                            <p className="truncate text-xs font-medium text-[var(--go-primary)]">
                               {u.jobTitle}
                             </p>
                           )}
-                          <p className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
+                          <p className="mt-0.5 truncate text-[11px] text-[var(--go-muted)]">
                             {u.email}
                           </p>
                         </div>
                       </div>
 
                       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                        {(() => {
-                          const r = normalizeUserRole(u.role);
-                          const meta = USER_ROLE_META[r];
-                          return (
-                            <span
-                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold ${meta.badgeClass}`}
-                            >
-                              {r === "ADMIN" && <Crown className="h-3 w-3" />}
-                              {meta.shortLabel}
-                            </span>
-                          );
-                        })()}
-                        <span className="tabular-nums text-slate-500 dark:text-slate-400">
+                        <Badge
+                          tone={roleBadgeTone(role)}
+                          icon={
+                            role === "ADMIN" ? (
+                              <Crown className="h-3 w-3" aria-hidden="true" />
+                            ) : undefined
+                          }
+                        >
+                          {meta.shortLabel}
+                        </Badge>
+                        <span className="font-mono tabular-nums text-[var(--go-muted)]">
                           {u.ownedProjectsCount} actif
                           {u.ownedProjectsCount > 1 ? "s" : ""} ·{" "}
                           {u.sharedProjectsCount} partagé
@@ -622,38 +648,43 @@ export default function TeamAndAdminPage() {
                       </div>
                     </div>
 
-                    <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3 text-[11px] text-slate-400 dark:border-slate-800">
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--go-border)] pt-3 text-[11px] text-[var(--go-muted)]">
                       <span>Inscrit le {formatDateFr(u.createdAt)}</span>
                       {canEditRoles && (
-                        <select
+                        <Select
                           aria-label={`Rôle de ${u.name}`}
                           disabled={updatingRoleId === u.id}
-                          value={normalizeUserRole(u.role)}
+                          value={role}
                           onChange={(e) =>
                             void handleRoleChange(u, e.target.value as UserRole)
                           }
-                          className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 focus:border-rose-500 focus:outline-none disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                        >
-                          {USER_ROLES.map((r) => (
-                            <option key={r} value={r}>
-                              {USER_ROLE_META[r].label}
-                            </option>
-                          ))}
-                        </select>
+                          options={USER_ROLES.map((r) => ({
+                            value: r,
+                            label: USER_ROLE_META[r].label,
+                          }))}
+                          containerClassName="min-w-[160px]"
+                          className="min-h-11 py-1 text-xs font-semibold sm:min-h-9"
+                        />
                       )}
                     </div>
-                  </div>
+                  </Card>
                 );
               })}
             </div>
           )}
 
           {/* Role System & Accounting Mail Rules Card */}
-          <div className="rounded-2xl border border-indigo-200/70 bg-indigo-50/40 p-5 dark:border-indigo-500/20 dark:bg-indigo-500/5">
+          <Card
+            variant="default"
+            className="border-indigo-500/25 bg-[var(--go-primary-container)]/40"
+          >
             <div className="flex items-start gap-3">
-              <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-indigo-600 dark:text-indigo-400" />
-              <div className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300">
-                <p className="font-semibold text-slate-900 dark:text-white">
+              <ShieldCheck
+                className="mt-0.5 h-5 w-5 shrink-0 text-[var(--go-primary)]"
+                aria-hidden="true"
+              />
+              <div className="space-y-1.5 text-xs text-[var(--go-text-secondary)]">
+                <p className="font-semibold text-[var(--go-text)]">
                   Rôles équipe &amp; règles automatiques des mails comptabilité
                 </p>
                 <ul className="list-disc space-y-1 pl-4">
@@ -671,7 +702,8 @@ export default function TeamAndAdminPage() {
                   </li>
                   <li>
                     <strong>Rôle Service Comptable</strong> : ajouté
-                    automatiquement en CC sur tous les brouillons de factures.
+                    automatiquement en CC sur tous les brouillons de factures
+                    (Draft-First).
                   </li>
                   <li>
                     <strong>Rôle Chef de projet / Collaborateurs projet</strong>{" "}
@@ -686,354 +718,572 @@ export default function TeamAndAdminPage() {
                 </ul>
               </div>
             </div>
-          </div>
+          </Card>
         </section>
       )}
 
       {/* TAB 2: WEEKLY BACKUPS (ADMIN) */}
       {activeTab === "backups" && isAdmin && (
         <section className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white p-5 dark:border-slate-800 dark:bg-[#111827]">
+          <Card className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-start gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400">
-                <Clock className="h-5 w-5" />
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--go-primary-container)] text-[var(--go-primary-on-container)]">
+                <Clock className="h-5 w-5" aria-hidden="true" />
               </div>
               <div>
-                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                <h2 className="text-sm font-bold text-[var(--go-text)]">
                   Sauvegarde hebdomadaire automatique active
                 </h2>
-                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                <p className="mt-0.5 text-xs text-[var(--go-muted)]">
                   Planification Vercel Schedule :{" "}
-                  <strong>{scheduleLabel}</strong> · Conserve automatiquement
-                  les 26 derniers snapshots (6 mois d&apos;historique) sans
-                  aucun secret ni token.
+                  <strong className="text-[var(--go-text)]">
+                    {scheduleLabel}
+                  </strong>{" "}
+                  · Conserve automatiquement les 26 derniers snapshots (6 mois
+                  d&apos;historique) sans aucun secret ni token.
                 </p>
               </div>
             </div>
 
-            <button
-              type="button"
-              disabled={runningBackup}
+            <Button
+              variant="primary"
+              loading={runningBackup}
               onClick={() => void handleRunManualBackup()}
               data-testid="run-manual-backup-btn"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+              icon={<DatabaseBackup className="h-4 w-4" />}
+              className="min-h-11 w-full sm:min-h-9 sm:w-auto"
             >
-              <DatabaseBackup className="h-4 w-4" />
               {runningBackup
                 ? "Sauvegarde en cours..."
                 : "Lancer un backup maintenant"}
-            </button>
-          </div>
+            </Button>
+          </Card>
 
-          <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white dark:border-slate-800 dark:bg-[#111827]">
+          <Card padding="none" className="overflow-hidden">
             {backups.length === 0 ? (
-              <div className="p-10 text-center text-sm text-slate-500 dark:text-slate-400">
-                Aucun snapshot enregistré pour l&apos;instant. Cliquez sur «
-                Lancer un backup maintenant » pour créer votre premier backup
-                JSON.
-              </div>
+              <EmptyState
+                compact
+                icon={<DatabaseBackup className="h-5 w-5" />}
+                title="Aucun snapshot enregistré pour l'instant"
+                description="Cliquez sur « Lancer un backup maintenant » pour créer votre premier backup JSON."
+                className="border-0 bg-transparent"
+              />
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-semibold text-slate-500 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-400">
-                      <th className="px-4 py-3">Date</th>
-                      <th className="px-3 py-3">Origine</th>
-                      <th className="px-3 py-3">Contenu sauvegardé</th>
-                      <th className="px-3 py-3">Taille</th>
-                      <th className="px-4 py-3 text-right">Export</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {backups.map((b) => (
-                      <tr
-                        key={b.id}
-                        className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30"
-                      >
-                        <td className="px-4 py-3 font-medium text-slate-900 dark:text-white">
-                          {formatDateTimeFr(b.createdAt)}
-                        </td>
-                        <td className="px-3 py-3">
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                              b.trigger === "WEEKLY_SCHEDULE" ||
-                              b.trigger === "SCHEDULED_WEEKLY"
-                                ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
-                                : "bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
-                            }`}
-                          >
-                            {b.trigger === "WEEKLY_SCHEDULE" ||
-                            b.trigger === "SCHEDULED_WEEKLY"
+              <>
+                {/* Mobile stacked cards (< md) */}
+                <div className="divide-y divide-[var(--go-border)] md:hidden">
+                  {backups.map((b) => {
+                    const isScheduled =
+                      b.trigger === "WEEKLY_SCHEDULE" ||
+                      b.trigger === "SCHEDULED_WEEKLY";
+                    return (
+                      <div key={b.id} className="space-y-2.5 p-4">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="font-mono text-xs font-semibold tabular-nums text-[var(--go-text)]">
+                            {formatDateTimeFr(b.createdAt)}
+                          </span>
+                          <Badge tone={isScheduled ? "success" : "primary"}>
+                            {isScheduled
                               ? "Auto hebdo"
                               : `Manuel (${b.createdBy ?? "admin"})`}
+                          </Badge>
+                        </div>
+                        <p className="font-mono text-xs tabular-nums text-[var(--go-text-secondary)]">
+                          {b.projectsCount} projet(s) · {b.usersCount} membre(s)
+                          · {b.quotesCount} devis · {b.invoicesCount} facture(s)
+                        </p>
+                        <div className="flex items-center justify-between gap-2 pt-1">
+                          <span className="font-mono text-xs tabular-nums text-[var(--go-muted)]">
+                            {formatBytes(b.sizeBytes)}
                           </span>
-                        </td>
-                        <td className="px-3 py-3 text-slate-600 dark:text-slate-300">
-                          {b.projectsCount} projet(s) · {b.usersCount}{" "}
-                          membre(s) · {b.quotesCount} devis · {b.invoicesCount}{" "}
-                          facture(s)
-                        </td>
-                        <td className="px-3 py-3 font-mono text-slate-500 dark:text-slate-400">
-                          {formatBytes(b.sizeBytes)}
-                        </td>
-                        <td className="px-4 py-3 text-right">
                           <a
                             href={`/api/admin/backups/${b.id}`}
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                            className="go-tactile inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--go-border-strong)] bg-[var(--go-surface)] px-3 py-2 text-xs font-semibold text-[var(--go-text)] hover:bg-[var(--go-surface-subtle)]"
                           >
-                            <Download className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                            <Download
+                              className="h-3.5 w-3.5 text-[var(--go-primary)]"
+                              aria-hidden="true"
+                            />
                             Télécharger JSON
                           </a>
-                        </td>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Desktop table (md+) */}
+                <div className="hidden overflow-x-auto md:block">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-[var(--go-border)] bg-[var(--go-surface-subtle)] text-[11px] font-semibold text-[var(--go-muted)]">
+                        <th className="px-4 py-3">Date</th>
+                        <th className="px-3 py-3">Origine</th>
+                        <th className="px-3 py-3">Contenu sauvegardé</th>
+                        <th className="px-3 py-3">Taille</th>
+                        <th className="px-4 py-3 text-right">Export</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--go-border)]">
+                      {backups.map((b) => {
+                        const isScheduled =
+                          b.trigger === "WEEKLY_SCHEDULE" ||
+                          b.trigger === "SCHEDULED_WEEKLY";
+                        return (
+                          <tr
+                            key={b.id}
+                            className="hover:bg-[var(--go-surface-subtle)]/60"
+                          >
+                            <td className="px-4 py-3 font-mono font-medium tabular-nums text-[var(--go-text)]">
+                              {formatDateTimeFr(b.createdAt)}
+                            </td>
+                            <td className="px-3 py-3">
+                              <Badge tone={isScheduled ? "success" : "primary"}>
+                                {isScheduled
+                                  ? "Auto hebdo"
+                                  : `Manuel (${b.createdBy ?? "admin"})`}
+                              </Badge>
+                            </td>
+                            <td className="px-3 py-3 font-mono tabular-nums text-[var(--go-text-secondary)]">
+                              {b.projectsCount} projet(s) · {b.usersCount}{" "}
+                              membre(s) · {b.quotesCount} devis ·{" "}
+                              {b.invoicesCount} facture(s)
+                            </td>
+                            <td className="px-3 py-3 font-mono tabular-nums text-[var(--go-muted)]">
+                              {formatBytes(b.sizeBytes)}
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              <a
+                                href={`/api/admin/backups/${b.id}`}
+                                className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-[var(--go-border-strong)] bg-[var(--go-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--go-text)] hover:bg-[var(--go-surface-subtle)]"
+                              >
+                                <Download
+                                  className="h-3.5 w-3.5 text-[var(--go-primary)]"
+                                  aria-hidden="true"
+                                />
+                                Télécharger JSON
+                              </a>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
-          </div>
+          </Card>
         </section>
       )}
 
       {/* TAB 3: AUDIT LOG (ADMIN) */}
       {activeTab === "audit" && isAdmin && (
         <section className="space-y-4">
-          <div className="relative w-full sm:w-80">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={searchAudit}
-              onChange={(e) => setSearchAudit(e.target.value)}
-              placeholder="Filtrer par action, acteur ou CP..."
-              className="w-full rounded-xl border border-slate-200 bg-white py-2 pr-3 pl-9 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-400 focus:outline-none dark:border-slate-800 dark:bg-[#111827] dark:text-white"
-            />
-          </div>
+          <Input
+            type="text"
+            aria-label="Filtrer le journal d'audit"
+            value={searchAudit}
+            onChange={(e) => setSearchAudit(e.target.value)}
+            placeholder="Filtrer par action, acteur ou CP..."
+            leftIcon={<Search className="h-3.5 w-3.5" />}
+            containerClassName="w-full sm:w-80"
+            className="min-h-11 text-xs sm:min-h-10"
+          />
 
-          <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white dark:border-slate-800 dark:bg-[#111827]">
+          <Card padding="none" className="overflow-hidden">
             {filteredLogs.length === 0 ? (
-              <div className="p-10 text-center text-sm text-slate-500 dark:text-slate-400">
-                Aucune entrée dans le journal d&apos;audit.
-              </div>
+              <EmptyState
+                compact
+                icon={<History className="h-5 w-5" />}
+                title="Aucune entrée dans le journal d'audit"
+                description="Les actions sensibles et modifications apparaîtront ici."
+                className="border-0 bg-transparent"
+              />
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-semibold text-slate-500 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-400">
-                      <th className="px-4 py-3">Date</th>
-                      <th className="px-3 py-3">Action</th>
-                      <th className="px-3 py-3">Acteur</th>
-                      <th className="px-3 py-3">Projet</th>
-                      <th className="px-4 py-3">Détails</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {filteredLogs.map((log) => (
-                      <tr
-                        key={log.id}
-                        className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30"
-                      >
-                        <td className="px-4 py-2.5 whitespace-nowrap tabular-nums text-slate-500 dark:text-slate-400">
+              <>
+                {/* Mobile stacked cards (< md) */}
+                <div className="divide-y divide-[var(--go-border)] md:hidden">
+                  {filteredLogs.map((log) => (
+                    <div key={log.id} className="space-y-2 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <Badge tone="neutral" title={log.action}>
+                          {formatAuditActionFr(log.action)}
+                        </Badge>
+                        <span className="font-mono text-[11px] tabular-nums text-[var(--go-muted)]">
                           {formatDateTimeFr(log.createdAt)}
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <span
-                            title={log.action}
-                            className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                          >
-                            {formatAuditActionFr(log.action)}
-                          </span>
-                        </td>
-                        <td className="px-3 py-2.5 font-medium text-slate-800 dark:text-slate-200">
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="font-semibold text-[var(--go-text)]">
                           {log.actor}
-                        </td>
-                        <td className="px-3 py-2.5 text-slate-600 dark:text-slate-300">
+                        </span>
+                        <span className="font-mono text-[11px] tabular-nums text-[var(--go-muted)]">
                           {log.project
                             ? `CP ${log.project.codeProjet} · ${log.project.client}`
                             : "Global"}
+                        </span>
+                      </div>
+                      <p className="text-xs break-words text-[var(--go-text-secondary)]">
+                        {formatAuditDetailsFr(log.action, log.detailsJson)}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop table (md+) */}
+                <div className="hidden overflow-x-auto md:block">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-[var(--go-border)] bg-[var(--go-surface-subtle)] text-[11px] font-semibold text-[var(--go-muted)]">
+                        <th className="px-4 py-3">Date</th>
+                        <th className="px-3 py-3">Action</th>
+                        <th className="px-3 py-3">Acteur</th>
+                        <th className="px-3 py-3">Projet</th>
+                        <th className="px-4 py-3">Détails</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--go-border)]">
+                      {filteredLogs.map((log) => (
+                        <tr
+                          key={log.id}
+                          className="hover:bg-[var(--go-surface-subtle)]/60"
+                        >
+                          <td className="px-4 py-2.5 font-mono whitespace-nowrap tabular-nums text-[var(--go-muted)]">
+                            {formatDateTimeFr(log.createdAt)}
+                          </td>
+                          <td className="px-3 py-2.5">
+                            <Badge tone="neutral" title={log.action}>
+                              {formatAuditActionFr(log.action)}
+                            </Badge>
+                          </td>
+                          <td className="px-3 py-2.5 font-medium text-[var(--go-text)]">
+                            {log.actor}
+                          </td>
+                          <td className="px-3 py-2.5 font-mono tabular-nums text-[var(--go-text-secondary)]">
+                            {log.project
+                              ? `CP ${log.project.codeProjet} · ${log.project.client}`
+                              : "Global"}
+                          </td>
+                          <td className="max-w-md truncate px-4 py-2.5 text-xs text-[var(--go-text-secondary)]">
+                            {formatAuditDetailsFr(log.action, log.detailsJson)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+          </Card>
+        </section>
+      )}
+
+      {/* TAB 4: WORKLOAD (Direction) */}
+      {activeTab === "workload" && (
+        <Card as="section" padding="none" className="overflow-hidden">
+          <div className="border-b border-[var(--go-border)] px-5 py-4">
+            <h2 className="text-sm font-bold text-[var(--go-text)]">
+              Charge par chef de projet &amp; collaborateur
+            </h2>
+            <p className="mt-0.5 text-xs text-[var(--go-muted)]">
+              Projets actifs en responsabilité, tâches ouvertes, retards et CA
+              vendu piloté.
+            </p>
+          </div>
+          {workload.length === 0 ? (
+            <EmptyState
+              compact
+              icon={<BarChart3 className="h-5 w-5" />}
+              title="Aucune donnée de charge pour le moment"
+              className="border-0 bg-transparent"
+            />
+          ) : (
+            <>
+              {/* Mobile stacked cards (< md) */}
+              <div className="divide-y divide-[var(--go-border)] md:hidden">
+                {workload.map((row) => (
+                  <div key={row.user.id} className="space-y-3 p-4">
+                    <div className="flex items-center gap-2.5">
+                      <AvatarDisplay
+                        avatarId={row.user.avatarId}
+                        avatarBg={row.user.avatarBg}
+                        size="sm"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold text-[var(--go-text)]">
+                          {row.user.name}
+                        </p>
+                        <p className="truncate text-[11px] text-[var(--go-muted)]">
+                          {row.user.email}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 rounded-xl bg-[var(--go-surface-subtle)] p-3 text-xs">
+                      <div>
+                        <p className="text-[11px] text-[var(--go-muted)]">
+                          Projets actifs
+                        </p>
+                        <p className="mt-0.5 font-mono font-bold tabular-nums text-[var(--go-text)]">
+                          {row.totalActiveProjects}{" "}
+                          <span className="font-sans text-[11px] font-normal text-[var(--go-muted)]">
+                            ({row.ownedProjectsCount} lead)
+                          </span>
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-[var(--go-muted)]">
+                          CA Vendu piloté
+                        </p>
+                        <p className="mt-0.5 font-mono font-bold tabular-nums text-[var(--go-text)]">
+                          {row.managedSoldHt.toLocaleString("fr-FR")} €
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-[var(--go-muted)]">
+                          Tâches ouvertes
+                        </p>
+                        <p className="mt-0.5 font-mono font-semibold tabular-nums text-[var(--go-primary)]">
+                          {row.openTasksCount}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-[var(--go-muted)]">
+                          Retards
+                        </p>
+                        <div className="mt-0.5">
+                          <Badge
+                            tone={row.lateTasksCount > 0 ? "danger" : "success"}
+                            className="font-mono tabular-nums"
+                          >
+                            {row.lateTasksCount}
+                          </Badge>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop table (md+) */}
+              <div className="hidden overflow-x-auto md:block">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[var(--go-border)] bg-[var(--go-surface-subtle)] text-[11px] font-semibold text-[var(--go-muted)]">
+                      <th className="px-5 py-3">Collaborateur</th>
+                      <th className="px-3 py-3 text-right">Projets actifs</th>
+                      <th className="px-3 py-3 text-right">Tâches ouvertes</th>
+                      <th className="px-3 py-3 text-right">Retards</th>
+                      <th className="px-5 py-3 text-right">CA Vendu piloté</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--go-border)]">
+                    {workload.map((row) => (
+                      <tr
+                        key={row.user.id}
+                        className="hover:bg-[var(--go-surface-subtle)]/60"
+                      >
+                        <td className="px-5 py-3">
+                          <div className="flex items-center gap-2.5">
+                            <AvatarDisplay
+                              avatarId={row.user.avatarId}
+                              avatarBg={row.user.avatarBg}
+                              size="sm"
+                            />
+                            <div>
+                              <p className="font-semibold text-[var(--go-text)]">
+                                {row.user.name}
+                              </p>
+                              <p className="text-[11px] text-[var(--go-muted)]">
+                                {row.user.email}
+                              </p>
+                            </div>
+                          </div>
                         </td>
-                        <td className="max-w-md truncate px-4 py-2.5 text-xs text-slate-600 dark:text-slate-300">
-                          {formatAuditDetailsFr(log.action, log.detailsJson)}
+                        <td className="px-3 py-3 text-right">
+                          <span className="font-mono font-bold tabular-nums text-[var(--go-text)]">
+                            {row.totalActiveProjects}
+                          </span>{" "}
+                          <span className="text-[11px] text-[var(--go-muted)]">
+                            (<span className="font-mono tabular-nums">{row.ownedProjectsCount}</span> lead)
+                          </span>
+                        </td>
+                        <td className="px-3 py-3 text-right font-mono font-semibold tabular-nums text-[var(--go-primary)]">
+                          {row.openTasksCount}
+                        </td>
+                        <td className="px-3 py-3 text-right">
+                          <Badge
+                            tone={row.lateTasksCount > 0 ? "danger" : "success"}
+                            className="font-mono tabular-nums"
+                          >
+                            {row.lateTasksCount}
+                          </Badge>
+                        </td>
+                        <td className="px-5 py-3 text-right font-mono font-semibold tabular-nums text-[var(--go-text)]">
+                          {row.managedSoldHt.toLocaleString("fr-FR")} €
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-            )}
-          </div>
-        </section>
-      )}
-      {/* TAB: Charge Équipe (Direction) */}
-      {activeTab === "workload" && (
-        <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-[#111827]">
-          <div className="border-b border-slate-100 px-5 py-4 dark:border-slate-800">
-            <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-              Charge par chef de projet &amp; collaborateur
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              Projets actifs en responsabilité, tâches ouvertes, retards et CA
-              vendu piloté.
-            </p>
-          </div>
-          {workload.length === 0 ? (
-            <p className="p-10 text-center text-xs text-slate-500 dark:text-slate-400">
-              Aucune donnée de charge pour le moment.
-            </p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-semibold text-slate-500 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-400">
-                    <th className="px-5 py-3">Collaborateur</th>
-                    <th className="px-3 py-3 text-right">Projets actifs</th>
-                    <th className="px-3 py-3 text-right">Tâches ouvertes</th>
-                    <th className="px-3 py-3 text-right">Retards</th>
-                    <th className="px-5 py-3 text-right">CA Vendu piloté</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {workload.map((row) => (
-                    <tr
-                      key={row.user.id}
-                      className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30"
-                    >
-                      <td className="px-5 py-3">
-                        <div className="flex items-center gap-2.5">
-                          <AvatarDisplay
-                            avatarId={row.user.avatarId}
-                            avatarBg={row.user.avatarBg}
-                            size="sm"
-                          />
-                          <div>
-                            <p className="font-semibold text-slate-900 dark:text-white">
-                              {row.user.name}
-                            </p>
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                              {row.user.email}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-3 py-3 text-right font-mono font-bold tabular-nums text-slate-900 dark:text-white">
-                        {row.totalActiveProjects}{" "}
-                        <span className="font-sans text-[10px] font-normal text-slate-500">
-                          ({row.ownedProjectsCount} lead)
-                        </span>
-                      </td>
-                      <td className="px-3 py-3 text-right font-mono font-semibold tabular-nums text-indigo-700 dark:text-indigo-300">
-                        {row.openTasksCount}
-                      </td>
-                      <td className="px-3 py-3 text-right font-mono font-semibold tabular-nums">
-                        <span
-                          className={
-                            row.lateTasksCount > 0
-                              ? "rounded-full bg-rose-50 px-2 py-0.5 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300"
-                              : "text-emerald-600 dark:text-emerald-400"
-                          }
-                        >
-                          {row.lateTasksCount}
-                        </span>
-                      </td>
-                      <td className="px-5 py-3 text-right font-mono font-semibold tabular-nums text-slate-900 dark:text-white">
-                        {row.managedSoldHt.toLocaleString("fr-FR")} €
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            </>
           )}
-        </section>
+        </Card>
       )}
 
-      {/* TAB: Coffre URSSAF Prestataires (validité 6 mois) */}
+      {/* TAB 5: URSSAF VENDORS VAULT */}
       {activeTab === "vendors" && (
-        <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-[#111827]">
-          <div className="border-b border-slate-100 px-5 py-4 dark:border-slate-800">
-            <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+        <Card as="section" padding="none" className="overflow-hidden">
+          <div className="border-b border-[var(--go-border)] px-5 py-4">
+            <h2 className="text-sm font-bold text-[var(--go-text)]">
               Coffre Prestataires — Attestations de vigilance URSSAF (6 mois)
             </h2>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-0.5 text-xs text-[var(--go-muted)]">
               Lorsqu&apos;un prestataire possède une attestation valide (&lt; 6
               mois), elle est ré-attachée automatiquement sur ses nouvelles
               factures &gt; 3 000 € HT.
             </p>
           </div>
           {vendors.length === 0 ? (
-            <p className="p-10 text-center text-xs text-slate-500 dark:text-slate-400">
-              Aucune attestation URSSAF enregistrée pour l&apos;instant. Elles
-              s&apos;ajoutent automatiquement lors de la vérification des
-              factures &gt; 3 000 € HT.
-            </p>
+            <EmptyState
+              compact
+              icon={<FileCheck2 className="h-5 w-5" />}
+              title="Aucune attestation URSSAF enregistrée"
+              description="Elles s'ajoutent automatiquement lors de la vérification des factures > 3 000 € HT."
+              className="border-0 bg-transparent"
+            />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-semibold text-slate-500 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-400">
-                    <th className="px-5 py-3">Prestataire</th>
-                    <th className="px-3 py-3">Statut URSSAF</th>
-                    <th className="px-3 py-3">Valide jusqu&apos;au</th>
-                    <th className="px-5 py-3 text-right">Document Drive</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {vendors.map((v) => (
-                    <tr
-                      key={v.id}
-                      className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30"
-                    >
-                      <td className="px-5 py-3 font-semibold text-slate-900 dark:text-white">
-                        {v.name}
-                      </td>
-                      <td className="px-3 py-3">
-                        <span
-                          className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                            v.vigilanceStatus === "VALID"
-                              ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300"
-                              : v.vigilanceStatus === "EXPIRING_SOON"
-                                ? "bg-amber-50 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
-                                : "bg-rose-50 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300"
-                          }`}
-                        >
-                          {v.vigilanceStatus === "VALID"
-                            ? "Valide (auto-attachée)"
-                            : v.vigilanceStatus === "EXPIRING_SOON"
-                              ? "Expire bientôt (< 30j)"
-                              : v.vigilanceStatus === "EXPIRED"
-                                ? "Expirée — à renouveler"
-                                : "Manquante"}
+            <>
+              {/* Mobile stacked cards (< md) */}
+              <div className="divide-y divide-[var(--go-border)] md:hidden">
+                {vendors.map((v) => {
+                  const tone: BadgeTone =
+                    v.vigilanceStatus === "VALID"
+                      ? "success"
+                      : v.vigilanceStatus === "EXPIRING_SOON"
+                        ? "warning"
+                        : "danger";
+                  const label =
+                    v.vigilanceStatus === "VALID"
+                      ? "Valide (auto-attachée)"
+                      : v.vigilanceStatus === "EXPIRING_SOON"
+                        ? "Expire bientôt (< 30j)"
+                        : v.vigilanceStatus === "EXPIRED"
+                          ? "Expirée — à renouveler"
+                          : "Manquante";
+                  return (
+                    <div key={v.id} className="space-y-2.5 p-4">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <p className="text-xs font-semibold text-[var(--go-text)]">
+                          {v.name}
+                        </p>
+                        <Badge tone={tone}>{label}</Badge>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="font-mono tabular-nums text-[var(--go-muted)]">
+                          Valide jusqu&apos;au :{" "}
+                          {v.vigilanceValidUntil
+                            ? formatDateFr(v.vigilanceValidUntil)
+                            : "—"}
                         </span>
-                      </td>
-                      <td className="px-3 py-3 font-mono text-slate-600 dark:text-slate-300">
-                        {v.vigilanceValidUntil
-                          ? formatDateFr(v.vigilanceValidUntil)
-                          : "—"}
-                      </td>
-                      <td className="px-5 py-3 text-right">
                         {v.vigilanceDriveFileId &&
                         !v.vigilanceDriveFileId.startsWith("MANUAL") ? (
                           <a
                             href={`https://drive.google.com/file/d/${v.vigilanceDriveFileId}/view`}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1 font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+                            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--go-border-strong)] bg-[var(--go-surface)] px-3 py-2 text-xs font-semibold text-[var(--go-primary)] hover:bg-[var(--go-surface-subtle)]"
                           >
                             Ouvrir Drive
-                            <ExternalLink className="h-3 w-3" />
+                            <ExternalLink
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
                           </a>
                         ) : (
-                          <span className="text-slate-500 dark:text-slate-400">
+                          <span className="text-xs text-[var(--go-muted)]">
                             {v.vigilanceFilename ?? "Confirmée"}
                           </span>
                         )}
-                      </td>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop table (md+) */}
+              <div className="hidden overflow-x-auto md:block">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[var(--go-border)] bg-[var(--go-surface-subtle)] text-[11px] font-semibold text-[var(--go-muted)]">
+                      <th className="px-5 py-3">Prestataire</th>
+                      <th className="px-3 py-3">Statut URSSAF</th>
+                      <th className="px-3 py-3">Valide jusqu&apos;au</th>
+                      <th className="px-5 py-3 text-right">Document Drive</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--go-border)]">
+                    {vendors.map((v) => {
+                      const tone: BadgeTone =
+                        v.vigilanceStatus === "VALID"
+                          ? "success"
+                          : v.vigilanceStatus === "EXPIRING_SOON"
+                            ? "warning"
+                            : "danger";
+                      const label =
+                        v.vigilanceStatus === "VALID"
+                          ? "Valide (auto-attachée)"
+                          : v.vigilanceStatus === "EXPIRING_SOON"
+                            ? "Expire bientôt (< 30j)"
+                            : v.vigilanceStatus === "EXPIRED"
+                              ? "Expirée — à renouveler"
+                              : "Manquante";
+                      return (
+                        <tr
+                          key={v.id}
+                          className="hover:bg-[var(--go-surface-subtle)]/60"
+                        >
+                          <td className="px-5 py-3 font-semibold text-[var(--go-text)]">
+                            {v.name}
+                          </td>
+                          <td className="px-3 py-3">
+                            <Badge tone={tone}>{label}</Badge>
+                          </td>
+                          <td className="px-3 py-3 font-mono tabular-nums text-[var(--go-text-secondary)]">
+                            {v.vigilanceValidUntil
+                              ? formatDateFr(v.vigilanceValidUntil)
+                              : "—"}
+                          </td>
+                          <td className="px-5 py-3 text-right">
+                            {v.vigilanceDriveFileId &&
+                            !v.vigilanceDriveFileId.startsWith("MANUAL") ? (
+                              <a
+                                href={`https://drive.google.com/file/d/${v.vigilanceDriveFileId}/view`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 font-semibold text-[var(--go-primary)] hover:underline"
+                              >
+                                Ouvrir Drive
+                                <ExternalLink
+                                  className="h-3 w-3"
+                                  aria-hidden="true"
+                                />
+                              </a>
+                            ) : (
+                              <span className="text-[var(--go-muted)]">
+                                {v.vigilanceFilename ?? "Confirmée"}
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
-        </section>
+        </Card>
       )}
     </div>
   );

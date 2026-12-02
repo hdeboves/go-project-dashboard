@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import { CalendarAdapter } from "@/lib/google/calendar";
+import { DocsAdapter } from "@/lib/google/docs";
 import { DriveAdapter } from "@/lib/google/drive";
 import { GmailAdapter } from "@/lib/google/gmail";
 import { getAuthenticatedOAuth2Client } from "@/lib/google/oauth";
@@ -16,6 +17,7 @@ export class GoogleWorkspaceGateway implements GoogleWorkspacePort {
   readonly drive: DriveAdapter;
   readonly sheets: SheetsAdapter;
   readonly slides: SlidesAdapter;
+  readonly docs: DocsAdapter;
   readonly gmail: GmailAdapter;
   readonly calendar: CalendarAdapter;
 
@@ -41,6 +43,13 @@ export class GoogleWorkspaceGateway implements GoogleWorkspacePort {
       rootUrl: params.rootUrl,
     });
     this.slides = new SlidesAdapter({
+      auth: params.auth,
+      drive: this.drive,
+      resolver: this.drive,
+      sandboxCtx: params.sandboxCtx,
+      rootUrl: params.rootUrl,
+    });
+    this.docs = new DocsAdapter({
       auth: params.auth,
       drive: this.drive,
       resolver: this.drive,

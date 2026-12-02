@@ -306,9 +306,11 @@ describe("M2 1-Click Invoice Validation Pipeline (Drive 001.3, Sheet Cumulation 
       subject: "Facture - 326077 - Studio Alpha",
       attachmentNames: ["F-001_326077_StudioAlpha_2026-09-10.pdf"],
     });
-    expect(drafts[0].cc?.join(", ")).toContain("Souleimane <souleimane@gamersorigin.com>");
-    expect(drafts[0].cc?.join(", ")).toContain("Louis");
-    expect(drafts[0].cc?.join(", ")).toContain("Paul");
+    expect(drafts[0].cc?.join(", ")).toContain("s.aslam@gamersorigin.com");
+    expect(drafts[0].cc?.join(", ")).toContain("louis.berody@gamersorigin.com");
+    expect(drafts[0].cc?.join(", ")).toContain("h.deboves@gamersorigin.com");
+    expect(drafts[0].cc?.join(", ")).toContain("p.samuelson@gamersorigin.com");
+    expect(drafts[0].cc?.join(", ")).not.toContain("souleimane@gamersorigin.com");
     expect(drafts[0].cc?.every((c) => c.includes("@"))).toBe(true);
     expect(
       drafts[0].cc?.every((c) => /^[\x20-\x7e]+$/.test(c))
@@ -397,7 +399,7 @@ describe("M2 1-Click Invoice Validation Pipeline (Drive 001.3, Sheet Cumulation 
     });
   });
 
-  it("propagates Sheets getSpreadsheet errors without falling back to sheetId=0, recomputes amountTtc proportionally, and logs CP_CONFLICT_OVERRIDDEN", async () => {
+  it("propagates Sheets getSpreadsheet errors without falling back to sheetId=0, enforces 100% HT (tvaAmount=0, amountTtc=amountHt), and logs CP_CONFLICT_OVERRIDDEN", async () => {
     const project = await prisma.project.create({
       data: {
         codeProjet: "326055",
@@ -459,14 +461,14 @@ describe("M2 1-Click Invoice Validation Pipeline (Drive 001.3, Sheet Cumulation 
       cellNotes.push({ sheetId: p.sheetId, rowIndex: p.rowIndex, note: p.note });
     };
 
-    // Edit amountHt -> 1500 without amountTtc; getSpreadsheet fails cleanly before updateValues/updateCellNote
+    // Edit amountHt -> 1500 (even with legacy/input VAT, R4 enforces 100% HT); getSpreadsheet fails cleanly before updateValues/updateCellNote
     await expect(
       validateInvoicePipeline({
         prisma,
         getGoogleGateway: async () => gateway,
         projectId: project.id,
         invoiceId: inv.id,
-        rawInput: { amountHt: 1500 },
+        rawInput: { amountHt: 1500, tvaAmount: 300, amountTtc: 1800 },
       })
     ).rejects.toThrow("Transient getSpreadsheet 503");
 
@@ -477,8 +479,8 @@ describe("M2 1-Click Invoice Validation Pipeline (Drive 001.3, Sheet Cumulation 
     expect(midInv.stepDriveDone).toBe(true);
     expect(midInv.stepSheetDone).toBe(false);
     expect(midInv.amountHt).toBe(1500);
-    expect(midInv.amountTtc).toBe(1800); // Proportional 1500 * (1200/1000)
-    expect(midInv.tvaAmount).toBe(300);
+    expect(midInv.amountTtc).toBe(1500);
+    expect(midInv.tvaAmount).toBe(0);
 
     const driveCountBeforeRetry = gateway.drive.createCalls.length;
 
@@ -537,5 +539,106 @@ describe("M2 1-Click Invoice Validation Pipeline (Drive 001.3, Sheet Cumulation 
       recursive: true,
       force: true,
     });
+  });
+
+  it("retains Postgres pdfData across Step 1 & Step 2 failures on serverless retries without disk staging, purging pdfData only after Step 3 VALIDATED", async () => {
+    const project = await prisma.project.create({
+      data: {
+        codeProjet: "326099",
+        client: "Caisse d'Épargne",
+        nomJeu: "Valorant",
+        isSandbox: true,
+        driveInternalRootId: "sbx_internal_root_99",
+        budgetSheetId: "sbx_sheet_99",
+      },
+    });
+
+    const line = await prisma.budgetLine.create({
+      data: {
+        projectId: project.id,
+        category: "PRODUCTION",
+        objet: "Captation",
+        expenseType: "Externe",
+        saleTotalHt: 4000,
+        preOpTotalHt: 2000,
+        sheetRowIndex: 12,
+      },
+    });
+
+    const inv = await prisma.invoice.create({
+      data: {
+        projectId: project.id,
+        budgetLineId: line.id,
+        originalFilename: "serverless-retry.pdf",
+        vendorName: "Studio Serverless",
+        invoiceNumber: "SRV-01",
+        invoiceDate: "2026-10-12",
+        amountHt: 750,
+        tvaAmount: 0,
+        amountTtc: 750,
+        invoiceType: "UNIQUE",
+        prestationLabel: "Tournage",
+        status: "PENDING_VALIDATION",
+        gmailMessageId: null,
+        pdfData: new Uint8Array(makePdf()),
+      },
+    });
+
+    const gateway = createInMemoryGoogleDouble(["sbx_internal_root_99"]);
+    gateway.drive.files.set("sbx_internal_root_99", {
+      id: "sbx_internal_root_99",
+      name: "[PILOTE - 326099] Sandbox 99",
+      mimeType: "application/vnd.google-apps.folder",
+      parents: [],
+    });
+    let failSheetsOnce = true;
+    gateway.sheets.getSpreadsheet = async () => ({
+      sheets: [{ properties: { sheetId: 1432840320, title: "Postes de dépenses" } }],
+    });
+    gateway.sheets.updateValues = async () => {
+      if (failSheetsOnce) {
+        failSheetsOnce = false;
+        throw new Error("Sheets 503 updateValues failure");
+      }
+    };
+    gateway.sheets.updateCellNote = async () => undefined;
+
+    // Attempt 1: Step 1 uploads to Drive, Step 2 fails -> pdfData MUST remain non-null for serverless retry
+    await expect(
+      validateInvoicePipeline({
+        prisma,
+        getGoogleGateway: async () => gateway,
+        projectId: project.id,
+        invoiceId: inv.id,
+      })
+    ).rejects.toThrow("Sheets 503 updateValues failure");
+
+    const afterStep2Failure = await prisma.invoice.findUniqueOrThrow({
+      where: { id: inv.id },
+    });
+    expect(afterStep2Failure.stepDriveDone).toBe(true);
+    expect(afterStep2Failure.driveFileId).toBeTruthy();
+    expect(afterStep2Failure.stepSheetDone).toBe(false);
+    expect(afterStep2Failure.status).toBe("PENDING_VALIDATION");
+    expect(afterStep2Failure.pdfData).not.toBeNull();
+
+    const driveCallsBeforeRetry = gateway.drive.createCalls.length;
+
+    // Attempt 2: succeeds cleanly using retained pdfData (no local disk .data/ file), then purges pdfData
+    const retried = await validateInvoicePipeline({
+      prisma,
+      getGoogleGateway: async () => gateway,
+      projectId: project.id,
+      invoiceId: inv.id,
+    });
+    expect(retried.invoice.status).toBe("VALIDATED");
+    expect(gateway.drive.createCalls.length).toBe(driveCallsBeforeRetry);
+
+    const afterValidated = await prisma.invoice.findUniqueOrThrow({
+      where: { id: inv.id },
+    });
+    expect(afterValidated.stepSheetDone).toBe(true);
+    expect(afterValidated.stepGmailDone).toBe(true);
+    expect(afterValidated.pdfData).toBeNull();
   });
 });

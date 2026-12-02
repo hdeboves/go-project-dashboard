@@ -12,6 +12,7 @@ import {
   toPublicUser,
 } from "@/lib/auth/session";
 import { decryptSecret } from "@/lib/crypto";
+import { resolveGoogleConnection } from "@/lib/google/oauth";
 import { isSandboxModeEnabled } from "@/lib/google/sandbox-guard";
 import { prisma } from "@/lib/prisma";
 import { startOfParisTodayUtc } from "@/lib/shared/dates";
@@ -28,24 +29,14 @@ export async function GET() {
         isGoogleOAuthConfigured(prisma),
       ]);
 
-    const authRequired = isStrictAuthEnforced() && oauthConfigured;
+    const strictAuth = isStrictAuthEnforced();
+    const authRequired = strictAuth && oauthConfigured;
     const isAuthenticatedOrPermissive = Boolean(currentUser) || !authRequired;
 
     const googleConn = currentUser
-      ? (await prisma.googleConnection.findFirst({
-          where: { userId: currentUser.id },
-          orderBy: { updatedAt: "desc" },
-          select: { userEmail: true, scope: true, expiresAt: true },
-        })) ??
-        (await prisma.googleConnection.findFirst({
-          orderBy: { updatedAt: "desc" },
-          select: { userEmail: true, scope: true, expiresAt: true },
-        }))
-      : !authRequired
-        ? await prisma.googleConnection.findFirst({
-            orderBy: { updatedAt: "desc" },
-            select: { userEmail: true, scope: true, expiresAt: true },
-          })
+      ? await resolveGoogleConnection(prisma, currentUser.id)
+      : !strictAuth
+        ? await resolveGoogleConnection(prisma, null)
         : null;
 
     let hasDbGemini = false;

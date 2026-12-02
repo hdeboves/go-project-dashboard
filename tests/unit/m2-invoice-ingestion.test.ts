@@ -266,7 +266,11 @@ describe("M2 Invoice PDF Extraction, CP Conflict Guard & Gmail Scan", () => {
     });
     expect(ingested1.isDuplicate).toBe(false);
     expect(ingested1.suggestedBudgetLineId).toBe(line.id);
-    expect(ingested1.invoice.tvaAmount).toBe(200);
+    expect(ingested1.invoice.amountHt).toBe(1000);
+    expect(ingested1.invoice.tvaAmount).toBe(0);
+    expect(ingested1.invoice.amountTtc).toBe(1000);
+    expect(ingested1.extracted.tvaRate).toBe(0);
+    expect(ingested1.extracted.montantTTC).toBe(1000);
     expect(ingested1.invoice.status).toBe("PENDING_VALIDATION");
 
     const stagedPath = path.join(
@@ -380,6 +384,11 @@ describe("M2 Invoice PDF Extraction, CP Conflict Guard & Gmail Scan", () => {
     expect(scan1.ingestedCount).toBe(1);
     expect(scan1.conflictCount).toBe(1);
     expect(scan1.skippedDuplicates).toBe(1);
+    expect(scan1.ingested[0].amountHt).toBe(500);
+    expect(scan1.ingested[0].tvaAmount).toBe(0);
+    expect(scan1.ingested[0].amountTtc).toBe(500);
+    expect(scan1.conflicts[0].tvaAmount).toBe(0);
+    expect(scan1.conflicts[0].amountTtc).toBe(500);
     expect(labeledMessages.map((m) => m.id)).toEqual(["msg_conflict", "msg_ok"]);
 
     // Second run deduplicates existing gmailMessageId in DB

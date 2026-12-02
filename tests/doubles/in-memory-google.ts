@@ -1,3 +1,4 @@
+import { AppHttpError } from "@/lib/errors";
 import {
   assertSandboxBootstrapCreateAllowed,
   assertSandboxCopyAllowed,
@@ -7,6 +8,10 @@ import {
 import type {
   CalendarEventItem,
   CalendarPort,
+  DocsAppendResult,
+  DocsCreateResult,
+  DocsDocumentSummary,
+  DocsPort,
   DriveFileListResult,
   DriveFileRecord,
   DrivePort,
@@ -310,13 +315,154 @@ export class InMemoryDriveDouble implements DrivePort {
   }
 }
 
+export class InMemoryDocsDouble implements DocsPort {
+  readonly createCalls: Array<{
+    title: string;
+    parentId: string;
+    paragraphs: string[];
+  }> = [];
+  readonly appendCalls: Array<{ documentId: string; paragraphs: string[] }> = [];
+
+  constructor(
+    private readonly drive: InMemoryDriveDouble,
+    private readonly sandboxCtx: SandboxProjectContext
+  ) {}
+
+  async createDocument(params: {
+    title: string;
+    parentId: string;
+    paragraphs?: string[];
+  }): Promise<DocsCreateResult> {
+    const cleanTitle = params.title.trim();
+    if (!cleanTitle) {
+      throw new AppHttpError(
+        400,
+        "DOC_TITLE_REQUIRED",
+        "Le titre du document Google Docs est obligatoire."
+      );
+    }
+
+    const cleanParentId = params.parentId.trim();
+    await assertSandboxWriteAllowed({
+      operation: "docs.createDocument",
+      parentIds: [cleanParentId],
+      resolver: this.drive,
+      ctx: this.sandboxCtx,
+    });
+
+    const cleanParagraphs = (params.paragraphs ?? [])
+      .map((p) => p.trim())
+      .filter(Boolean);
+    const textBody = cleanParagraphs.join("\n\n");
+
+    const created = await this.drive.createFile({
+      name: cleanTitle,
+      parentId: cleanParentId,
+      mimeType: "application/vnd.google-apps.document",
+      body: textBody,
+    });
+
+    this.createCalls.push({
+      title: cleanTitle,
+      parentId: cleanParentId,
+      paragraphs: cleanParagraphs,
+    });
+
+    return {
+      documentId: created.id,
+      title: created.name || cleanTitle,
+      webViewLink:
+        created.webViewLink ||
+        `https://docs.google.com/document/d/${created.id}/edit`,
+    };
+  }
+
+  async getDocumentSummary(documentId: string): Promise<DocsDocumentSummary> {
+    const cleanDocId = documentId.trim();
+    if (!cleanDocId) {
+      throw new AppHttpError(
+        400,
+        "DOC_ID_REQUIRED",
+        "Identifiant de document Google Docs manquant."
+      );
+    }
+
+    const found = this.drive.files.get(cleanDocId);
+    if (!found) {
+      throw new Error(`Document not found in InMemoryDocsDouble: ${cleanDocId}`);
+    }
+
+    const rawText = found.content ? found.content.toString("utf8") : "";
+    const paragraphs = rawText
+      .split(/\r?\n\r?\n/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    const previewText = paragraphs.join("\n\n").slice(0, 2000);
+    const wordCount = paragraphs
+      .join(" ")
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean).length;
+
+    return {
+      documentId: found.id,
+      title: found.name,
+      revisionId: "rev_1",
+      paragraphs: paragraphs.slice(0, 100),
+      previewText,
+      wordCount,
+      webViewLink:
+        found.webViewLink ||
+        `https://docs.google.com/document/d/${found.id}/edit`,
+    };
+  }
+
+  async appendParagraphs(params: {
+    documentId: string;
+    paragraphs: string[];
+  }): Promise<DocsAppendResult> {
+    const cleanDocId = params.documentId.trim();
+
+    await assertSandboxWriteAllowed({
+      operation: "docs.appendParagraphs",
+      targetIds: [cleanDocId],
+      resolver: this.drive,
+      ctx: this.sandboxCtx,
+    });
+
+    const clean = params.paragraphs.map((p) => p.trim()).filter(Boolean);
+    if (clean.length === 0) {
+      return { documentId: cleanDocId, appendedCount: 0 };
+    }
+
+    const found = this.drive.files.get(cleanDocId);
+    if (!found) {
+      throw new Error(`Document not found in InMemoryDocsDouble: ${cleanDocId}`);
+    }
+
+    const existingText = found.content ? found.content.toString("utf8") : "";
+    const nextText = existingText.trim()
+      ? `${existingText.trimEnd()}\n\n${clean.join("\n\n")}`
+      : clean.join("\n\n");
+    found.content = Buffer.from(nextText, "utf8");
+    found.modifiedTime = new Date().toISOString();
+
+    this.appendCalls.push({ documentId: cleanDocId, paragraphs: clean });
+    return { documentId: cleanDocId, appendedCount: clean.length };
+  }
+}
+
 export function createInMemoryGoogleDouble(
   allowedRootIds: string[] = []
-): GoogleWorkspacePort & { drive: InMemoryDriveDouble } {
+): GoogleWorkspacePort & {
+  drive: InMemoryDriveDouble;
+  docs: InMemoryDocsDouble;
+} {
   const sandboxCtx: SandboxProjectContext = {
     allowedRootIds: [...allowedRootIds],
   };
   const drive = new InMemoryDriveDouble(sandboxCtx);
+  const docs = new InMemoryDocsDouble(drive, sandboxCtx);
 
   const sheets: SheetsPort = {
     async getSpreadsheet() {
@@ -411,6 +557,7 @@ export function createInMemoryGoogleDouble(
     drive,
     sheets,
     slides,
+    docs,
     gmail,
     calendar,
   };

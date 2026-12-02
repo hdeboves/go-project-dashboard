@@ -28,11 +28,33 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useShell } from "@/components/ShellContext";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { AvatarDisplay } from "@/components/AvatarDisplay";
 import { ProjectShareModal } from "@/components/ProjectShareModal";
+import { useShell } from "@/components/ShellContext";
+import {
+  Badge,
+  type BadgeTone,
+  Button,
+  Card,
+  EmptyState,
+  IconButton,
+  Input,
+  Select,
+  SkeletonCard,
+  Tabs,
+  type TabItem,
+} from "@/components/ui";
+import { WorkspaceSmartChip } from "@/components/workspace";
+import { toCents } from "@/lib/budget/calculator";
 import {
   PROJECT_CATEGORIES,
   PROJECT_CATEGORY_META,
@@ -137,35 +159,133 @@ function formatEur(value: number): string {
   return `${formatted}\u00A0€`;
 }
 
-function healthStyle(health: "SAIN" | "VIGILANCE" | "CRITIQUE") {
+function healthBadgeMeta(health: "SAIN" | "VIGILANCE" | "CRITIQUE"): {
+  label: string;
+  tone: BadgeTone;
+} {
   if (health === "CRITIQUE") {
-    return {
-      label: "Critique",
-      pill: "bg-rose-50 text-rose-700 ring-1 ring-rose-200/80 dark:bg-rose-500/15 dark:text-rose-300 dark:ring-rose-500/30",
-      dot: "bg-rose-500",
-    };
+    return { label: "Critique", tone: "danger" };
   }
   if (health === "VIGILANCE") {
+    return { label: "Vigilance", tone: "warning" };
+  }
+  return { label: "Sain", tone: "success" };
+}
+
+function categoryBadgeTone(cat: ProjectCategory): BadgeTone {
+  switch (cat) {
+    case "JEU":
+      return "primary";
+    case "YOUTUBE":
+      return "brand-go";
+    case "PROD_CREA":
+      return "brand-intrus";
+    case "EVENEMENT":
+      return "warning";
+    case "SPONSOR":
+      return "success";
+  }
+}
+
+/**
+ * R4 4-state budget coloring:
+ * - < 90%: neutral/emerald healthy
+ * - 90% <= pct < 100%: amber vigilance
+ * - === 100% exact (in cents): emerald "Soldé 100 %" without alert
+ * - > 100%: rose overrun alert
+ */
+function getBudgetConsumptionState(
+  totalActualHt: number,
+  totalPreOpHt: number,
+  consumedPct: number
+): {
+  tone: BadgeTone;
+  textClass: string;
+  label: string;
+  isSettled: boolean;
+} {
+  const actualCents = toCents(totalActualHt);
+  const preOpCents = toCents(totalPreOpHt);
+
+  if ((preOpCents === 0 && actualCents > 0) || actualCents > preOpCents) {
+    const displayPct =
+      preOpCents > 0
+        ? Math.max(101, Math.round((actualCents / preOpCents) * 100))
+        : Math.max(101, Math.round(consumedPct));
     return {
-      label: "Vigilance",
-      pill: "bg-amber-50 text-amber-800 ring-1 ring-amber-200/80 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-500/30",
-      dot: "bg-amber-500",
+      tone: "danger",
+      textClass: "text-[var(--go-danger)]",
+      label: `Dépassement (${displayPct}%)`,
+      isSettled: false,
     };
   }
+  if (preOpCents > 0 && actualCents === preOpCents) {
+    return {
+      tone: "success",
+      textClass: "text-[var(--go-success)]",
+      label: "Soldé 100 %",
+      isSettled: true,
+    };
+  }
+  if (preOpCents > 0 && actualCents * 10 >= preOpCents * 9) {
+    const displayPct = Math.min(
+      99,
+      Math.max(90, Math.round((actualCents / preOpCents) * 100))
+    );
+    return {
+      tone: "warning",
+      textClass: "text-[var(--go-warning)]",
+      label: `Vigilance ${displayPct}%`,
+      isSettled: false,
+    };
+  }
+  const displayPct =
+    preOpCents > 0
+      ? Math.min(89, Math.round((actualCents / preOpCents) * 100))
+      : 0;
   return {
-    label: "Sain",
-    pill: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/80 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-500/30",
-    dot: "bg-emerald-500",
+    tone: "neutral",
+    textClass: "text-[var(--go-muted)]",
+    label: `${displayPct}%`,
+    isSettled: false,
   };
+}
+
+function NewProjectQueryWatcher({
+  onOpenNew,
+}: {
+  onOpenNew: () => void;
+}) {
+  const searchParams = useSearchParams();
+  const isNewParam = searchParams.get("new") === "1";
+  const prevTriggeredRef = useRef(false);
+
+  useEffect(() => {
+    if (isNewParam && !prevTriggeredRef.current) {
+      prevTriggeredRef.current = true;
+      onOpenNew();
+    } else if (!isNewParam) {
+      prevTriggeredRef.current = false;
+    }
+  }, [isNewParam, onOpenNew]);
+
+  return null;
 }
 
 export default function ProjectsPage() {
   const router = useRouter();
-  const { status: shellStatus } = useShell();
+  const {
+    status: shellStatus,
+    refreshShell,
+    selectProject,
+    setWorkspaceOpen,
+    setActiveWorkspaceTab,
+  } = useShell();
   const sandboxMode = Boolean(shellStatus?.sandboxMode);
+  const activeProjectId = shellStatus?.activeProjectId ?? null;
+
   const [projects, setProjects] = useState<PortfolioProjectItem[]>([]);
   const [summary, setSummary] = useState<PortfolioSummary | null>(null);
-  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [bootstrapping, setBootstrapping] = useState(false);
   const [bootstrappingCristaline, setBootstrappingCristaline] = useState(false);
@@ -224,24 +344,18 @@ export default function ProjectsPage() {
     text: string;
   } | null>(null);
 
+  const openNewDrawerFromQuery = useCallback(() => {
+    setProvisionDrive(Boolean(shellStatus?.googleConnected));
+    setCreateOpen(true);
+  }, [shellStatus?.googleConnected]);
+
   const loadProjects = useCallback(async () => {
     setLoading(true);
     try {
       const projectsUrl = adminScopeAll
         ? "/api/projects?scope=all"
         : "/api/projects";
-      const [projRes, shellRes] = await Promise.all([
-        fetch(projectsUrl, { cache: "no-store" }),
-        fetch("/api/shell/status", { cache: "no-store" }),
-      ]);
-      if (shellRes.ok) {
-        const shellJson = (await shellRes.json()) as {
-          activeProjectId?: string | null;
-          googleConnected?: boolean;
-        };
-        setActiveProjectId(shellJson.activeProjectId ?? null);
-        setProvisionDrive(Boolean(shellJson.googleConnected));
-      }
+      const projRes = await fetch(projectsUrl, { cache: "no-store" });
       if (projRes.ok) {
         const json = (await projRes.json()) as {
           projects: PortfolioProjectItem[];
@@ -276,17 +390,19 @@ export default function ProjectsPage() {
   async function handleOpenProject(projectId: string, destination = "/") {
     setOpeningId(projectId);
     try {
-      await fetch("/api/shell/active-project", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ projectId }),
-      });
-      setActiveProjectId(projectId);
-      window.dispatchEvent(new CustomEvent("go:shell-refresh"));
+      await selectProject(projectId);
       router.push(destination);
     } finally {
       setOpeningId(null);
     }
+  }
+
+  async function handleOpenWorkspacePanel(projectId: string) {
+    if (projectId !== activeProjectId) {
+      await selectProject(projectId);
+    }
+    setActiveWorkspaceTab("overview");
+    setWorkspaceOpen(true);
   }
 
   async function handleBootstrapSandbox() {
@@ -313,6 +429,7 @@ export default function ProjectsPage() {
         setFeedback({ type: "success", text: msg });
         showToast(msg);
         await loadProjects();
+        await refreshShell();
         window.dispatchEvent(new CustomEvent("go:shell-refresh"));
       }
     } finally {
@@ -373,10 +490,8 @@ export default function ProjectsPage() {
         const msg = `Projet Cristaline — Gaming (326018) créé et activé${driveDetails}`;
         setFeedback({ type: "success", text: msg });
         showToast(msg);
-        if (json.project?.id) {
-          setActiveProjectId(json.project.id);
-        }
         await loadProjects();
+        await refreshShell();
         window.dispatchEvent(new CustomEvent("go:shell-refresh"));
       }
     } finally {
@@ -447,14 +562,12 @@ export default function ProjectsPage() {
         const msg = `Projet « ${client} — ${nomJeu} » (${catLabel}) créé et activé${seededMsg}${driveMsg}.`;
         setFeedback({ type: "success", text: msg });
         showToast(msg);
-        if (json.project?.id) {
-          setActiveProjectId(json.project.id);
-        }
         setCodeProjet("");
         setClient("");
         setNomJeu("");
         setCreateOpen(false);
         await loadProjects();
+        await refreshShell();
         window.dispatchEvent(new CustomEvent("go:shell-refresh"));
       }
     } finally {
@@ -485,6 +598,7 @@ export default function ProjectsPage() {
         showToast(msg);
         setTalentName("");
         await loadProjects();
+        await refreshShell();
         window.dispatchEvent(new CustomEvent("go:shell-refresh"));
       }
     } finally {
@@ -513,6 +627,7 @@ export default function ProjectsPage() {
         type: "conflict",
         text: json.error ?? "Ce document appartient à un autre projet.",
       });
+      await refreshShell();
       window.dispatchEvent(new CustomEvent("go:shell-refresh"));
     } else if (res.ok) {
       setIsoResult({
@@ -559,6 +674,7 @@ export default function ProjectsPage() {
           },
         });
         await loadProjects();
+        await refreshShell();
         window.dispatchEvent(new CustomEvent("go:shell-refresh"));
       }
     } finally {
@@ -689,15 +805,311 @@ export default function ProjectsPage() {
   const totalAlerts =
     (summary?.totalPendingInvoices ?? 0) + (summary?.totalLateTasks ?? 0);
 
+  const healthPool =
+    archiveTab === "archived" ? archivedProjects : activeProjects;
+  const healthTabItems: TabItem[] = useMemo(
+    () => [
+      { id: "ALL", label: "Tous", badge: healthPool.length },
+      {
+        id: "SAIN",
+        label: "Sains",
+        badge: healthPool.filter((p) => p.health === "SAIN").length,
+      },
+      {
+        id: "VIGILANCE",
+        label: "Vigilance",
+        badge: healthPool.filter((p) => p.health === "VIGILANCE").length,
+      },
+      {
+        id: "CRITIQUE",
+        label: "Critiques",
+        badge: healthPool.filter((p) => p.health === "CRITIQUE").length,
+      },
+    ],
+    [healthPool]
+  );
+
+  function renderProjectCardContent(p: PortfolioProjectItem) {
+    const isActive = p.id === activeProjectId;
+    const hb = healthBadgeMeta(p.health);
+    const cat = normalizeProjectCategory(p.category);
+    const catMeta = PROJECT_CATEGORY_META[cat];
+    const displayMarginPct = p.budget.forecastMarginPct ?? p.budget.marginPct;
+    const budgetState = getBudgetConsumptionState(
+      p.budget.totalActualHt,
+      p.budget.totalPreOpHt,
+      p.budget.consumedPct
+    );
+    let talents: string[] = [];
+    try {
+      const parsed = JSON.parse(p.talentsJson || "[]");
+      if (Array.isArray(parsed)) talents = parsed;
+    } catch {
+      talents = [];
+    }
+
+    return (
+      <>
+        <div>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge
+                tone="neutral"
+                className="font-mono tabular-nums"
+              >
+                CP {p.codeProjet}
+              </Badge>
+              <Badge tone={categoryBadgeTone(cat)}>{catMeta.label}</Badge>
+              <Badge tone={hb.tone} dot>
+                {hb.label}
+              </Badge>
+              {p.isArchived && <Badge tone="neutral">Archivé</Badge>}
+              {p.accessRole === "VIEWER" && (
+                <Badge tone="warning">Vue seule</Badge>
+              )}
+            </div>
+            {isActive && !p.isArchived && (
+              <Badge tone="primary">Projet actif</Badge>
+            )}
+          </div>
+
+          <h3 className="mt-2.5 text-base font-bold text-[var(--go-text)]">
+            {p.client} — {p.nomJeu}
+          </h3>
+
+          {(p.owner || (p.members && p.members.length > 0)) && (
+            <div className="mt-2 flex items-center gap-1.5">
+              {p.owner && (
+                <AvatarDisplay
+                  avatarId={p.owner.avatarId}
+                  avatarBg={p.owner.avatarBg}
+                  size="xs"
+                  title={`Propriétaire : ${p.owner.name}`}
+                />
+              )}
+              {(p.members ?? []).slice(0, 3).map((m) => (
+                <AvatarDisplay
+                  key={m.id}
+                  avatarId={m.user.avatarId}
+                  avatarBg={m.user.avatarBg}
+                  size="xs"
+                  title={`${m.user.name} (${m.role === "EDITOR" ? "Vue & Gestion" : "Vue seule"})`}
+                />
+              ))}
+            </div>
+          )}
+
+          {/* Compact Metrics Row */}
+          <div className="mt-4 grid grid-cols-1 gap-3 rounded-xl border border-[var(--go-border)] bg-[var(--go-surface-subtle)] p-3 sm:grid-cols-2">
+            <div>
+              <p className="text-[11px] font-semibold text-[var(--go-muted)] uppercase">
+                Tâches (
+                <span className="font-mono tabular-nums">
+                  {p.tasks.done}/{p.tasks.total}
+                </span>
+                )
+              </p>
+              <div className="mt-1.5 flex items-center gap-2">
+                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--go-border-strong)]">
+                  <div
+                    className="h-full rounded-full bg-[var(--go-primary)]"
+                    style={{ width: `${p.tasks.progressPct}%` }}
+                  />
+                </div>
+                <span className="font-mono text-xs font-bold tabular-nums text-[var(--go-text)]">
+                  {p.tasks.progressPct}%
+                </span>
+              </div>
+              {p.tasks.nextMilestone ? (
+                <p className="mt-1.5 flex items-center gap-1 truncate text-[11px] text-[var(--go-muted)]">
+                  <Calendar className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{p.tasks.nextMilestone.title}</span>
+                </p>
+              ) : null}
+            </div>
+
+            <div>
+              <p className="text-[11px] font-semibold text-[var(--go-muted)] uppercase">
+                Atterrissage · Marge{" "}
+                <span className="font-mono font-bold tabular-nums text-[var(--go-text)]">
+                  {displayMarginPct}%
+                </span>
+              </p>
+              <p className="mt-1 text-xs font-bold text-[var(--go-text)]">
+                <span className="font-mono tabular-nums">
+                  {formatEur(p.budget.totalActualHt)}
+                </span>{" "}
+                <span className="font-mono font-normal tabular-nums text-[var(--go-muted)]">
+                  / {formatEur(p.budget.totalSoldHt)}
+                </span>
+              </p>
+              <div className="mt-1.5">
+                <Badge
+                  tone={budgetState.tone}
+                  className="font-mono tabular-nums"
+                >
+                  {budgetState.label}
+                </Badge>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <WorkspaceSmartChip
+              app="drive"
+              label="Workspace"
+              status={p.driveInternalRootId ? "Connecté" : "Local"}
+              tone={p.driveInternalRootId ? "success" : "neutral"}
+              previewLabel="Ouvrir le panneau"
+              onPreview={() => void handleOpenWorkspacePanel(p.id)}
+              meta={{
+                title: `${p.client} — ${p.nomJeu}`,
+                description:
+                  "Ouvrir le panneau contextuel Google Workspace (Drive 01..06, Gmail Draft-First, Agenda secondaire).",
+                policyNote: "VERROU 02.1 · PROD IMMUABLE · Draft-First",
+              }}
+            />
+
+            {p.pendingInvoicesCount > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  void handleOpenProject(p.id, "/budget?tab=invoices")
+                }
+                className="go-tactile inline-flex min-h-11 items-center rounded-full border border-amber-600/25 bg-[var(--go-warning-container)] px-3 py-1 font-mono text-xs font-semibold tabular-nums text-[#92400E] hover:brightness-95 sm:min-h-7 dark:text-amber-300"
+              >
+                {p.pendingInvoicesCount} fact. à valider
+              </button>
+            )}
+
+            {p.tasks.late > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  void handleOpenProject(p.id, "/retroplanning?filter=late")
+                }
+                className="go-tactile inline-flex min-h-11 items-center rounded-full border border-rose-600/25 bg-[var(--go-danger-container)] px-3 py-1 font-mono text-xs font-semibold tabular-nums text-[var(--go-danger-on-container)] hover:brightness-95 sm:min-h-7"
+              >
+                {p.tasks.late} retard{p.tasks.late > 1 ? "s" : ""}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => void handleOpenProject(p.id, "/meetings")}
+              className="go-tactile inline-flex min-h-11 items-center rounded-full border border-[var(--go-border-strong)] bg-[var(--go-surface)] px-3 py-1 font-mono text-xs font-semibold tabular-nums text-[var(--go-text-secondary)] hover:bg-[var(--go-surface-subtle)] sm:min-h-7"
+            >
+              {p._count.meetingNotes} CR
+            </button>
+          </div>
+
+          {talents.length > 0 && (
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              <Users
+                className="h-3.5 w-3.5 text-[var(--go-muted)]"
+                aria-hidden="true"
+              />
+              {talents.map((t) => (
+                <Badge key={t} tone="neutral">
+                  {t}
+                </Badge>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--go-border)] pt-3.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <IconButton
+              variant="secondary"
+              aria-label={`Partager ${p.client} — ${p.nomJeu}`}
+              title="Partager ce projet"
+              onClick={() =>
+                setShareTarget({
+                  id: p.id,
+                  label: `${p.client} — ${p.nomJeu} (CP ${p.codeProjet})`,
+                })
+              }
+              icon={<Share2 className="h-4 w-4" />}
+              className="h-11 w-11 sm:h-9 sm:w-9"
+            />
+            {p.accessRole !== "VIEWER" && (
+              <IconButton
+                variant="secondary"
+                disabled={archivingId === p.id}
+                aria-label={
+                  p.isArchived
+                    ? `Restaurer ${p.client}`
+                    : `Archiver ${p.client}`
+                }
+                title={
+                  p.isArchived ? "Restaurer ce projet" : "Archiver ce projet"
+                }
+                onClick={() => void handleToggleArchive(p, !p.isArchived)}
+                icon={
+                  p.isArchived ? (
+                    <ArchiveRestore className="h-4 w-4" />
+                  ) : (
+                    <Archive className="h-4 w-4" />
+                  )
+                }
+                className="h-11 w-11 sm:h-9 sm:w-9"
+              />
+            )}
+            <IconButton
+              variant="secondary"
+              aria-label={`Budget de ${p.client}`}
+              title="Budget"
+              onClick={() => void handleOpenProject(p.id, "/budget")}
+              icon={<FileSpreadsheet className="h-4 w-4" />}
+              className="h-11 w-11 sm:h-9 sm:w-9"
+            />
+            <IconButton
+              variant="secondary"
+              aria-label={`Tâches de ${p.client}`}
+              title="Tâches"
+              onClick={() => void handleOpenProject(p.id, "/retroplanning")}
+              icon={<GanttChartSquare className="h-4 w-4" />}
+              className="h-11 w-11 sm:h-9 sm:w-9"
+            />
+            <IconButton
+              variant="secondary"
+              aria-label={`Comptes rendus Krisp de ${p.client}`}
+              title="Comptes rendus Krisp"
+              onClick={() => void handleOpenProject(p.id, "/meetings")}
+              icon={<Mic className="h-4 w-4" />}
+              className="h-11 w-11 sm:h-9 sm:w-9"
+            />
+          </div>
+
+          <Button
+            variant="primary"
+            loading={openingId === p.id}
+            onClick={() => void handleOpenProject(p.id, "/")}
+            icon={<ArrowRight className="h-3.5 w-3.5" />}
+            iconPosition="right"
+            className="min-h-11 w-full sm:min-h-9 sm:w-auto"
+          >
+            Ouvrir la fiche projet
+          </Button>
+        </div>
+      </>
+    );
+  }
+
   return (
     <div className="mx-auto max-w-6xl space-y-6">
+      <Suspense fallback={null}>
+        <NewProjectQueryWatcher onOpenNew={openNewDrawerFromQuery} />
+      </Suspense>
+
       {/* Calm Executive Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--go-text)]">
             Vue d&apos;ensemble · Tous les projets
           </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-sm text-[var(--go-muted)]">
             Pilotez la santé, l&apos;avancement et la rentabilité de tout le
             portefeuille agence d&apos;un seul coup d&apos;œil.
           </p>
@@ -705,201 +1117,217 @@ export default function ProjectsPage() {
 
         <div className="flex flex-wrap items-center gap-2">
           {isAdmin && (
-            <button
-              type="button"
+            <Button
+              variant={adminScopeAll ? "tonal" : "secondary"}
               onClick={() => setAdminScopeAll((v) => !v)}
               data-testid="admin-scope-all-toggle"
-              className={`go-tactile inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold ${
-                adminScopeAll
-                  ? "border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-500/20 dark:text-indigo-200"
-                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-[#111827] dark:text-slate-200 dark:hover:bg-slate-800/70"
-              }`}
+              icon={<Building2 className="h-3.5 w-3.5" />}
+              className="min-h-11 sm:min-h-9"
             >
-              <Building2 className="h-3.5 w-3.5" />
               {adminScopeAll ? "Vue agence (Tous)" : "Vue agence (Admin)"}
-            </button>
+            </Button>
           )}
 
-          <button
-            type="button"
+          <Button
+            variant="secondary"
             disabled={filteredProjects.length === 0}
             onClick={handleExportCsv}
             data-testid="export-portfolio-csv-btn"
-            className="go-tactile inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-800 dark:bg-[#111827] dark:text-slate-200 dark:hover:bg-slate-800/70"
+            icon={
+              <Download className="h-3.5 w-3.5 text-[var(--go-primary)]" />
+            }
+            className="min-h-11 sm:min-h-9"
           >
-            <Download className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
             Export CSV
-          </button>
+          </Button>
 
           {!hasPilotProject && (
-            <button
-              type="button"
-              disabled={bootstrapping}
+            <Button
+              variant="secondary"
+              loading={bootstrapping}
               onClick={() => void handleBootstrapSandbox()}
               data-testid="bootstrap-sandbox-btn"
-              className="go-tactile inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-800 dark:bg-[#111827] dark:text-slate-200 dark:hover:bg-slate-800/70"
+              icon={<Rocket className="h-3.5 w-3.5 text-[var(--go-muted)]" />}
+              className="min-h-11 sm:min-h-9"
             >
-              <Rocket className="h-3.5 w-3.5 text-slate-500" />
               {bootstrapping ? "Initialisation..." : "Pilote Caisse d'Épargne"}
-            </button>
+            </Button>
           )}
 
           {!hasCristalineProject && (
-            <button
-              type="button"
-              disabled={bootstrappingCristaline}
+            <Button
+              variant="secondary"
+              loading={bootstrappingCristaline}
               onClick={() => void handleCreateCristaline()}
               data-testid="bootstrap-cristaline-btn"
               title="Provisionner l'architecture complète Cristaline — Gaming (CP 326018) : 61 dossiers Drive internes, 8 dossiers client [EXT], Budget Sheet, Rétroplanning Sheet et modèles Weekly & Reporting"
-              className="go-tactile inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-800 dark:bg-[#111827] dark:text-slate-200 dark:hover:bg-slate-800/70"
+              icon={
+                <Sparkles className="h-3.5 w-3.5 text-[var(--go-primary)]" />
+              }
+              className="min-h-11 sm:min-h-9"
             >
-              <Sparkles className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
               {bootstrappingCristaline
                 ? "Création Cristaline (326018)..."
                 : "Créer Cristaline (326018)"}
-            </button>
+            </Button>
           )}
 
-          <button
-            type="button"
+          <Button
+            variant="secondary"
             data-testid="create-fast-no-drive-btn"
             onClick={() => {
               setProvisionDrive(false);
               setCreateOpen(true);
             }}
             title="Créer un projet léger sans créer de dossiers dans Google Drive — idéal pour suivre uniquement les factures, devis, budget et rétroplanning"
-            className="go-tactile inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-[#111827] dark:text-slate-200 dark:hover:bg-slate-800/70"
+            icon={<Zap className="h-3.5 w-3.5 text-[var(--go-success)]" />}
+            className="min-h-11 sm:min-h-9"
           >
-            <Zap className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
             Projet rapide (sans Drive)
-          </button>
+          </Button>
 
-          <button
-            type="button"
+          <Button
+            variant="primary"
             onClick={() => {
               if (!createOpen) {
                 setProvisionDrive(Boolean(shellStatus?.googleConnected));
               }
               setCreateOpen((v) => !v);
             }}
-            className="go-tactile inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700"
+            icon={
+              createOpen ? (
+                <X className="h-3.5 w-3.5" />
+              ) : (
+                <Plus className="h-3.5 w-3.5" />
+              )
+            }
+            className="min-h-11 sm:min-h-9"
           >
-            {createOpen ? (
-              <X className="h-3.5 w-3.5" />
-            ) : (
-              <Plus className="h-3.5 w-3.5" />
-            )}
             {createOpen ? "Fermer" : "Nouveau projet"}
-          </button>
+          </Button>
         </div>
       </div>
 
       {/* 1 Unified Portfolio Health Strip */}
-      <section
+      <Card
+        as="section"
+        padding="none"
         data-testid="portfolio-summary-strip"
-        className="grid grid-cols-1 gap-px overflow-hidden rounded-2xl border border-slate-200/80 bg-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:grid-cols-2 lg:grid-cols-4 dark:border-slate-800 dark:bg-slate-800"
+        className="overflow-hidden"
       >
-        <div className="bg-white p-5 dark:bg-[#111827]">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Projets suivis
-          </p>
-          <p className="mt-1.5 font-mono text-2xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">
-            {summary?.totalProjects ?? projects.length}
-          </p>
-          <p className="mt-1.5 text-xs tabular-nums text-slate-500 dark:text-slate-400">
-            <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-              {summary?.healthyCount ?? 0} sain(s)
-            </span>
-            {(summary?.watchCount ?? 0) > 0 && (
-              <>
-                {" · "}
-                <span className="font-semibold text-amber-700 dark:text-amber-400">
-                  {summary?.watchCount} vigilance
-                </span>
-              </>
-            )}
-            {(summary?.criticalCount ?? 0) > 0 && (
-              <>
-                {" · "}
-                <span className="font-semibold text-rose-600 dark:text-rose-400">
-                  {summary?.criticalCount} critique
-                </span>
-              </>
-            )}
-          </p>
-        </div>
+        <div className="grid grid-cols-1 divide-y divide-[var(--go-border)] sm:grid-cols-2 sm:divide-x lg:grid-cols-4 lg:divide-y-0">
+          <div className="p-5">
+            <p className="text-xs font-medium text-[var(--go-muted)]">
+              Projets suivis
+            </p>
+            <p className="mt-1.5 font-mono text-2xl font-bold tracking-tight tabular-nums text-[var(--go-text)]">
+              {summary?.totalProjects ?? projects.length}
+            </p>
+            <p className="mt-1.5 text-xs text-[var(--go-muted)]">
+              <span className="font-mono font-semibold tabular-nums text-[var(--go-success)]">
+                {summary?.healthyCount ?? 0} sain(s)
+              </span>
+              {(summary?.watchCount ?? 0) > 0 && (
+                <>
+                  {" · "}
+                  <span className="font-mono font-semibold tabular-nums text-[var(--go-warning)]">
+                    {summary?.watchCount} vigilance
+                  </span>
+                </>
+              )}
+              {(summary?.criticalCount ?? 0) > 0 && (
+                <>
+                  {" · "}
+                  <span className="font-mono font-semibold tabular-nums text-[var(--go-danger)]">
+                    {summary?.criticalCount} critique
+                  </span>
+                </>
+              )}
+            </p>
+          </div>
 
-        <div className="bg-white p-5 dark:bg-[#111827]">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Avancement moyen
-          </p>
-          <p className="mt-1.5 font-mono text-2xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">
-            {summary?.avgProgressPct ?? 0}%
-          </p>
-          <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-            <div
-              className="h-full rounded-full bg-indigo-500 transition-[width] duration-300 ease-out-quint"
-              style={{ width: `${Math.min(100, summary?.avgProgressPct ?? 0)}%` }}
-            />
+          <div className="p-5">
+            <p className="text-xs font-medium text-[var(--go-muted)]">
+              Avancement moyen
+            </p>
+            <p className="mt-1.5 font-mono text-2xl font-bold tracking-tight tabular-nums text-[var(--go-text)]">
+              {summary?.avgProgressPct ?? 0}%
+            </p>
+            <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--go-surface-subtle)]">
+              <div
+                className="ease-out-quint h-full rounded-full bg-[var(--go-primary)] transition-[width] duration-300"
+                style={{
+                  width: `${Math.min(100, summary?.avgProgressPct ?? 0)}%`,
+                }}
+              />
+            </div>
+          </div>
+
+          <div className="p-5">
+            <p className="text-xs font-medium text-[var(--go-muted)]">
+              CA Vendu · Marge atterrissage
+            </p>
+            {(() => {
+              const mPct =
+                summary?.globalForecastMarginPct ??
+                summary?.globalMarginPct ??
+                0;
+              const mHt = Math.round(
+                ((summary?.totalSoldHt ?? 0) * mPct) / 100
+              );
+              const tone: BadgeTone =
+                mPct >= 30 ? "success" : mPct >= 0 ? "warning" : "danger";
+              return (
+                <>
+                  <div className="mt-1.5 flex items-baseline gap-2">
+                    <span className="font-mono text-2xl font-bold tracking-tight tabular-nums text-[var(--go-text)]">
+                      {formatEur(summary?.totalSoldHt ?? 0)}
+                    </span>
+                    <Badge tone={tone} className="font-mono tabular-nums">
+                      {mPct}%
+                    </Badge>
+                  </div>
+                  <p className="mt-1.5 text-xs text-[var(--go-muted)]">
+                    Marge :{" "}
+                    <span className="font-mono tabular-nums">
+                      {formatEur(mHt)}
+                    </span>{" "}
+                    · Engagé :{" "}
+                    <span className="font-mono tabular-nums">
+                      {formatEur(summary?.totalActualHt ?? 0)}
+                    </span>
+                  </p>
+                </>
+              );
+            })()}
+          </div>
+
+          <div className="p-5">
+            <p className="text-xs font-medium text-[var(--go-muted)]">
+              Points d&apos;attention actifs
+            </p>
+            <p
+              className={`mt-1.5 font-mono text-2xl font-bold tracking-tight tabular-nums ${
+                totalAlerts > 0
+                  ? "text-[var(--go-danger)]"
+                  : "text-[var(--go-success)]"
+              }`}
+            >
+              {totalAlerts}
+            </p>
+            <p className="mt-1.5 text-xs text-[var(--go-muted)]">
+              <span className="font-mono tabular-nums">
+                {summary?.totalPendingInvoices ?? 0}
+              </span>{" "}
+              facture(s) à valider ·{" "}
+              <span className="font-mono tabular-nums">
+                {summary?.totalLateTasks ?? 0}
+              </span>{" "}
+              tâche(s) en retard
+            </p>
           </div>
         </div>
-
-        <div className="bg-white p-5 dark:bg-[#111827]">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            CA Vendu · Marge atterrissage
-          </p>
-          {(() => {
-            const mPct =
-              summary?.globalForecastMarginPct ?? summary?.globalMarginPct ?? 0;
-            const mHt = Math.round(
-              ((summary?.totalSoldHt ?? 0) * mPct) / 100
-            );
-            const pillColor =
-              mPct >= 30
-                ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
-                : mPct >= 0
-                  ? "bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
-                  : "bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300";
-            return (
-              <>
-                <div className="mt-1.5 flex items-baseline gap-2">
-                  <span className="font-mono text-2xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">
-                    {formatEur(summary?.totalSoldHt ?? 0)}
-                  </span>
-                  <span
-                    className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums ${pillColor}`}
-                  >
-                    {mPct}%
-                  </span>
-                </div>
-                <p className="mt-1.5 text-xs tabular-nums text-slate-500 dark:text-slate-400">
-                  Marge : {formatEur(mHt)} · Engagé :{" "}
-                  {formatEur(summary?.totalActualHt ?? 0)}
-                </p>
-              </>
-            );
-          })()}
-        </div>
-
-        <div className="bg-white p-5 dark:bg-[#111827]">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Points d&apos;attention actifs
-          </p>
-          <p
-            className={`mt-1.5 font-mono text-2xl font-bold tracking-tight tabular-nums ${
-              totalAlerts > 0
-                ? "text-rose-600 dark:text-rose-400"
-                : "text-emerald-600 dark:text-emerald-400"
-            }`}
-          >
-            {totalAlerts}
-          </p>
-          <p className="mt-1.5 text-xs tabular-nums text-slate-500 dark:text-slate-400">
-            {summary?.totalPendingInvoices ?? 0} facture(s) à valider ·{" "}
-            {summary?.totalLateTasks ?? 0} tâche(s) en retard
-          </p>
-        </div>
-      </section>
+      </Card>
 
       {feedback && (
         <div
@@ -907,8 +1335,8 @@ export default function ProjectsPage() {
           data-testid="projects-feedback"
           className={`rounded-2xl border px-4 py-3 text-xs ${
             feedback.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300"
-              : "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200"
+              ? "border-emerald-600/25 bg-[var(--go-success-container)] text-[#047857] dark:text-emerald-300"
+              : "border-rose-600/25 bg-[var(--go-danger-container)] text-[var(--go-danger-on-container)]"
           }`}
         >
           {feedback.text}
@@ -917,140 +1345,124 @@ export default function ProjectsPage() {
 
       {/* New Project Drawer */}
       {createOpen && (
-        <form
-          onSubmit={handleCreateProject}
-          className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-[#111827]"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-                {provisionDrive
-                  ? "Créer un projet complet (+ Google Drive)"
-                  : "Créer un projet rapide (sans Google Drive)"}
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                {provisionDrive
-                  ? "Provisionne l'architecture complète : 61 dossiers Drive internes, 8 dossiers client [EXT], Google Sheets Budget & Rétroplanning et modèles Weekly / Reporting."
-                  : "Aucun dossier ni fichier créé sur Google Drive — concentrez-vous directement sur les Factures (brouillons Gmail), Devis, Budget et Rétroplanning."}
-              </p>
+        <Card as="section" padding="lg">
+          <form onSubmit={handleCreateProject} className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-[var(--go-text)]">
+                  {provisionDrive
+                    ? "Créer un projet complet (+ Google Drive)"
+                    : "Créer un projet rapide (sans Google Drive)"}
+                </h2>
+                <p className="mt-0.5 text-xs text-[var(--go-muted)]">
+                  {provisionDrive
+                    ? "Provisionne l'architecture complète : 61 dossiers Drive internes, 8 dossiers client [EXT], Google Sheets Budget & Rétroplanning et modèles Weekly / Reporting."
+                    : "Aucun dossier ni fichier créé sur Google Drive — concentrez-vous directement sur les Factures (brouillons Gmail), Devis, Budget et Rétroplanning."}
+                </p>
+              </div>
+              <div className="inline-flex rounded-xl border border-[var(--go-border)] bg-[var(--go-surface-subtle)] p-1">
+                <button
+                  type="button"
+                  onClick={() => setProvisionDrive(false)}
+                  className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors sm:min-h-8 ${
+                    !provisionDrive
+                      ? "bg-[var(--go-surface)] text-[var(--go-success)] shadow-2xs ring-1 ring-[var(--go-border)]"
+                      : "text-[var(--go-muted)] hover:text-[var(--go-text)]"
+                  }`}
+                >
+                  <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+                  Sans Drive
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setProvisionDrive(true)}
+                  className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors sm:min-h-8 ${
+                    provisionDrive
+                      ? "bg-[var(--go-primary-solid)] text-white shadow-2xs"
+                      : "text-[var(--go-muted)] hover:text-[var(--go-text)]"
+                  }`}
+                >
+                  <FolderKanban className="h-3.5 w-3.5" aria-hidden="true" />
+                  Complet (+ Drive)
+                </button>
+              </div>
             </div>
-            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-900">
-              <button
-                type="button"
-                onClick={() => setProvisionDrive(false)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  !provisionDrive
-                    ? "bg-emerald-600 text-white shadow-2xs"
-                    : "text-slate-600 hover:text-slate-900 dark:text-slate-300"
-                }`}
-              >
-                <Zap className="h-3.5 w-3.5" />
-                Sans Drive
-              </button>
-              <button
-                type="button"
-                onClick={() => setProvisionDrive(true)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  provisionDrive
-                    ? "bg-indigo-600 text-white shadow-2xs"
-                    : "text-slate-600 hover:text-slate-900 dark:text-slate-300"
-                }`}
-              >
-                <FolderKanban className="h-3.5 w-3.5" />
-                Complet (+ Drive)
-              </button>
-            </div>
-          </div>
 
-          <div className="mt-4 grid gap-4 md:grid-cols-3">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                Code Projet (CP)
-              </label>
-              <input
+            <div className="grid gap-4 md:grid-cols-3">
+              <Input
                 type="text"
                 required
+                label="Code Projet (CP)"
                 placeholder="ex : 326099"
                 value={codeProjet}
                 onChange={(e) => setCodeProjet(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2 font-mono text-sm text-slate-900 focus:border-indigo-400 focus:bg-white focus:outline-none dark:border-slate-800 dark:bg-slate-800/60 dark:text-white dark:focus:bg-slate-900"
+                tabular
+                className="min-h-11 sm:min-h-10"
               />
-            </div>
 
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                Client
-              </label>
-              <input
+              <Input
                 type="text"
                 required
+                label="Client"
                 placeholder="ex : Caisse d'Épargne"
                 value={client}
                 onChange={(e) => setClient(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2 text-sm text-slate-900 focus:border-indigo-400 focus:bg-white focus:outline-none dark:border-slate-800 dark:bg-slate-800/60 dark:text-white dark:focus:bg-slate-900"
+                className="min-h-11 sm:min-h-10"
               />
-            </div>
 
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                Opération / Jeu
-              </label>
-              <input
+              <Input
                 type="text"
                 required
+                label="Opération / Jeu"
                 placeholder="ex : Activation Fortnite"
                 value={nomJeu}
                 onChange={(e) => setNomJeu(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2 text-sm text-slate-900 focus:border-indigo-400 focus:bg-white focus:outline-none dark:border-slate-800 dark:bg-slate-800/60 dark:text-white dark:focus:bg-slate-900"
+                className="min-h-11 sm:min-h-10"
               />
             </div>
-          </div>
 
-          <div className="mt-4">
-            <label className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-slate-300">
-              Catégorie de projet (choisit le modèle de budget vierge)
-            </label>
-            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
-              {PROJECT_CATEGORIES.map((catId) => {
-                const meta = PROJECT_CATEGORY_META[catId];
-                const active = category === catId;
-                return (
-                  <button
-                    key={catId}
-                    type="button"
-                    data-testid={`project-category-${catId}`}
-                    onClick={() => setCategory(catId)}
-                    className={`rounded-xl border p-3 text-left transition-all ${
-                      active
-                        ? "border-indigo-500 bg-indigo-50/60 ring-2 ring-indigo-500/20 dark:border-indigo-400 dark:bg-indigo-500/15"
-                        : "border-slate-200 bg-slate-50/60 hover:border-indigo-300 dark:border-slate-800 dark:bg-slate-800/40"
-                    }`}
-                  >
-                    <span
-                      className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${meta.badgeClass}`}
-                    >
-                      {meta.label}
-                    </span>
-                    <p className="mt-1.5 text-[11px] leading-snug text-slate-500 dark:text-slate-400">
-                      {meta.description}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 30s Wizard: Project Stage + Clone Existing + Optional Auto-Schedule Dates */}
-          <div className="mt-4 grid gap-3 rounded-xl border border-slate-200/80 bg-slate-50/60 p-3.5 md:grid-cols-4 dark:border-slate-800 dark:bg-slate-900/40">
             <div>
-              <label className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                Avancement actuel du projet
-              </label>
-              <select
+              <p className="mb-1.5 text-xs font-semibold text-[var(--go-text-secondary)]">
+                Catégorie de projet (choisit le modèle de budget vierge)
+              </p>
+              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+                {PROJECT_CATEGORIES.map((catId) => {
+                  const meta = PROJECT_CATEGORY_META[catId];
+                  const active = category === catId;
+                  return (
+                    <button
+                      key={catId}
+                      type="button"
+                      data-testid={`project-category-${catId}`}
+                      aria-pressed={active}
+                      onClick={() => setCategory(catId)}
+                      className={`go-tactile min-h-11 rounded-xl border p-3 text-left transition-all ${
+                        active
+                          ? "border-[var(--go-primary)] bg-[var(--go-primary-container)] ring-2 ring-[var(--go-primary)]/20"
+                          : "border-[var(--go-border)] bg-[var(--go-surface-subtle)]/60 hover:border-[var(--go-primary)]/50"
+                      }`}
+                    >
+                      <Badge tone={categoryBadgeTone(catId)}>
+                        {meta.label}
+                      </Badge>
+                      <p className="mt-1.5 text-[11px] leading-snug text-[var(--go-muted)]">
+                        {meta.description}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 30s Wizard */}
+            <div className="grid gap-3 rounded-xl border border-[var(--go-border)] bg-[var(--go-surface-subtle)] p-3.5 md:grid-cols-4">
+              <Select
+                label="Avancement actuel du projet"
+                hint="Les phases précédentes sont marquées « Terminé » et repliées."
                 value={startPhaseValue}
                 onChange={(e) => setStartPhaseValue(e.target.value)}
                 data-testid="create-project-phase-select"
-                className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                className="min-h-11 text-xs sm:min-h-10"
               >
                 {RETRO_PHASE_STAGES.map((stage, idx) => (
                   <option key={stage} value={String(idx)}>
@@ -1060,19 +1472,13 @@ export default function ProjectsPage() {
                   </option>
                 ))}
                 <option value="EMPTY">Planning vierge (0 tâche)</option>
-              </select>
-              <p className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">
-                Les phases précédentes sont marquées « Terminé » et repliées.
-              </p>
-            </div>
-            <div>
-              <label className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                Cloner la structure d&apos;un projet (optionnel)
-              </label>
-              <select
+              </Select>
+
+              <Select
+                label="Cloner la structure d'un projet"
                 value={cloneFromProjectId}
                 onChange={(e) => setCloneFromProjectId(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                className="min-h-11 text-xs sm:min-h-10"
               >
                 <option value="">— Utiliser les modèles vierges —</option>
                 {projects.map((p) => (
@@ -1080,174 +1486,175 @@ export default function ProjectsPage() {
                     {p.client} — {p.nomJeu} ({p.codeProjet})
                   </option>
                 ))}
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                Date Kick-off (auto-planifie le rétro)
-              </label>
-              <input
+              </Select>
+
+              <Input
                 type="date"
+                label="Date Kick-off (auto-planifie le rétro)"
                 value={kickoffDate}
                 onChange={(e) => setKickoffDate(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                tabular
+                className="min-h-11 text-xs sm:min-h-10"
               />
-            </div>
-            <div>
-              <label className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                Date de lancement cible (optionnel)
-              </label>
-              <input
+
+              <Input
                 type="date"
+                label="Date de lancement cible (optionnel)"
                 value={launchDate}
                 onChange={(e) => setLaunchDate(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                tabular
+                className="min-h-11 text-xs sm:min-h-10"
               />
             </div>
-          </div>
 
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 pt-4 dark:border-slate-800/80">
-            <div className="flex flex-wrap items-center gap-4">
-              <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-700 dark:text-slate-200">
-                <input
-                  type="checkbox"
-                  checked={seedBlankTemplates}
-                  onChange={(e) => setSeedBlankTemplates(e.target.checked)}
-                  className="h-4 w-4 accent-indigo-600"
-                />
-                <Sparkles className="h-3.5 w-3.5 text-indigo-500" />
-                Modèles vierges auto (budget 0 € + rétroplanning)
-              </label>
+            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[var(--go-border)] pt-4">
+              <div className="flex flex-wrap items-center gap-4">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={seedBlankTemplates}
+                  onClick={() => setSeedBlankTemplates((v) => !v)}
+                  className="inline-flex min-h-11 items-center gap-2.5 rounded-lg px-1 text-left text-xs text-[var(--go-text)] sm:min-h-9"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                      seedBlankTemplates
+                        ? "bg-[var(--go-primary-solid)]"
+                        : "bg-[var(--go-border-strong)]"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform ${
+                        seedBlankTemplates ? "translate-x-4.5" : "translate-x-1"
+                      }`}
+                    />
+                  </span>
+                  <Sparkles
+                    className="h-3.5 w-3.5 shrink-0 text-[var(--go-primary)]"
+                    aria-hidden="true"
+                  />
+                  <span>Modèles vierges auto (budget 0 € + rétroplanning)</span>
+                </button>
 
-              <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
-                <input
-                  type="checkbox"
-                  checked={provisionDrive}
-                  onChange={(e) => setProvisionDrive(e.target.checked)}
-                  className="h-4 w-4 accent-indigo-600"
-                />
-                Créer automatiquement l&apos;arborescence Google Drive
-              </label>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={provisionDrive}
+                  onClick={() => setProvisionDrive((v) => !v)}
+                  className="inline-flex min-h-11 items-center gap-2.5 rounded-lg px-1 text-left text-xs text-[var(--go-text-secondary)] sm:min-h-9"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                      provisionDrive
+                        ? "bg-[var(--go-primary-solid)]"
+                        : "bg-[var(--go-border-strong)]"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform ${
+                        provisionDrive ? "translate-x-4.5" : "translate-x-1"
+                      }`}
+                    />
+                  </span>
+                  <span>
+                    Créer automatiquement l&apos;arborescence Google Drive
+                  </span>
+                </button>
+              </div>
+
+              <Button
+                type="submit"
+                variant="primary"
+                loading={creating}
+                data-testid="create-project-btn"
+                className="min-h-11 w-full sm:min-h-9 sm:w-auto"
+              >
+                {creating ? "Création..." : "Créer le projet"}
+              </Button>
             </div>
-
-            <button
-              type="submit"
-              disabled={creating}
-              data-testid="create-project-btn"
-              className="rounded-xl bg-indigo-600 px-5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
-            >
-              {creating ? "Création..." : "Créer le projet"}
-            </button>
-          </div>
-        </form>
+          </form>
+        </Card>
       )}
 
       {/* Portfolio Filter + View Toggle */}
-      <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-[#111827]">
+      <Card as="section" padding="none" className="overflow-hidden">
         {/* Active vs Archived strip */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/50 px-5 py-2.5 dark:border-slate-800 dark:bg-slate-900/30">
-          <div className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5 dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--go-border)] bg-[var(--go-surface-subtle)] px-5 py-2.5">
+          <div
+            role="tablist"
+            aria-label="Filtrer projets actifs ou archivés"
+            className="inline-flex rounded-xl border border-[var(--go-border)] bg-[var(--go-surface)] p-1"
+          >
             <button
               type="button"
+              role="tab"
+              aria-selected={archiveTab === "active"}
               onClick={() => setArchiveTab("active")}
               data-testid="projects-tab-active"
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
+              className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors sm:min-h-8 ${
                 archiveTab === "active"
-                  ? "bg-slate-900 text-white dark:bg-indigo-600"
-                  : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+                  ? "bg-[var(--go-primary-container)] text-[var(--go-primary-on-container)]"
+                  : "text-[var(--go-muted)] hover:text-[var(--go-text)]"
               }`}
             >
-              Projets actifs ({activeProjects.length})
+              Projets actifs (
+              <span className="font-mono tabular-nums">
+                {activeProjects.length}
+              </span>
+              )
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={archiveTab === "archived"}
               onClick={() => setArchiveTab("archived")}
               data-testid="projects-tab-archived"
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
+              className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors sm:min-h-8 ${
                 archiveTab === "archived"
-                  ? "bg-slate-900 text-white dark:bg-indigo-600"
-                  : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+                  ? "bg-[var(--go-primary-container)] text-[var(--go-primary-on-container)]"
+                  : "text-[var(--go-muted)] hover:text-[var(--go-text)]"
               }`}
             >
-              <Archive className="h-3.5 w-3.5" />
-              Archivés ({archivedProjects.length})
+              <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+              Archivés (
+              <span className="font-mono tabular-nums">
+                {archivedProjects.length}
+              </span>
+              )
             </button>
           </div>
           {archiveTab === "archived" && (
-            <span className="text-[11px] text-slate-500 dark:text-slate-400">
-              Les projets archivés sont exclus des KPIs actifs et du sélecteur latéral.
+            <span className="text-[11px] text-[var(--go-muted)]">
+              Les projets archivés sont exclus des KPIs actifs et du sélecteur
+              latéral.
             </span>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 pt-2.5 dark:border-slate-800">
-          <div className="flex items-center gap-1 overflow-x-auto">
-            {(
-              [
-                {
-                  id: "ALL",
-                  label: `Tous (${archiveTab === "archived" ? archivedProjects.length : activeProjects.length})`,
-                  dot: null,
-                  activeClass: "text-slate-900 dark:text-white",
-                  barClass: "bg-indigo-600 dark:bg-indigo-400",
-                },
-                {
-                  id: "SAIN",
-                  label: `Sains (${(archiveTab === "archived" ? archivedProjects : activeProjects).filter((p) => p.health === "SAIN").length})`,
-                  dot: "bg-emerald-500",
-                  activeClass: "text-emerald-700 dark:text-emerald-300",
-                  barClass: "bg-emerald-500",
-                },
-                {
-                  id: "VIGILANCE",
-                  label: `Vigilance (${(archiveTab === "archived" ? archivedProjects : activeProjects).filter((p) => p.health === "VIGILANCE").length})`,
-                  dot: "bg-amber-500",
-                  activeClass: "text-amber-700 dark:text-amber-300",
-                  barClass: "bg-amber-500",
-                },
-                {
-                  id: "CRITIQUE",
-                  label: `Critiques (${(archiveTab === "archived" ? archivedProjects : activeProjects).filter((p) => p.health === "CRITIQUE").length})`,
-                  dot: "bg-rose-500",
-                  activeClass: "text-rose-700 dark:text-rose-300",
-                  barClass: "bg-rose-500",
-                },
-              ] as const
-            ).map((tab) => {
-              const active = healthFilter === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setHealthFilter(tab.id)}
-                  className={`relative inline-flex shrink-0 items-center gap-1.5 px-3 pt-1.5 pb-3 text-xs font-semibold tabular-nums transition-colors ${
-                    active
-                      ? tab.activeClass
-                      : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
-                  }`}
-                >
-                  {tab.dot && (
-                    <span className={`h-2 w-2 rounded-full ${tab.dot}`} />
-                  )}
-                  {tab.label}
-                  {active && (
-                    <span
-                      className={`absolute right-2 bottom-0 left-2 h-0.5 rounded-full ${tab.barClass}`}
-                    />
-                  )}
-                </button>
-              );
-            })}
-          </div>
+        {/* Health tabs & Search/Category/View controls */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--go-border)] px-5 py-2.5">
+          <Tabs
+            items={healthTabItems}
+            value={healthFilter}
+            onChange={(id) =>
+              setHealthFilter(id as "ALL" | "SAIN" | "VIGILANCE" | "CRITIQUE")
+            }
+            variant="underline"
+            ariaLabel="Filtrer par santé projet"
+            className="min-w-0 [&_[role=tab]]:min-h-11 sm:[&_[role=tab]]:min-h-9"
+          />
 
-          <div className="flex flex-wrap items-center gap-2 pb-2.5">
-            <select
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
               aria-label="Filtrer par catégorie de projet"
               value={categoryFilter}
               onChange={(e) =>
                 setCategoryFilter(e.target.value as "ALL" | ProjectCategory)
               }
-              className="rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:border-indigo-400 focus:bg-white focus:outline-none dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-200"
+              containerClassName="w-44"
+              className="min-h-11 text-xs font-medium sm:min-h-10"
             >
               <option value="ALL">Toutes catégories</option>
               {PROJECT_CATEGORIES.map((c) => (
@@ -1255,44 +1662,48 @@ export default function ProjectsPage() {
                   {PROJECT_CATEGORY_META[c].label}
                 </option>
               ))}
-            </select>
+            </Select>
 
-            <div className="relative w-44 sm:w-52">
-              <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Client, jeu ou CP..."
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-1.5 pr-3 pl-8 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white focus:outline-none dark:border-slate-800 dark:bg-slate-800/60 dark:text-white"
-              />
-            </div>
+            <Input
+              type="text"
+              aria-label="Rechercher un projet"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Client, jeu ou CP..."
+              leftIcon={<Search className="h-3.5 w-3.5" />}
+              containerClassName="w-48 sm:w-52"
+              className="min-h-11 text-xs sm:min-h-10"
+            />
 
-            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-800 dark:bg-slate-900">
+            <div className="inline-flex rounded-xl border border-[var(--go-border)] bg-[var(--go-surface-subtle)] p-1">
               <button
                 type="button"
                 onClick={() => setViewMode("table")}
+                aria-label="Vue tableau"
+                aria-pressed={viewMode === "table"}
                 title="Vue tableau (portefeuille)"
-                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium ${
+                className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium sm:min-h-8 sm:min-w-8 ${
                   viewMode === "table"
-                    ? "bg-white text-slate-900 shadow-2xs dark:bg-slate-800 dark:text-white"
-                    : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                    ? "bg-[var(--go-surface)] text-[var(--go-text)] shadow-2xs"
+                    : "text-[var(--go-muted)] hover:text-[var(--go-text)]"
                 }`}
               >
-                <Table2 className="h-3.5 w-3.5" />
+                <Table2 className="h-3.5 w-3.5" aria-hidden="true" />
                 <span className="hidden sm:inline">Tableau</span>
               </button>
               <button
                 type="button"
                 onClick={() => setViewMode("cards")}
+                aria-label="Vue cartes"
+                aria-pressed={viewMode === "cards"}
                 title="Vue cartes"
-                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium ${
+                className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium sm:min-h-8 sm:min-w-8 ${
                   viewMode === "cards"
-                    ? "bg-white text-slate-900 shadow-2xs dark:bg-slate-800 dark:text-white"
-                    : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                    ? "bg-[var(--go-surface)] text-[var(--go-text)] shadow-2xs"
+                    : "text-[var(--go-muted)] hover:text-[var(--go-text)]"
                 }`}
               >
-                <LayoutGrid className="h-3.5 w-3.5" />
+                <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
                 <span className="hidden sm:inline">Cartes</span>
               </button>
             </div>
@@ -1301,699 +1712,591 @@ export default function ProjectsPage() {
 
         {/* Content */}
         {loading ? (
-          <div className="p-12 text-center text-sm text-slate-500 dark:text-slate-400">
-            Chargement du portefeuille projets...
+          <div className="grid gap-4 p-5 md:grid-cols-2">
+            <SkeletonCard />
+            <SkeletonCard />
           </div>
         ) : filteredProjects.length === 0 ? (
-          <div className="p-12 text-center">
-            <FolderKanban className="mx-auto h-9 w-9 text-slate-300 dark:text-slate-600" />
-            <h3 className="mt-3 text-sm font-semibold text-slate-800 dark:text-slate-100">
-              Aucun projet correspondant
-            </h3>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Ajustez vos filtres ou créez un nouveau projet.
-            </p>
-            {(healthFilter !== "ALL" ||
+          <EmptyState
+            icon={<FolderKanban className="h-5 w-5" />}
+            title="Aucun projet correspondant"
+            description="Ajustez vos filtres ou créez un nouveau projet."
+            action={
+              healthFilter !== "ALL" ||
               categoryFilter !== "ALL" ||
-              searchQuery.trim().length > 0) && (
-              <button
-                type="button"
-                onClick={() => {
-                  setHealthFilter("ALL");
-                  setCategoryFilter("ALL");
-                  setSearchQuery("");
-                }}
-                className="mt-3 rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-              >
-                Réinitialiser les filtres
-              </button>
-            )}
-          </div>
+              searchQuery.trim().length > 0 ? (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setHealthFilter("ALL");
+                    setCategoryFilter("ALL");
+                    setSearchQuery("");
+                  }}
+                  className="min-h-11 sm:min-h-9"
+                >
+                  Réinitialiser les filtres
+                </Button>
+              ) : undefined
+            }
+            className="border-0 bg-transparent"
+          />
         ) : viewMode === "table" ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-100 bg-slate-50/60 text-[11px] font-semibold text-slate-500 dark:border-slate-800 dark:bg-slate-800/30 dark:text-slate-400">
-                  <th className="px-4 py-3">
-                    <button
-                      type="button"
-                      onClick={() => toggleSort("client")}
-                      className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white"
-                    >
-                      Projet
-                      <ArrowUpDown className="h-3 w-3 opacity-60" />
-                    </button>
-                  </th>
-                  <th className="px-3 py-3">
-                    <button
-                      type="button"
-                      onClick={() => toggleSort("health")}
-                      className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white"
-                    >
-                      Santé
-                      <ArrowUpDown className="h-3 w-3 opacity-60" />
-                    </button>
-                  </th>
-                  <th className="px-3 py-3">
-                    <button
-                      type="button"
-                      onClick={() => toggleSort("progress")}
-                      className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white"
-                    >
-                      Avancement
-                      <ArrowUpDown className="h-3 w-3 opacity-60" />
-                    </button>
-                  </th>
-                  <th className="px-3 py-3">
-                    <button
-                      type="button"
-                      onClick={() => toggleSort("margin")}
-                      className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white"
-                    >
-                      Budget & Marge
-                      <ArrowUpDown className="h-3 w-3 opacity-60" />
-                    </button>
-                  </th>
-                  <th className="px-3 py-3">Suivi</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                {filteredProjects.map((p) => {
-                  const isActive = p.id === activeProjectId;
-                  const hs = healthStyle(p.health);
-                  const displayMarginPct =
-                    p.budget.forecastMarginPct ?? p.budget.marginPct;
-                  return (
-                    <tr
-                      key={p.id}
-                      data-testid={`project-card-${p.codeProjet}`}
-                      className={`transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/40 ${
-                        isActive ? "bg-indigo-50/40 dark:bg-indigo-500/10" : ""
-                      }`}
-                    >
-                      <td className="max-w-[210px] px-4 py-3">
-                        <button
-                          type="button"
-                          onClick={() => void handleOpenProject(p.id, "/")}
-                          className="group block w-full text-left"
-                        >
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                              {p.codeProjet}
-                            </span>
-                            <span
-                              className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
-                                PROJECT_CATEGORY_META[
-                                  normalizeProjectCategory(p.category)
-                                ].badgeClass
-                              }`}
-                            >
-                              {
-                                PROJECT_CATEGORY_META[
-                                  normalizeProjectCategory(p.category)
-                                ].shortLabel
-                              }
-                            </span>
-                            {isActive && !p.isArchived && (
-                              <span className="rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">
-                                Actif
-                              </span>
-                            )}
-                            {p.isArchived && (
-                              <span className="rounded-full bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 dark:bg-slate-700 dark:text-slate-200">
-                                Archivé
-                              </span>
-                            )}
-                          </div>
-                          <p className="mt-1 truncate font-semibold text-slate-900 group-hover:text-indigo-600 dark:text-white dark:group-hover:text-indigo-400">
-                            {p.client} — {p.nomJeu}
-                          </p>
-                          {(p.owner || (p.members && p.members.length > 0)) && (
-                            <div className="mt-1 flex items-center gap-1">
-                              {p.owner && (
-                                <AvatarDisplay
-                                  avatarId={p.owner.avatarId}
-                                  avatarBg={p.owner.avatarBg}
-                                  size="xs"
-                                  title={`Propriétaire : ${p.owner.name}`}
-                                />
+          <>
+            {/* Mobile (< md) stacked cards so 390px never overflows horizontally */}
+            <div className="grid gap-4 p-4 md:hidden">
+              {filteredProjects.map((p) => {
+                const isActive = p.id === activeProjectId;
+                return (
+                  <Card
+                    key={p.id}
+                    data-testid={`project-mobile-card-${p.codeProjet}`}
+                    className={`flex flex-col justify-between ${
+                      isActive
+                        ? "border-[var(--go-primary)]/40 bg-[var(--go-primary-container)]/25"
+                        : ""
+                    }`}
+                  >
+                    {renderProjectCardContent(p)}
+                  </Card>
+                );
+              })}
+            </div>
+
+            {/* Desktop (md+) table */}
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[var(--go-border)] bg-[var(--go-surface-subtle)] text-[11px] font-semibold text-[var(--go-muted)]">
+                    <th className="px-4 py-3">
+                      <button
+                        type="button"
+                        onClick={() => toggleSort("client")}
+                        className="inline-flex items-center gap-1 hover:text-[var(--go-text)]"
+                      >
+                        Projet
+                        <ArrowUpDown className="h-3 w-3 opacity-60" />
+                      </button>
+                    </th>
+                    <th className="px-3 py-3">
+                      <button
+                        type="button"
+                        onClick={() => toggleSort("health")}
+                        className="inline-flex items-center gap-1 hover:text-[var(--go-text)]"
+                      >
+                        Santé
+                        <ArrowUpDown className="h-3 w-3 opacity-60" />
+                      </button>
+                    </th>
+                    <th className="px-3 py-3">
+                      <button
+                        type="button"
+                        onClick={() => toggleSort("progress")}
+                        className="inline-flex items-center gap-1 hover:text-[var(--go-text)]"
+                      >
+                        Avancement
+                        <ArrowUpDown className="h-3 w-3 opacity-60" />
+                      </button>
+                    </th>
+                    <th className="px-3 py-3">
+                      <button
+                        type="button"
+                        onClick={() => toggleSort("margin")}
+                        className="inline-flex items-center gap-1 hover:text-[var(--go-text)]"
+                      >
+                        Budget &amp; Marge
+                        <ArrowUpDown className="h-3 w-3 opacity-60" />
+                      </button>
+                    </th>
+                    <th className="px-3 py-3">Suivi</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--go-border)]">
+                  {filteredProjects.map((p) => {
+                    const isActive = p.id === activeProjectId;
+                    const hb = healthBadgeMeta(p.health);
+                    const cat = normalizeProjectCategory(p.category);
+                    const catMeta = PROJECT_CATEGORY_META[cat];
+                    const displayMarginPct =
+                      p.budget.forecastMarginPct ?? p.budget.marginPct;
+                    const budgetState = getBudgetConsumptionState(
+                      p.budget.totalActualHt,
+                      p.budget.totalPreOpHt,
+                      p.budget.consumedPct
+                    );
+
+                    return (
+                      <tr
+                        key={p.id}
+                        data-testid={`project-card-${p.codeProjet}`}
+                        className={`transition-colors hover:bg-[var(--go-surface-subtle)]/60 ${
+                          isActive ? "bg-[var(--go-primary-container)]/35" : ""
+                        }`}
+                      >
+                        <td className="max-w-[230px] px-4 py-3">
+                          <button
+                            type="button"
+                            onClick={() => void handleOpenProject(p.id, "/")}
+                            className="group block w-full text-left"
+                          >
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <Badge
+                                tone="neutral"
+                                className="font-mono tabular-nums"
+                              >
+                                {p.codeProjet}
+                              </Badge>
+                              <Badge tone={categoryBadgeTone(cat)}>
+                                {catMeta.shortLabel}
+                              </Badge>
+                              {isActive && !p.isArchived && (
+                                <Badge tone="primary">Actif</Badge>
                               )}
-                              {(p.members ?? []).slice(0, 3).map((m) => (
-                                <AvatarDisplay
-                                  key={m.id}
-                                  avatarId={m.user.avatarId}
-                                  avatarBg={m.user.avatarBg}
-                                  size="xs"
-                                  title={`${m.user.name} (${m.role === "EDITOR" ? "Vue & Gestion" : "Vue seule"})`}
-                                />
-                              ))}
-                              {p.accessRole === "VIEWER" && (
-                                <span className="ml-1 rounded-full bg-amber-50 px-1.5 py-0.5 text-[9px] font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
-                                  Vue seule
-                                </span>
+                              {p.isArchived && (
+                                <Badge tone="neutral">Archivé</Badge>
                               )}
                             </div>
-                          )}
-                        </button>
-                      </td>
+                            <p className="mt-1 truncate font-semibold text-[var(--go-text)] group-hover:text-[var(--go-primary)]">
+                              {p.client} — {p.nomJeu}
+                            </p>
+                            {(p.owner ||
+                              (p.members && p.members.length > 0)) && (
+                              <div className="mt-1 flex items-center gap-1">
+                                {p.owner && (
+                                  <AvatarDisplay
+                                    avatarId={p.owner.avatarId}
+                                    avatarBg={p.owner.avatarBg}
+                                    size="xs"
+                                    title={`Propriétaire : ${p.owner.name}`}
+                                  />
+                                )}
+                                {(p.members ?? []).slice(0, 3).map((m) => (
+                                  <AvatarDisplay
+                                    key={m.id}
+                                    avatarId={m.user.avatarId}
+                                    avatarBg={m.user.avatarBg}
+                                    size="xs"
+                                    title={`${m.user.name} (${m.role === "EDITOR" ? "Vue & Gestion" : "Vue seule"})`}
+                                  />
+                                ))}
+                                {p.accessRole === "VIEWER" && (
+                                  <Badge tone="warning" className="ml-1">
+                                    Vue seule
+                                  </Badge>
+                                )}
+                              </div>
+                            )}
+                          </button>
+                        </td>
 
-                      <td className="px-3 py-3">
-                        <span
-                          title={
-                            p.healthReasons && p.healthReasons.length > 0
-                              ? p.healthReasons.join(" · ")
-                              : "Aucune alerte détectée"
-                          }
-                          className={`inline-flex cursor-help items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${hs.pill}`}
-                        >
-                          <span className={`h-1.5 w-1.5 rounded-full ${hs.dot}`} />
-                          {hs.label}
-                        </span>
-                      </td>
+                        <td className="px-3 py-3">
+                          <Badge
+                            tone={hb.tone}
+                            dot
+                            title={
+                              p.healthReasons && p.healthReasons.length > 0
+                                ? p.healthReasons.join(" · ")
+                                : "Aucune alerte détectée"
+                            }
+                            className="cursor-help"
+                          >
+                            {hb.label}
+                          </Badge>
+                        </td>
 
-                      <td className="max-w-[190px] px-3 py-3">
-                        <div className="flex items-center gap-1.5">
-                          <div className="h-1.5 w-14 shrink-0 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                            <div
-                              className="h-full rounded-full bg-indigo-500"
-                              style={{ width: `${p.tasks.progressPct}%` }}
-                            />
-                          </div>
-                          <span className="font-mono font-semibold text-slate-700 dark:text-slate-200">
-                            {p.tasks.progressPct}%
-                          </span>
-                          <span className="text-[10px] text-slate-400">
-                            ({p.tasks.done}/{p.tasks.total})
-                          </span>
-                        </div>
-                        {p.tasks.nextMilestone ? (
-                          <p className="mt-1 flex items-center gap-1 truncate text-[11px] text-slate-500 dark:text-slate-400">
-                            <Calendar className="h-3 w-3 shrink-0 text-slate-400" />
-                            <span className="truncate">
-                              {p.tasks.nextMilestone.title}
+                        <td className="max-w-[190px] px-3 py-3">
+                          <div className="flex items-center gap-1.5">
+                            <div className="h-1.5 w-14 shrink-0 overflow-hidden rounded-full bg-[var(--go-surface-subtle)]">
+                              <div
+                                className="h-full rounded-full bg-[var(--go-primary)]"
+                                style={{ width: `${p.tasks.progressPct}%` }}
+                              />
+                            </div>
+                            <span className="font-mono font-semibold tabular-nums text-[var(--go-text)]">
+                              {p.tasks.progressPct}%
                             </span>
-                          </p>
-                        ) : (
-                          <p className="mt-1 text-[11px] text-slate-400">
-                            Aucun jalon
-                          </p>
-                        )}
-                      </td>
+                            <span className="font-mono text-[11px] tabular-nums text-[var(--go-muted)]">
+                              ({p.tasks.done}/{p.tasks.total})
+                            </span>
+                          </div>
+                          {p.tasks.nextMilestone ? (
+                            <p className="mt-1 flex items-center gap-1 truncate text-[11px] text-[var(--go-muted)]">
+                              <Calendar
+                                className="h-3 w-3 shrink-0"
+                                aria-hidden="true"
+                              />
+                              <span className="truncate">
+                                {p.tasks.nextMilestone.title}
+                              </span>
+                            </p>
+                          ) : (
+                            <p className="mt-1 text-[11px] text-[var(--go-muted)]">
+                              Aucun jalon
+                            </p>
+                          )}
+                        </td>
 
-                      <td className="px-3 py-3 whitespace-nowrap">
-                        <div className="font-mono font-semibold text-slate-900 dark:text-white">
-                          {formatEur(p.budget.totalActualHt)}{" "}
-                          <span className="font-normal text-slate-400">
-                            / {formatEur(p.budget.totalSoldHt)}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                          {p.budget.consumedPct}% · Marge{" "}
-                          <span
-                            className={`font-mono font-semibold ${
-                              displayMarginPct >= 30
-                                ? "text-emerald-600 dark:text-emerald-400"
-                                : displayMarginPct >= 0
-                                  ? "text-indigo-600 dark:text-indigo-400"
-                                  : "text-rose-600 dark:text-rose-400"
-                            }`}
-                          >
-                            {displayMarginPct}%
-                          </span>
-                        </p>
-                      </td>
+                        <td className="px-3 py-3 whitespace-nowrap">
+                          <div className="font-semibold text-[var(--go-text)]">
+                            <span className="font-mono tabular-nums">
+                              {formatEur(p.budget.totalActualHt)}
+                            </span>{" "}
+                            <span className="font-mono font-normal tabular-nums text-[var(--go-muted)]">
+                              / {formatEur(p.budget.totalSoldHt)}
+                            </span>
+                          </div>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                            <span
+                              className={`font-mono font-semibold tabular-nums ${budgetState.textClass}`}
+                            >
+                              {budgetState.label}
+                            </span>
+                            <span className="text-[var(--go-muted)]">
+                              · Marge{" "}
+                              <span
+                                className={`font-mono font-semibold tabular-nums ${
+                                  displayMarginPct >= 30
+                                    ? "text-[var(--go-success)]"
+                                    : displayMarginPct >= 0
+                                      ? "text-[var(--go-primary)]"
+                                      : "text-[var(--go-danger)]"
+                                }`}
+                              >
+                                {displayMarginPct}%
+                              </span>
+                            </span>
+                          </div>
+                        </td>
 
-                      <td className="px-3 py-3">
-                        <div className="flex flex-wrap gap-1 text-[11px] tabular-nums">
-                          {p.pendingInvoicesCount > 0 && (
+                        <td className="px-3 py-3">
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                            {isActive && (
+                              <WorkspaceSmartChip
+                                app="drive"
+                                label="Workspace"
+                                status={p.driveInternalRootId ? "Prêt" : "Local"}
+                                tone={
+                                  p.driveInternalRootId ? "success" : "neutral"
+                                }
+                                onPreview={() =>
+                                  void handleOpenWorkspacePanel(p.id)
+                                }
+                              />
+                            )}
+                            {p.pendingInvoicesCount > 0 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleOpenProject(
+                                    p.id,
+                                    "/budget?tab=invoices"
+                                  )
+                                }
+                                className="rounded-full border border-amber-600/25 bg-[var(--go-warning-container)] px-2 py-0.5 font-mono font-medium whitespace-nowrap tabular-nums text-[#92400E] hover:brightness-95 dark:text-amber-300"
+                              >
+                                {p.pendingInvoicesCount} fact.
+                              </button>
+                            )}
+                            {p.tasks.late > 0 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleOpenProject(
+                                    p.id,
+                                    "/retroplanning?filter=late"
+                                  )
+                                }
+                                className="rounded-full border border-rose-600/25 bg-[var(--go-danger-container)] px-2 py-0.5 font-mono font-medium whitespace-nowrap tabular-nums text-[var(--go-danger-on-container)] hover:brightness-95"
+                              >
+                                {p.tasks.late} retard
+                                {p.tasks.late > 1 ? "s" : ""}
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() =>
-                                void handleOpenProject(p.id, "/budget?tab=invoices")
+                                void handleOpenProject(p.id, "/meetings")
                               }
-                              className="whitespace-nowrap rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-800 hover:bg-amber-100 dark:bg-amber-500/15 dark:text-amber-300"
+                              className="rounded-full border border-[var(--go-border)] bg-[var(--go-surface-subtle)] px-2 py-0.5 font-mono font-medium whitespace-nowrap tabular-nums text-[var(--go-text-secondary)] hover:bg-[var(--go-surface)]"
                             >
-                              {p.pendingInvoicesCount} fact.
+                              {p._count.meetingNotes} CR
                             </button>
-                          )}
-                          {p.tasks.late > 0 && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void handleOpenProject(
-                                  p.id,
-                                  "/retroplanning?filter=late"
-                                )
-                              }
-                              className="whitespace-nowrap rounded-full bg-rose-50 px-2 py-0.5 font-medium text-rose-700 hover:bg-rose-100 dark:bg-rose-500/15 dark:text-rose-300"
-                            >
-                              {p.tasks.late} retard{p.tasks.late > 1 ? "s" : ""}
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void handleOpenProject(p.id, "/meetings")
-                            }
-                            className="whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
-                          >
-                            {p._count.meetingNotes} CR
-                          </button>
-                        </div>
-                      </td>
+                          </div>
+                        </td>
 
-                      <td className="px-4 py-3">
-                        <div className="flex items-center justify-end gap-1">
-                          <button
-                            type="button"
-                            title="Partager ce projet"
-                            onClick={() =>
-                              setShareTarget({
-                                id: p.id,
-                                label: `${p.client} — ${p.nomJeu} (CP ${p.codeProjet})`,
-                              })
-                            }
-                            className="rounded-lg border border-slate-200 p-1 text-slate-500 hover:bg-indigo-50 hover:text-indigo-600 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800"
-                          >
-                            <Share2 className="h-3.5 w-3.5" />
-                          </button>
-                          {p.accessRole !== "VIEWER" && (
-                            <button
-                              type="button"
-                              disabled={archivingId === p.id}
-                              title={
-                                p.isArchived
-                                  ? "Restaurer ce projet (désarchiver)"
-                                  : "Archiver ce projet"
-                              }
+                        <td className="px-4 py-3">
+                          <div className="flex items-center justify-end gap-1">
+                            <IconButton
+                              variant="secondary"
+                              size="sm"
+                              aria-label={`Partager ${p.client}`}
+                              title="Partager ce projet"
                               onClick={() =>
-                                void handleToggleArchive(p, !p.isArchived)
+                                setShareTarget({
+                                  id: p.id,
+                                  label: `${p.client} — ${p.nomJeu} (CP ${p.codeProjet})`,
+                                })
                               }
-                              className="rounded-lg border border-slate-200 p-1 text-slate-500 hover:bg-amber-50 hover:text-amber-700 disabled:opacity-50 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800"
+                              icon={<Share2 className="h-3.5 w-3.5" />}
+                            />
+                            {p.accessRole !== "VIEWER" && (
+                              <IconButton
+                                variant="secondary"
+                                size="sm"
+                                disabled={archivingId === p.id}
+                                aria-label={
+                                  p.isArchived
+                                    ? `Restaurer ${p.client}`
+                                    : `Archiver ${p.client}`
+                                }
+                                title={
+                                  p.isArchived
+                                    ? "Restaurer ce projet (désarchiver)"
+                                    : "Archiver ce projet"
+                                }
+                                onClick={() =>
+                                  void handleToggleArchive(p, !p.isArchived)
+                                }
+                                icon={
+                                  p.isArchived ? (
+                                    <ArchiveRestore className="h-3.5 w-3.5" />
+                                  ) : (
+                                    <Archive className="h-3.5 w-3.5" />
+                                  )
+                                }
+                              />
+                            )}
+                            <IconButton
+                              variant="secondary"
+                              size="sm"
+                              aria-label={`Budget de ${p.client}`}
+                              title="Budget"
+                              onClick={() =>
+                                void handleOpenProject(p.id, "/budget")
+                              }
+                              icon={<FileSpreadsheet className="h-3.5 w-3.5" />}
+                            />
+                            <IconButton
+                              variant="secondary"
+                              size="sm"
+                              aria-label={`Tâches de ${p.client}`}
+                              title="Tâches"
+                              onClick={() =>
+                                void handleOpenProject(p.id, "/retroplanning")
+                              }
+                              icon={
+                                <GanttChartSquare className="h-3.5 w-3.5" />
+                              }
+                            />
+                            <IconButton
+                              variant="secondary"
+                              size="sm"
+                              aria-label={`CR Krisp de ${p.client}`}
+                              title="CR Krisp"
+                              onClick={() =>
+                                void handleOpenProject(p.id, "/meetings")
+                              }
+                              icon={<Mic className="h-3.5 w-3.5" />}
+                            />
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              loading={openingId === p.id}
+                              onClick={() => void handleOpenProject(p.id, "/")}
+                              icon={<ArrowRight className="h-3 w-3" />}
+                              iconPosition="right"
                             >
-                              {p.isArchived ? (
-                                <ArchiveRestore className="h-3.5 w-3.5" />
-                              ) : (
-                                <Archive className="h-3.5 w-3.5" />
-                              )}
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            title="Budget"
-                            onClick={() => void handleOpenProject(p.id, "/budget")}
-                            className="rounded-lg border border-slate-200 p-1 text-slate-500 hover:bg-slate-100 hover:text-indigo-600 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800"
-                          >
-                            <FileSpreadsheet className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            title="Tâches"
-                            onClick={() =>
-                              void handleOpenProject(p.id, "/retroplanning")
-                            }
-                            className="rounded-lg border border-slate-200 p-1 text-slate-500 hover:bg-slate-100 hover:text-indigo-600 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800"
-                          >
-                            <GanttChartSquare className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            title="CR Krisp"
-                            onClick={() =>
-                              void handleOpenProject(p.id, "/meetings")
-                            }
-                            className="rounded-lg border border-slate-200 p-1 text-slate-500 hover:bg-slate-100 hover:text-indigo-600 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800"
-                          >
-                            <Mic className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={openingId === p.id}
-                            onClick={() => void handleOpenProject(p.id, "/")}
-                            className="go-tactile inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
-                          >
-                            {openingId === p.id ? "..." : "Ouvrir"}
-                            <ArrowRight className="h-3 w-3" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                              Ouvrir
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         ) : (
           <div className="grid gap-4 p-5 md:grid-cols-2">
             {filteredProjects.map((p) => {
               const isActive = p.id === activeProjectId;
-              const hs = healthStyle(p.health);
-              let talents: string[] = [];
-              try {
-                const parsed = JSON.parse(p.talentsJson || "[]");
-                if (Array.isArray(parsed)) talents = parsed;
-              } catch {
-                talents = [];
-              }
-
               return (
-                <div
+                <Card
                   key={p.id}
                   data-testid={`project-card-${p.codeProjet}`}
-                  className={`flex flex-col justify-between rounded-2xl border p-5 transition-all hover:shadow-sm ${
+                  className={`flex flex-col justify-between transition-all ${
                     isActive
-                      ? "border-indigo-300 bg-indigo-50/25 dark:border-indigo-500/40 dark:bg-indigo-500/10"
-                      : "border-slate-200/80 bg-white dark:border-slate-800 dark:bg-[#111827]"
+                      ? "border-[var(--go-primary)]/40 bg-[var(--go-primary-container)]/25"
+                      : ""
                   }`}
                 >
-                  <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                          CP {p.codeProjet}
-                        </span>
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                            PROJECT_CATEGORY_META[
-                              normalizeProjectCategory(p.category)
-                            ].badgeClass
-                          }`}
-                        >
-                          {
-                            PROJECT_CATEGORY_META[
-                              normalizeProjectCategory(p.category)
-                            ].label
-                          }
-                        </span>
-                        <span
-                          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${hs.pill}`}
-                        >
-                          <span className={`h-1.5 w-1.5 rounded-full ${hs.dot}`} />
-                          {hs.label}
-                        </span>
-                      </div>
-                      {isActive && (
-                        <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">
-                          Projet actif
-                        </span>
-                      )}
-                    </div>
-
-                    <h3 className="mt-2.5 text-base font-bold text-slate-900 dark:text-white">
-                      {p.client} — {p.nomJeu}
-                    </h3>
-
-                    {/* Compact Metrics Row */}
-                    <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-slate-50/70 p-3 dark:bg-slate-800/40">
-                      <div>
-                        <p className="text-[10px] font-medium text-slate-500 uppercase">
-                          Tâches ({p.tasks.done}/{p.tasks.total})
-                        </p>
-                        <div className="mt-1 flex items-center gap-2">
-                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
-                            <div
-                              className="h-full rounded-full bg-indigo-500"
-                              style={{ width: `${p.tasks.progressPct}%` }}
-                            />
-                          </div>
-                          <span className="font-mono text-xs font-bold text-slate-900 dark:text-white">
-                            {p.tasks.progressPct}%
-                          </span>
-                        </div>
-                      </div>
-                      <div>
-                        <p className="text-[10px] font-medium text-slate-500 uppercase">
-                          Atterrissage · Marge{" "}
-                          {p.budget.forecastMarginPct ?? p.budget.marginPct}%
-                        </p>
-                        <p className="mt-1 font-mono text-xs font-bold text-slate-900 dark:text-white">
-                          {formatEur(p.budget.totalActualHt)} /{" "}
-                          <span className="font-normal text-slate-400">
-                            {formatEur(p.budget.totalSoldHt)}
-                          </span>
-                        </p>
-                      </div>
-                    </div>
-
-                    {(p.pendingInvoicesCount > 0 || p.tasks.late > 0) && (
-                      <div className="mt-2.5 flex flex-wrap gap-1.5 text-[11px] tabular-nums">
-                        {p.pendingInvoicesCount > 0 && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void handleOpenProject(p.id, "/budget?tab=invoices")
-                            }
-                            className="rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-800 hover:bg-amber-100 dark:bg-amber-500/15 dark:text-amber-300"
-                          >
-                            {p.pendingInvoicesCount} fact. à valider
-                          </button>
-                        )}
-                        {p.tasks.late > 0 && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void handleOpenProject(
-                                p.id,
-                                "/retroplanning?filter=late"
-                              )
-                            }
-                            className="rounded-full bg-rose-50 px-2 py-0.5 font-medium text-rose-700 hover:bg-rose-100 dark:bg-rose-500/15 dark:text-rose-300"
-                          >
-                            {p.tasks.late} retard{p.tasks.late > 1 ? "s" : ""}
-                          </button>
-                        )}
-                      </div>
-                    )}
-
-                    {talents.length > 0 && (
-                      <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                        <Users className="h-3.5 w-3.5 text-slate-400" />
-                        {talents.map((t) => (
-                          <span
-                            key={t}
-                            className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300"
-                          >
-                            {t}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3.5 dark:border-slate-800/80">
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        title="Partager ce projet"
-                        onClick={() =>
-                          setShareTarget({
-                            id: p.id,
-                            label: `${p.client} — ${p.nomJeu} (CP ${p.codeProjet})`,
-                          })
-                        }
-                        className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-indigo-50 hover:text-indigo-600 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800"
-                      >
-                        <Share2 className="h-3.5 w-3.5" />
-                      </button>
-                      {p.accessRole !== "VIEWER" && (
-                        <button
-                          type="button"
-                          disabled={archivingId === p.id}
-                          title={
-                            p.isArchived
-                              ? "Restaurer ce projet"
-                              : "Archiver ce projet"
-                          }
-                          onClick={() =>
-                            void handleToggleArchive(p, !p.isArchived)
-                          }
-                          className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-amber-50 hover:text-amber-700 disabled:opacity-50 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800"
-                        >
-                          {p.isArchived ? (
-                            <ArchiveRestore className="h-3.5 w-3.5" />
-                          ) : (
-                            <Archive className="h-3.5 w-3.5" />
-                          )}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        title="Budget"
-                        onClick={() => void handleOpenProject(p.id, "/budget")}
-                        className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-100 hover:text-indigo-600 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800"
-                      >
-                        <FileSpreadsheet className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        title="Tâches"
-                        onClick={() =>
-                          void handleOpenProject(p.id, "/retroplanning")
-                        }
-                        className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-100 hover:text-indigo-600 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800"
-                      >
-                        <GanttChartSquare className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        title="Comptes rendus Krisp"
-                        onClick={() => void handleOpenProject(p.id, "/meetings")}
-                        className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-100 hover:text-indigo-600 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800"
-                      >
-                        <Mic className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={openingId === p.id}
-                      onClick={() => void handleOpenProject(p.id, "/")}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
-                    >
-                      Ouvrir la fiche projet
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
+                  {renderProjectCardContent(p)}
+                </Card>
               );
             })}
           </div>
         )}
-      </section>
+      </Card>
 
       {/* Secondary Admin Accordions (Add Talent + Anti-Mixing Check) */}
       <div className="grid gap-4 md:grid-cols-2">
-        <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white dark:border-slate-800 dark:bg-[#111827]">
+        <Card padding="none" className="overflow-hidden">
           <button
             type="button"
             onClick={() => setTalentToolOpen((v) => !v)}
-            className="flex w-full items-center justify-between px-5 py-3.5 text-left hover:bg-slate-50/70 dark:hover:bg-slate-800/50"
+            aria-expanded={talentToolOpen}
+            className="flex min-h-11 w-full items-center justify-between px-5 py-3.5 text-left transition-colors hover:bg-[var(--go-surface-subtle)]"
           >
             <div className="flex items-center gap-2">
-              <UserPlus className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-              <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+              <UserPlus
+                className="h-4 w-4 text-[var(--go-primary)]"
+                aria-hidden="true"
+              />
+              <span className="text-xs font-semibold text-[var(--go-text)]">
                 Ajouter un talent / créateur (dossiers Drive auto)
               </span>
             </div>
             {talentToolOpen ? (
-              <ChevronUp className="h-4 w-4 text-slate-400" />
+              <ChevronUp className="h-4 w-4 text-[var(--go-muted)]" />
             ) : (
-              <ChevronDown className="h-4 w-4 text-slate-400" />
+              <ChevronDown className="h-4 w-4 text-[var(--go-muted)]" />
             )}
           </button>
 
           {talentToolOpen && (
             <form
               onSubmit={handleAddTalent}
-              className="space-y-3 border-t border-slate-100 p-5 dark:border-slate-800/80"
+              className="space-y-3 border-t border-[var(--go-border)] p-5"
             >
-              <select
+              <Select
+                aria-label="Projet cible pour le talent"
                 value={talentProjectId}
                 onChange={(e) => setTalentProjectId(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-800 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-100"
+                className="min-h-11 text-xs sm:min-h-10"
               >
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.client} — {p.nomJeu} (CP {p.codeProjet})
                   </option>
                 ))}
-              </select>
-              <div className="flex gap-2">
-                <input
+              </Select>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Input
                   type="text"
                   required
+                  aria-label="Nom du talent"
                   placeholder="Nom du talent (ex : Kalut...)"
                   value={talentName}
                   onChange={(e) => setTalentName(e.target.value)}
-                  className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-900 dark:border-slate-800 dark:bg-slate-800/60 dark:text-white"
+                  containerClassName="min-w-0 flex-1"
+                  className="min-h-11 text-xs sm:min-h-10"
                 />
-                <button
+                <Button
                   type="submit"
-                  disabled={addingTalent || !talentProjectId}
+                  variant="primary"
+                  loading={addingTalent}
+                  disabled={!talentProjectId}
                   data-testid="add-talent-btn"
-                  className="rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-indigo-600"
+                  className="min-h-11 sm:min-h-10"
                 >
-                  {addingTalent ? "..." : "Créer"}
-                </button>
+                  {addingTalent ? "Création..." : "Créer"}
+                </Button>
               </div>
             </form>
           )}
-        </div>
+        </Card>
 
         {sandboxMode && (
-        <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white dark:border-slate-800 dark:bg-[#111827]">
-          <button
-            type="button"
-            onClick={() => setSecurityToolOpen((v) => !v)}
-            className="flex w-full items-center justify-between px-5 py-3.5 text-left hover:bg-slate-50/70 dark:hover:bg-slate-800/50"
-          >
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-              <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                Vérifier un document (anti-mélange CP · outil pilote)
-              </span>
-            </div>
-            {securityToolOpen ? (
-              <ChevronUp className="h-4 w-4 text-slate-400" />
-            ) : (
-              <ChevronDown className="h-4 w-4 text-slate-400" />
-            )}
-          </button>
-
-          {securityToolOpen && (
-            <form
-              onSubmit={handleIsolationCheck}
-              className="space-y-3 border-t border-slate-100 p-5 dark:border-slate-800/80"
+          <Card padding="none" className="overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setSecurityToolOpen((v) => !v)}
+              aria-expanded={securityToolOpen}
+              className="flex min-h-11 w-full items-center justify-between px-5 py-3.5 text-left transition-colors hover:bg-[var(--go-surface-subtle)]"
             >
-              <select
-                value={isoProjectId}
-                onChange={(e) => setIsoProjectId(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-800 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-100"
-              >
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    CP {p.codeProjet} — {p.client}
-                  </option>
-                ))}
-              </select>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={isoInput}
-                  onChange={(e) => setIsoInput(e.target.value)}
-                  className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 font-mono text-xs text-slate-900 dark:border-slate-800 dark:bg-slate-800/60 dark:text-white"
+              <div className="flex items-center gap-2">
+                <ShieldCheck
+                  className="h-4 w-4 text-[var(--go-success)]"
+                  aria-hidden="true"
                 />
-                <button
-                  type="submit"
-                  disabled={!isoProjectId}
-                  data-testid="check-isolation-btn"
-                  className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-[#111827] dark:text-slate-200"
-                >
-                  Tester
-                </button>
+                <span className="text-xs font-semibold text-[var(--go-text)]">
+                  Vérifier un document (anti-mélange CP · outil pilote)
+                </span>
               </div>
-              {isoResult && (
-                <div
-                  data-testid="isolation-check-result"
-                  className={`flex items-start gap-2 rounded-xl border p-3 text-xs ${
-                    isoResult.type === "conflict"
-                      ? "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200"
-                      : "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300"
-                  }`}
-                >
-                  {isoResult.type === "conflict" ? (
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
-                  ) : (
-                    <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                  )}
-                  <span>{isoResult.text}</span>
-                </div>
+              {securityToolOpen ? (
+                <ChevronUp className="h-4 w-4 text-[var(--go-muted)]" />
+              ) : (
+                <ChevronDown className="h-4 w-4 text-[var(--go-muted)]" />
               )}
-            </form>
-          )}
-        </div>
+            </button>
+
+            {securityToolOpen && (
+              <form
+                onSubmit={handleIsolationCheck}
+                className="space-y-3 border-t border-[var(--go-border)] p-5"
+              >
+                <Select
+                  aria-label="Projet cible pour vérification anti-mélange"
+                  value={isoProjectId}
+                  onChange={(e) => setIsoProjectId(e.target.value)}
+                  className="min-h-11 text-xs sm:min-h-10"
+                >
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      CP {p.codeProjet} — {p.client}
+                    </option>
+                  ))}
+                </Select>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Input
+                    type="text"
+                    aria-label="Nom ou texte du document à vérifier"
+                    value={isoInput}
+                    onChange={(e) => setIsoInput(e.target.value)}
+                    tabular
+                    containerClassName="min-w-0 flex-1"
+                    className="min-h-11 text-xs sm:min-h-10"
+                  />
+                  <Button
+                    type="submit"
+                    variant="secondary"
+                    disabled={!isoProjectId}
+                    data-testid="check-isolation-btn"
+                    className="min-h-11 sm:min-h-10"
+                  >
+                    Tester
+                  </Button>
+                </div>
+                {isoResult && (
+                  <div
+                    data-testid="isolation-check-result"
+                    className={`flex items-start gap-2 rounded-xl border p-3 text-xs ${
+                      isoResult.type === "conflict"
+                        ? "border-rose-600/25 bg-[var(--go-danger-container)] text-[var(--go-danger-on-container)]"
+                        : "border-emerald-600/25 bg-[var(--go-success-container)] text-[#047857] dark:text-emerald-300"
+                    }`}
+                  >
+                    {isoResult.type === "conflict" ? (
+                      <AlertTriangle
+                        className="mt-0.5 h-4 w-4 shrink-0"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <ShieldCheck
+                        className="mt-0.5 h-4 w-4 shrink-0"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span>{isoResult.text}</span>
+                  </div>
+                )}
+              </form>
+            )}
+          </Card>
         )}
       </div>
+
       {shareTarget && (
         <ProjectShareModal
           projectId={shareTarget.id}

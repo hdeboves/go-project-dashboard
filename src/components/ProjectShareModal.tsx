@@ -11,7 +11,14 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { AvatarDisplay } from "@/components/AvatarDisplay";
-import { Modal } from "@/components/ui/Modal";
+import {
+  Badge,
+  Button,
+  IconButton,
+  Input,
+  Modal,
+  Select,
+} from "@/components/ui";
 import { showToast } from "@/lib/toast";
 
 interface MemberUser {
@@ -184,99 +191,123 @@ export function ProjectShareModal({
   const quickSuggestions = teamUsers.filter((u) => !existingIds.has(u.id));
 
   return (
-    <Modal open={open} onClose={onClose} labelledBy="share-project-modal-title" maxWidthClass="max-w-lg">
-      <div className="p-6">
+    <Modal
+      open={open}
+      onClose={onClose}
+      labelledBy="share-project-modal-title"
+      maxWidthClass="max-w-lg"
+    >
+      <div className="p-5 sm:p-6">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400">
-              <Users className="h-4 w-4" />
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--go-primary-container)] text-[var(--go-primary-on-container)]">
+              <Users className="h-4 w-4" aria-hidden="true" />
             </div>
-            <div>
-              <h2 id="share-project-modal-title" className="text-base font-bold text-slate-900 dark:text-white">
+            <div className="min-w-0">
+              <h2
+                id="share-project-modal-title"
+                className="text-base font-bold text-[var(--go-text)]"
+              >
                 Partager le projet
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="truncate text-xs text-[var(--go-muted)]">
                 {projectLabel}
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800"
+          <IconButton
             aria-label="Fermer"
-          >
-            <X className="h-4 w-4" />
-          </button>
+            icon={<X className="h-4 w-4" />}
+            size="sm"
+            className="h-11 w-11 sm:h-8 sm:w-8"
+            onClick={onClose}
+          />
         </div>
 
         {error && (
-          <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200">
+          <div
+            role="alert"
+            className="mt-4 rounded-xl border border-rose-600/25 bg-[var(--go-danger-container)] px-3.5 py-2.5 text-xs text-[var(--go-danger-on-container)]"
+          >
             {error}
           </div>
         )}
 
         {canManage && (
           <form onSubmit={(e) => void handleShare(e)} className="mt-4 space-y-3">
-            <div className="grid gap-2 sm:grid-cols-2">
-              <input
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              <Input
                 type="email"
                 required
+                aria-label="Adresse e-mail"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="prenom@gamersorigin.com ou @lintrus.fr"
-                className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-900 focus:border-indigo-400 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                className="min-h-11 text-xs sm:min-h-10"
               />
-              <input
+              <Input
                 type="text"
+                aria-label="Prénom et nom (optionnel)"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Prénom / Nom (optionnel)"
-                className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-900 focus:border-indigo-400 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                className="min-h-11 text-xs sm:min-h-10"
               />
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-900">
+              <div
+                role="tablist"
+                aria-label="Niveau d'accès"
+                className="inline-flex rounded-xl border border-[var(--go-border)] bg-[var(--go-surface-subtle)] p-1"
+              >
                 <button
                   type="button"
+                  role="tab"
+                  aria-selected={role === "VIEWER"}
                   onClick={() => setRole("VIEWER")}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors sm:min-h-8 ${
                     role === "VIEWER"
-                      ? "bg-white text-slate-900 shadow-2xs dark:bg-slate-800 dark:text-white"
-                      : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                      ? "bg-[var(--go-surface)] text-[var(--go-text)] shadow-2xs ring-1 ring-[var(--go-border)]"
+                      : "text-[var(--go-muted)] hover:text-[var(--go-text)]"
                   }`}
                 >
-                  <Eye className="h-3.5 w-3.5" />
+                  <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                   Vue seule
                 </button>
                 <button
                   type="button"
+                  role="tab"
+                  aria-selected={role === "EDITOR"}
                   onClick={() => setRole("EDITOR")}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors sm:min-h-8 ${
                     role === "EDITOR"
-                      ? "bg-white text-indigo-700 shadow-2xs dark:bg-slate-800 dark:text-indigo-300"
-                      : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                      ? "bg-[var(--go-primary-container)] text-[var(--go-primary-on-container)] shadow-2xs"
+                      : "text-[var(--go-muted)] hover:text-[var(--go-text)]"
                   }`}
                 >
-                  <Pencil className="h-3.5 w-3.5" />
-                  Vue & Gestion
+                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                  Vue &amp; Gestion
                 </button>
               </div>
 
-              <button
+              <Button
                 type="submit"
+                variant="primary"
+                loading={submitting}
                 disabled={submitting || !email.trim()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                icon={<UserPlus className="h-3.5 w-3.5" aria-hidden="true" />}
+                className="min-h-11 sm:min-h-9"
               >
-                <UserPlus className="h-3.5 w-3.5" />
                 {submitting ? "Partage..." : "Partager"}
-              </button>
+              </Button>
             </div>
 
             {quickSuggestions.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                <span className="text-[11px] text-slate-400">Équipe :</span>
+                <span className="text-[11px] font-medium text-[var(--go-muted)]">
+                  Équipe :
+                </span>
                 {quickSuggestions.slice(0, 5).map((u) => (
                   <button
                     key={u.id}
@@ -285,7 +316,7 @@ export function ProjectShareModal({
                       setEmail(u.email);
                       setName(u.name);
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 py-0.5 pr-2.5 pl-1 text-[11px] font-medium text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--go-border-strong)] bg-[var(--go-surface-subtle)] py-1 pr-3 pl-1.5 text-[11px] font-medium text-[var(--go-text)] transition-colors hover:border-[var(--go-primary)] hover:bg-[var(--go-primary-container)] sm:min-h-7 sm:py-0.5 sm:pr-2.5 sm:pl-1"
                   >
                     <AvatarDisplay
                       avatarId={u.avatarId}
@@ -301,19 +332,19 @@ export function ProjectShareModal({
         )}
 
         {/* Current access list */}
-        <div className="mt-5 border-t border-slate-100 pt-4 dark:border-slate-800">
-          <h3 className="mb-2.5 text-xs font-semibold text-slate-700 dark:text-slate-300">
+        <div className="mt-5 border-t border-[var(--go-border)] pt-4">
+          <h3 className="go-tabular mb-2.5 text-xs font-semibold tabular-nums text-[var(--go-text-secondary)]">
             Personnes ayant accès ({(owner ? 1 : 0) + members.length})
           </h3>
 
           {loading ? (
-            <p className="py-4 text-center text-xs text-slate-400">
+            <p className="py-4 text-center text-xs text-[var(--go-muted)]">
               Chargement des membres...
             </p>
           ) : (
             <div className="max-h-60 space-y-2 overflow-y-auto">
               {owner && (
-                <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/40">
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--go-border)] bg-[var(--go-surface-subtle)] px-3 py-2">
                   <div className="flex min-w-0 items-center gap-2.5">
                     <AvatarDisplay
                       avatarId={owner.avatarId}
@@ -321,30 +352,32 @@ export function ProjectShareModal({
                       size="sm"
                     />
                     <div className="min-w-0">
-                      <p className="truncate text-xs font-semibold text-slate-900 dark:text-white">
+                      <p className="truncate text-xs font-semibold text-[var(--go-text)]">
                         {owner.name}
                       </p>
-                      <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                      <p className="truncate text-[11px] text-[var(--go-muted)]">
                         {owner.email}
                       </p>
                     </div>
                   </div>
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
-                    <Crown className="h-3 w-3" />
+                  <Badge
+                    tone="warning"
+                    icon={<Crown className="h-3 w-3" aria-hidden="true" />}
+                  >
                     Propriétaire
-                  </span>
+                  </Badge>
                 </div>
               )}
 
               {members.length === 0 ? (
-                <p className="py-3 text-center text-xs text-slate-400">
+                <p className="py-3 text-center text-xs text-[var(--go-muted)]">
                   Ce projet n&apos;est encore partagé avec personne.
                 </p>
               ) : (
                 members.map((m) => (
                   <div
                     key={m.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 px-3 py-2 dark:border-slate-800"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--go-border)] bg-[var(--go-surface)] px-3 py-2"
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
                       <AvatarDisplay
@@ -353,10 +386,10 @@ export function ProjectShareModal({
                         size="sm"
                       />
                       <div className="min-w-0">
-                        <p className="truncate text-xs font-semibold text-slate-900 dark:text-white">
+                        <p className="truncate text-xs font-semibold text-[var(--go-text)]">
                           {m.user.name}
                         </p>
-                        <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                        <p className="truncate text-[11px] text-[var(--go-muted)]">
                           {m.user.email}
                         </p>
                       </div>
@@ -365,7 +398,7 @@ export function ProjectShareModal({
                     <div className="flex shrink-0 items-center gap-1.5">
                       {canManage ? (
                         <>
-                          <select
+                          <Select
                             aria-label={`Rôle de ${m.user.name}`}
                             value={m.role}
                             onChange={(e) =>
@@ -374,24 +407,26 @@ export function ProjectShareModal({
                                 e.target.value as "VIEWER" | "EDITOR"
                               )
                             }
-                            className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                          >
-                            <option value="VIEWER">Vue seule</option>
-                            <option value="EDITOR">Vue & Gestion</option>
-                          </select>
-                          <button
-                            type="button"
-                            onClick={() => void handleRemove(m.userId)}
+                            options={[
+                              { value: "VIEWER", label: "Vue seule" },
+                              { value: "EDITOR", label: "Vue & Gestion" },
+                            ]}
+                            className="min-h-11 text-[11px] font-semibold sm:min-h-8 sm:py-1"
+                          />
+                          <IconButton
+                            aria-label={`Retirer l'accès de ${m.user.name}`}
                             title="Retirer l'accès"
-                            className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/15"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                            variant="ghost"
+                            size="sm"
+                            className="h-11 w-11 hover:bg-[var(--go-danger-container)] hover:text-[var(--go-danger)] sm:h-8 sm:w-8"
+                            icon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
+                            onClick={() => void handleRemove(m.userId)}
+                          />
                         </>
                       ) : (
-                        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                        <Badge tone="neutral">
                           {m.role === "EDITOR" ? "Vue & Gestion" : "Vue seule"}
-                        </span>
+                        </Badge>
                       )}
                     </div>
                   </div>

@@ -212,14 +212,11 @@ function sanitizeAndEnrichExtraction(params: {
     (geminiOutput.numeroFacture ?? "").trim() || localOutput.numeroFacture;
   const dateFacture =
     (geminiOutput.dateFacture ?? "").trim() || localOutput.dateFacture;
-  const montantHT =
+  const rawMontantHT =
     geminiOutput.montantHT > 0 ? geminiOutput.montantHT : localOutput.montantHT;
-  const montantTTC =
-    geminiOutput.montantTTC > 0
-      ? geminiOutput.montantTTC
-      : localOutput.montantTTC;
-  const tvaRate =
-    geminiOutput.montantHT > 0 ? geminiOutput.tvaRate : localOutput.tvaRate;
+  const montantHT = round2(Math.max(0, rawMontantHT));
+  const montantTTC = montantHT;
+  const tvaRate = 0;
   const prestationSummary =
     geminiOutput.prestationSummary &&
     geminiOutput.prestationSummary.trim() !== "" &&
@@ -461,34 +458,13 @@ export async function processInvoicePdfIngestion(params: {
   const pdfBytes =
     pdfBuffer.length <= MAX_DB_PDF_BYTES ? new Uint8Array(pdfBuffer) : undefined;
 
+  // R4: Supplier invoices are strictly 100% HT (zero VAT/TTC everywhere)
   const amountHt = round2(Math.max(0, extracted.montantHT));
-  let tvaAmount = 0;
-  let amountTtc = amountHt;
-
-  if (useSequentialInvoiceNumber) {
-    // Interactive uploads track Montant HT only (TVA removed by user request)
-    tvaAmount = 0;
-    amountTtc = amountHt;
-    extracted.tvaRate = 0;
-    extracted.montantTTC = amountHt;
-  } else {
-    const rawTvaRate = Number.isFinite(extracted.tvaRate)
-      ? Math.max(0, extracted.tvaRate)
-      : 0;
-    tvaAmount = round2(Math.max(0, extracted.montantTTC - amountHt));
-    if (
-      tvaAmount === 0 &&
-      rawTvaRate > 0 &&
-      amountHt > 0 &&
-      extracted.montantTTC <= amountHt
-    ) {
-      tvaAmount = round2(amountHt * (rawTvaRate / 100));
-    }
-    amountTtc =
-      extracted.montantTTC > 0
-        ? round2(extracted.montantTTC)
-        : round2(amountHt + tvaAmount);
-  }
+  const tvaAmount = 0;
+  const amountTtc = amountHt;
+  extracted.montantHT = amountHt;
+  extracted.tvaRate = 0;
+  extracted.montantTTC = amountHt;
 
   // Keep supplier's raw invoice reference, and allocate atomic sequential 1..N number if requested
   const supplierInvoiceNumber = (extracted.numeroFacture ?? "").trim();

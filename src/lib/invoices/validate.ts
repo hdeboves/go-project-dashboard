@@ -305,33 +305,10 @@ export async function validateInvoicePipeline(params: {
     input.invoiceDate ??
     existingInvoice.invoiceDate ??
     getParisTodayIso();
-  const amountHt = round2(input.amountHt ?? existingInvoice.amountHt);
-  let tvaAmount = round2(input.tvaAmount ?? existingInvoice.tvaAmount);
-  let amountTtc: number;
-  if (input.amountTtc !== undefined) {
-    amountTtc = round2(input.amountTtc);
-  } else if (input.amountHt !== undefined) {
-    if (
-      input.tvaAmount === undefined &&
-      existingInvoice.amountHt > 0 &&
-      existingInvoice.amountTtc > 0
-    ) {
-      amountTtc = round2(
-        amountHt * (existingInvoice.amountTtc / existingInvoice.amountHt)
-      );
-      if (amountTtc >= amountHt) {
-        tvaAmount = round2(amountTtc - amountHt);
-      }
-    } else {
-      amountTtc = round2(amountHt + tvaAmount);
-    }
-  } else {
-    amountTtc = round2(
-      existingInvoice.amountTtc > 0
-        ? existingInvoice.amountTtc
-        : amountHt + tvaAmount
-    );
-  }
+  // R4: Supplier invoices are strictly 100% HT (ignore any legacy tvaAmount/amountTtc)
+  const amountHt = round2(Math.max(0, input.amountHt ?? existingInvoice.amountHt));
+  const tvaAmount = 0;
+  const amountTtc = amountHt;
   const invoiceType = input.invoiceType ?? existingInvoice.invoiceType;
   const prestationLabel =
     input.prestationLabel ??
@@ -467,6 +444,14 @@ export async function validateInvoicePipeline(params: {
     }
   }
 
+  if (!pdfBuffer && existingInvoice.stepDriveDone && existingInvoice.driveFileId) {
+    try {
+      pdfBuffer = await gateway.drive.downloadFile(existingInvoice.driveFileId);
+    } catch {
+      pdfBuffer = null;
+    }
+  }
+
   if (!pdfBuffer) {
     throw new AppHttpError(
       400,
@@ -589,7 +574,7 @@ export async function validateInvoicePipeline(params: {
           driveFileId: uploaded.id,
           renamedFilename,
           stepDriveDone: true,
-          pdfData: null, // Purge binary blob from Postgres now that Drive holds the durable copy
+          // Keep pdfData intact until Step 3 VALIDATED so serverless retries after Step 2/3 errors never lose the PDF
         },
       });
 
@@ -627,93 +612,79 @@ export async function validateInvoicePipeline(params: {
 
   // STEP 2: Cumulate HT & Invoice Numbers Note (re-read fresh budgetLine inside transaction to prevent lost updates!)
   if (!invoice.stepSheetDone) {
-    let sheetPayload = {
-      nextPostOpQty: 1,
-      nextPostOpDays: 1,
-      nextPostOpUnitCost: amountHt,
-      nextPostOpTotalHt: amountHt,
-      nextNote: buildCumulativeInvoiceNote(budgetLine.invoiceNumbersNote, invoiceNumber),
-      lineObjet: budgetLine.objet,
-      sheetRowIndex: budgetLine.sheetRowIndex,
-    };
+    const sheetTarget = project.budgetSheetId
+      ? await resolveSheetPostOpTarget({
+          gateway,
+          spreadsheetId: project.budgetSheetId,
+          lineObjet: budgetLine.objet,
+          storedRowIndex: budgetLine.sheetRowIndex,
+        })
+      : null;
 
-    invoice = await prisma.$transaction(async (tx) => {
-      const freshLine = await tx.budgetLine.findUniqueOrThrow({
-        where: { id: budgetLine.id },
-      });
-      const nextPostOpTotalHt = fromCents(
-        toCents(freshLine.postOpTotalHt) + toCents(amountHt)
-      );
-      const nextPostOpQty = freshLine.postOpQty > 0 ? freshLine.postOpQty : 1;
-      const nextPostOpDays = freshLine.postOpDays > 0 ? freshLine.postOpDays : 1;
-      const nextPostOpUnitCost = round2(
-        nextPostOpTotalHt / (nextPostOpQty * nextPostOpDays)
-      );
-      const nextNote = buildCumulativeInvoiceNote(
-        freshLine.invoiceNumbersNote,
-        invoiceNumber
-      );
+    invoice = await prisma.$transaction(
+      async (tx) => {
+        const freshLine = await tx.budgetLine.findUniqueOrThrow({
+          where: { id: budgetLine.id },
+        });
+        const nextPostOpTotalHt = fromCents(
+          toCents(freshLine.postOpTotalHt) + toCents(amountHt)
+        );
+        const nextPostOpQty = freshLine.postOpQty > 0 ? freshLine.postOpQty : 1;
+        const nextPostOpDays =
+          freshLine.postOpDays > 0 ? freshLine.postOpDays : 1;
+        const nextPostOpUnitCost = round2(
+          nextPostOpTotalHt / (nextPostOpQty * nextPostOpDays)
+        );
+        const nextNote = buildCumulativeInvoiceNote(
+          freshLine.invoiceNumbersNote,
+          invoiceNumber
+        );
 
-      sheetPayload = {
-        nextPostOpQty,
-        nextPostOpDays,
-        nextPostOpUnitCost,
-        nextPostOpTotalHt,
-        nextNote,
-        lineObjet: freshLine.objet,
-        sheetRowIndex: freshLine.sheetRowIndex,
-      };
+        await tx.budgetLine.update({
+          where: { id: freshLine.id },
+          data: {
+            postOpQty: nextPostOpQty,
+            postOpDays: nextPostOpDays,
+            postOpUnitCost: nextPostOpUnitCost,
+            postOpTotalHt: nextPostOpTotalHt,
+            invoiceNumbersNote: nextNote,
+          },
+        });
 
-      await tx.budgetLine.update({
-        where: { id: freshLine.id },
-        data: {
-          postOpQty: nextPostOpQty,
-          postOpDays: nextPostOpDays,
-          postOpUnitCost: nextPostOpUnitCost,
-          postOpTotalHt: nextPostOpTotalHt,
-          invoiceNumbersNote: nextNote,
-        },
-      });
+        if (project.budgetSheetId && sheetTarget) {
+          const escapedTitle = sheetTarget.sheetTitle.replace(/'/g, "''");
+          const range = `'${escapedTitle}'!${colIndexToLetter(sheetTarget.startCol)}${sheetTarget.row}:${colIndexToLetter(sheetTarget.totalCol)}${sheetTarget.row}`;
 
-      return tx.invoice.update({
-        where: { id: invoice.id },
-        data: { stepSheetDone: true },
-      });
-    });
+          await gateway.sheets.updateValues({
+            spreadsheetId: project.budgetSheetId,
+            range,
+            values: [
+              [
+                nextPostOpQty,
+                nextPostOpDays,
+                nextPostOpUnitCost,
+                nextPostOpTotalHt,
+              ],
+            ],
+            valueInputOption: "USER_ENTERED",
+          });
 
-    if (project.budgetSheetId) {
-      const target = await resolveSheetPostOpTarget({
-        gateway,
-        spreadsheetId: project.budgetSheetId,
-        lineObjet: sheetPayload.lineObjet,
-        storedRowIndex: sheetPayload.sheetRowIndex,
-      });
+          await gateway.sheets.updateCellNote({
+            spreadsheetId: project.budgetSheetId,
+            sheetId: sheetTarget.sheetId,
+            rowIndex: sheetTarget.row - 1,
+            columnIndex: sheetTarget.totalCol,
+            note: nextNote,
+          });
+        }
 
-      const escapedTitle = target.sheetTitle.replace(/'/g, "''");
-      const range = `'${escapedTitle}'!${colIndexToLetter(target.startCol)}${target.row}:${colIndexToLetter(target.totalCol)}${target.row}`;
-
-      await gateway.sheets.updateValues({
-        spreadsheetId: project.budgetSheetId,
-        range,
-        values: [
-          [
-            sheetPayload.nextPostOpQty,
-            sheetPayload.nextPostOpDays,
-            sheetPayload.nextPostOpUnitCost,
-            sheetPayload.nextPostOpTotalHt,
-          ],
-        ],
-        valueInputOption: "USER_ENTERED",
-      });
-
-      await gateway.sheets.updateCellNote({
-        spreadsheetId: project.budgetSheetId,
-        sheetId: target.sheetId,
-        rowIndex: target.row - 1,
-        columnIndex: target.totalCol,
-        note: sheetPayload.nextNote,
-      });
-    }
+        return tx.invoice.update({
+          where: { id: invoice.id },
+          data: { stepSheetDone: true },
+        });
+      },
+      { timeout: 20000 }
+    );
   }
 
   // STEP 3: Create Pennylane Gmail Draft ONLY (never send! Strictly 1 invoice per email!)
@@ -810,12 +781,17 @@ export async function validateInvoicePipeline(params: {
         pennylaneDraftId: draft.draftId,
         stepGmailDone: true,
         status: "VALIDATED",
+        // Purge binary blob from Postgres only once all 3 steps succeeded and Drive holds the durable copy
+        ...(invoice.driveFileId ? { pdfData: null } : {}),
       },
     });
   } else if (invoice.status !== "VALIDATED") {
     invoice = await prisma.invoice.update({
       where: { id: invoice.id },
-      data: { status: "VALIDATED" },
+      data: {
+        status: "VALIDATED",
+        ...(invoice.driveFileId ? { pdfData: null } : {}),
+      },
     });
   }
 

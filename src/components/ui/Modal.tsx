@@ -1,13 +1,16 @@
 "use client";
 
+import type React from "react";
 import { useEffect, useRef } from "react";
+import { cn } from "@/components/ui/cn";
 
-interface ModalProps {
+export interface ModalProps {
   open: boolean;
   onClose: () => void;
   labelledBy?: string;
   ariaLabel?: string;
   maxWidthClass?: string;
+  closeOnBackdrop?: boolean;
   children: React.ReactNode;
 }
 
@@ -20,9 +23,15 @@ export function Modal({
   labelledBy,
   ariaLabel,
   maxWidthClass = "max-w-lg",
+  closeOnBackdrop = true,
   children,
 }: ModalProps) {
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) return;
@@ -41,7 +50,7 @@ export function Modal({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (e.key === "Tab" && dialogRef.current) {
@@ -68,14 +77,14 @@ export function Modal({
       document.body.style.overflow = prevOverflow;
       previouslyFocused?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
   return (
     <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-3 backdrop-blur-xs sm:p-4"
+      onClick={closeOnBackdrop ? onClose : undefined}
+      className="animate-backdrop-in fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-xs sm:p-4"
     >
       <div
         ref={dialogRef}
@@ -85,7 +94,10 @@ export function Modal({
         aria-label={ariaLabel}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className={`w-full ${maxWidthClass} max-h-[92vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl focus:outline-none dark:border-slate-700/80 dark:bg-[#111827]`}
+        className={cn(
+          "animate-dialog-in w-full max-h-[92vh] overflow-y-auto rounded-2xl border border-[var(--go-border-strong)] bg-[var(--go-surface-elevated)] text-[var(--go-text)] shadow-2xl focus:outline-none",
+          maxWidthClass
+        )}
       >
         {children}
       </div>

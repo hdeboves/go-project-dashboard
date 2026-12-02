@@ -247,31 +247,88 @@ export async function completeOAuthCallback(
   };
 }
 
+export interface GetAuthenticatedOAuthOptions {
+  allowCrossUserFallback?: boolean;
+}
+
+export async function resolveGoogleConnection(
+  prisma: PrismaClient,
+  userId?: string | null,
+  options?: GetAuthenticatedOAuthOptions
+) {
+  // Explicit blank/whitespace string is treated as an empty interactive userId (never falls back silently)
+  if (typeof userId === "string" && userId.trim().length === 0) {
+    if (options?.allowCrossUserFallback === true) {
+      return prisma.googleConnection.findFirst({
+        orderBy: { updatedAt: "desc" },
+      });
+    }
+    return null;
+  }
+
+  const normalizedUserId =
+    typeof userId === "string" ? userId.trim() : null;
+
+  if (normalizedUserId) {
+    const ownConnection = await prisma.googleConnection.findFirst({
+      where: { userId: normalizedUserId },
+      orderBy: { updatedAt: "desc" },
+    });
+    if (ownConnection) {
+      return ownConnection;
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: normalizedUserId },
+      select: { email: true },
+    });
+    if (user?.email) {
+      const sameEmailUnlinked = await prisma.googleConnection.findFirst({
+        where: { userEmail: user.email, userId: null },
+        orderBy: { updatedAt: "desc" },
+      });
+      if (sameEmailUnlinked) {
+        return sameEmailUnlinked;
+      }
+    }
+
+    if (options?.allowCrossUserFallback === true) {
+      return prisma.googleConnection.findFirst({
+        orderBy: { updatedAt: "desc" },
+      });
+    }
+
+    return null;
+  }
+
+  if (options?.allowCrossUserFallback === false) {
+    return null;
+  }
+
+  return prisma.googleConnection.findFirst({
+    orderBy: { updatedAt: "desc" },
+  });
+}
+
 export async function getAuthenticatedOAuth2Client(
   prisma: PrismaClient,
   origin?: string,
-  userId?: string | null
+  userId?: string | null,
+  options?: GetAuthenticatedOAuthOptions
 ): Promise<{
   oauth2Client: InstanceType<typeof google.auth.OAuth2>;
   userEmail: string;
   scope: string;
 }> {
-  let connection = userId
-    ? await prisma.googleConnection.findFirst({
-        where: { userId },
-        orderBy: { updatedAt: "desc" },
-      })
-    : null;
-  if (!connection) {
-    connection = await prisma.googleConnection.findFirst({
-      orderBy: { updatedAt: "desc" },
-    });
-  }
+  const connection = await resolveGoogleConnection(prisma, userId, options);
 
   if (!connection) {
+    const isInteractiveCaller = typeof userId === "string";
     throw new PreconditionError(
       "GOOGLE_NOT_CONNECTED",
-      "Compte Google Workspace non connecté. Connectez votre compte dans Paramètres."
+      isInteractiveCaller
+        ? "Votre compte Google Workspace n'est pas connecté. Connectez votre compte dans Paramètres."
+        : "Compte Google Workspace non connecté. Connectez votre compte dans Paramètres."
     );
   }
 

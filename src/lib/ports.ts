@@ -247,11 +247,46 @@ export interface CalendarPort {
   deleteEvent(params: { calendarId: string; eventId: string }): Promise<void>;
 }
 
+export interface DocsDocumentSummary {
+  documentId: string;
+  title: string;
+  revisionId: string | null;
+  paragraphs: string[];
+  previewText: string;
+  wordCount: number;
+  webViewLink: string;
+}
+
+export interface DocsCreateResult {
+  documentId: string;
+  title: string;
+  webViewLink: string;
+}
+
+export interface DocsAppendResult {
+  documentId: string;
+  appendedCount: number;
+}
+
+export interface DocsPort {
+  createDocument(params: {
+    title: string;
+    parentId: string;
+    paragraphs?: string[];
+  }): Promise<DocsCreateResult>;
+  getDocumentSummary(documentId: string): Promise<DocsDocumentSummary>;
+  appendParagraphs(params: {
+    documentId: string;
+    paragraphs: string[];
+  }): Promise<DocsAppendResult>;
+}
+
 export interface GoogleWorkspacePort {
   userEmail?: string;
   drive: DrivePort;
   sheets: SheetsPort;
   slides: SlidesPort;
+  docs?: DocsPort;
   gmail: GmailPort;
   calendar: CalendarPort;
 }

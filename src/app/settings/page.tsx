@@ -15,6 +15,18 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { useShell } from "@/components/ShellContext";
+import {
+  Badge,
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  ConfirmDialog,
+  IconButton,
+  Input,
+  SkeletonCard,
+} from "@/components/ui";
 import { showToast } from "@/lib/toast";
 
 interface SettingsPayload {
@@ -46,18 +58,43 @@ interface SettingsPayload {
     pennylaneEmail: string;
     defaultCcEmails: string;
   };
+  sandbox?: {
+    sandboxMode: boolean;
+    sharedDriveId: string;
+    apresVenteFolderId: string;
+    prodRootFolderId: string;
+    prodImmutableIds: string[];
+  };
+}
+
+interface KrispConfigPayload {
+  webhookUrlWithSecret: string;
+  stats: {
+    totalMeetings: number;
+    savedToDriveCount: number;
+  };
 }
 
 const GOOGLE_SERVICES = [
   { label: "Drive", scope: "https://www.googleapis.com/auth/drive" },
   { label: "Sheets", scope: "https://www.googleapis.com/auth/spreadsheets" },
   { label: "Slides", scope: "https://www.googleapis.com/auth/presentations" },
-  { label: "Gmail (brouillons)", scope: "https://www.googleapis.com/auth/gmail.compose" },
+  {
+    label: "Gmail (Draft-First)",
+    scope: "https://www.googleapis.com/auth/gmail.compose",
+  },
   { label: "Agenda", scope: "https://www.googleapis.com/auth/calendar" },
-];
+] as const;
 
 export default function SettingsPage() {
+  const {
+    status: shellStatus,
+    loading: shellLoading,
+    refreshShell,
+  } = useShell();
+
   const [data, setData] = useState<SettingsPayload | null>(null);
+  const [settingsLoading, setSettingsLoading] = useState(true);
   const [guideOpen, setGuideOpen] = useState(false);
   const [techKeysOpen, setTechKeysOpen] = useState(false);
   const [googleClientId, setGoogleClientId] = useState("");
@@ -76,62 +113,80 @@ export default function SettingsPage() {
     type: "success" | "error";
     text: string;
   } | null>(null);
-  const [krispConfig, setKrispConfig] = useState<{
-    webhookUrlWithSecret: string;
-    stats: { totalMeetings: number; savedToDriveCount: number };
-  } | null>(null);
+  const [krispConfig, setKrispConfig] = useState<KrispConfigPayload | null>(
+    null
+  );
+  const [krispLoading, setKrispLoading] = useState(false);
   const [rotatingKrisp, setRotatingKrisp] = useState(false);
   const [confirmRotateKrisp, setConfirmRotateKrisp] = useState(false);
 
-  const loadSettings = useCallback(async () => {
-    const res = await fetch("/api/settings", { cache: "no-store" });
-    if (res.ok) {
-      const payload = (await res.json()) as SettingsPayload;
-      setData(payload);
-      setPennylaneEmail(payload.pennylane.pennylaneEmail);
-      setDefaultCcEmails(payload.pennylane.defaultCcEmails);
-      if (
-        !(payload.oauth.connected && payload.envStatus.geminiApiKey.configured)
-      ) {
-        setGuideOpen(true);
-        setTechKeysOpen(true);
-      }
+  const isAdmin = shellStatus?.currentUser?.role === "ADMIN";
+
+  const applySettingsPayload = useCallback((payload: SettingsPayload) => {
+    setData(payload);
+    setPennylaneEmail(payload.pennylane.pennylaneEmail);
+    setDefaultCcEmails(payload.pennylane.defaultCcEmails);
+    if (
+      !(payload.oauth.connected && payload.envStatus.geminiApiKey.configured)
+    ) {
+      setGuideOpen(true);
+      setTechKeysOpen(true);
     }
   }, []);
 
+  const loadSettings = useCallback(async () => {
+    setSettingsLoading(true);
+    try {
+      const res = await fetch("/api/settings", { cache: "no-store" });
+      if (res.ok) {
+        const payload = (await res.json()) as SettingsPayload;
+        applySettingsPayload(payload);
+      }
+    } finally {
+      setSettingsLoading(false);
+    }
+  }, [applySettingsPayload]);
+
   useEffect(() => {
     let active = true;
-    const run = async () => {
-      const [res, krispRes] = await Promise.all([
-        fetch("/api/settings", { cache: "no-store" }),
-        fetch("/api/integrations/krisp/config", { cache: "no-store" }),
-      ]);
-      if (krispRes.ok && active) {
-        setKrispConfig(
-          (await krispRes.json()) as {
-            webhookUrlWithSecret: string;
-            stats: { totalMeetings: number; savedToDriveCount: number };
-          }
-        );
-      }
-      if (res.ok && active) {
-        const payload = (await res.json()) as SettingsPayload;
-        setData(payload);
-        setPennylaneEmail(payload.pennylane.pennylaneEmail);
-        setDefaultCcEmails(payload.pennylane.defaultCcEmails);
-        if (
-          !(payload.oauth.connected && payload.envStatus.geminiApiKey.configured)
-        ) {
-          setGuideOpen(true);
-          setTechKeysOpen(true);
-        }
-      }
+    const init = async () => {
+      await Promise.resolve();
+      if (active) await loadSettings();
     };
-    void run();
+    void init();
     return () => {
       active = false;
     };
-  }, []);
+  }, [loadSettings]);
+
+  // Strictly gate admin-only Krisp webhook endpoint so unauthenticated or non-admin visits never trigger 401/403 console errors.
+  useEffect(() => {
+    if (shellLoading || !isAdmin) {
+      return;
+    }
+    let active = true;
+    const loadKrisp = async () => {
+      await Promise.resolve();
+      if (!active) return;
+      setKrispLoading(true);
+      try {
+        const krispRes = await fetch("/api/integrations/krisp/config", {
+          cache: "no-store",
+        });
+        if (krispRes.ok && active) {
+          setKrispConfig((await krispRes.json()) as KrispConfigPayload);
+        }
+      } finally {
+        if (active) setKrispLoading(false);
+      }
+    };
+    void loadKrisp();
+    return () => {
+      active = false;
+    };
+  }, [shellLoading, isAdmin]);
+
+  const activeKrispConfig = isAdmin ? krispConfig : null;
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
@@ -164,6 +219,7 @@ export default function SettingsPage() {
         setGoogleClientSecret("");
         setGeminiApiKey("");
         await loadSettings();
+        await refreshShell();
         window.dispatchEvent(new CustomEvent("go:shell-refresh"));
       }
     } finally {
@@ -206,8 +262,7 @@ export default function SettingsPage() {
         setFeedback({
           type: "error",
           text:
-            json.error ??
-            "Renseignez d'abord les clés Google ci-dessous.",
+            json.error ?? "Renseignez d'abord les clés Google ci-dessous.",
         });
         setTechKeysOpen(true);
         return;
@@ -218,68 +273,104 @@ export default function SettingsPage() {
     }
   }
 
+  async function handleRotateKrispSecret() {
+    setRotatingKrisp(true);
+    try {
+      const res = await fetch("/api/integrations/krisp/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "rotate" }),
+      });
+      if (res.ok) {
+        const refreshed = await fetch("/api/integrations/krisp/config", {
+          cache: "no-store",
+        });
+        if (refreshed.ok) {
+          setKrispConfig((await refreshed.json()) as KrispConfigPayload);
+        }
+        setConfirmRotateKrisp(false);
+        showToast("Nouvelle clé secrète Krisp générée.");
+      } else {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        showToast(
+          err.error ?? "Impossible de réinitialiser la clé Krisp.",
+          "error"
+        );
+      }
+    } finally {
+      setRotatingKrisp(false);
+    }
+  }
+
   const allReady = Boolean(
     data?.oauth.connected && data?.envStatus.geminiApiKey.configured
   );
+  const missingScopes = data?.oauth.missingScopes ?? [];
+  const prodImmutableIds = data?.sandbox?.prodImmutableIds ?? [];
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      {/* Clean Header */}
+      {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--go-text)]">
             Paramètres
           </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-sm text-[var(--go-muted)]">
             Connexions Google Workspace, assistant IA et adresses de
             facturation.
           </p>
         </div>
 
-        <button
-          type="button"
+        <Button
+          variant="secondary"
           onClick={() => setGuideOpen((v) => !v)}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-[#111827] dark:text-slate-300 dark:hover:bg-slate-800/70"
+          icon={<HelpCircle className="h-4 w-4 text-[var(--go-muted)]" />}
+          className="min-h-11 sm:min-h-9"
         >
-          <HelpCircle className="h-4 w-4 text-slate-400" />
           {guideOpen ? "Masquer l'aide" : "Guide d'installation"}
-        </button>
+        </Button>
       </div>
 
       {/* Collapsible Setup Guide */}
       {guideOpen && (
-        <section className="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-5 dark:border-indigo-500/30 dark:bg-indigo-500/15">
-          <h2 className="mb-3 text-sm font-semibold text-indigo-950 dark:text-indigo-100">
-            Guide de mise en route rapide
-          </h2>
-          <div className="grid gap-3 md:grid-cols-2">
-            <div className="rounded-xl bg-white p-3.5 text-xs text-slate-600 shadow-2xs dark:bg-[#111827] dark:text-slate-300">
-              <p className="font-semibold text-slate-900 dark:text-white">
+        <Card
+          as="section"
+          variant="default"
+          className="border-indigo-500/25 bg-[var(--go-primary-container)]/50"
+        >
+          <CardHeader
+            title="Guide de mise en route rapide"
+            subtitle="Configuration OAuth Google Workspace (mode Draft-First sans gmail.send) & Gemini"
+          />
+          <CardBody className="grid gap-3 md:grid-cols-2">
+            <div className="rounded-xl border border-[var(--go-border)] bg-[var(--go-surface)] p-3.5 text-xs text-[var(--go-text-secondary)]">
+              <p className="font-semibold text-[var(--go-text)]">
                 1. Activer les APIs Google
               </p>
               <p className="mt-1">
-                Activez Drive, Sheets, Slides, Gmail et Agenda dans Google Cloud
-                Console.
+                Activez Drive, Docs, Sheets, Slides, Gmail (compose uniquement)
+                et Agenda dans Google Cloud Console.
               </p>
             </div>
-            <div className="rounded-xl bg-white p-3.5 text-xs text-slate-600 shadow-2xs dark:bg-[#111827] dark:text-slate-300">
-              <p className="font-semibold text-slate-900 dark:text-white">
+            <div className="rounded-xl border border-[var(--go-border)] bg-[var(--go-surface)] p-3.5 text-xs text-[var(--go-text-secondary)]">
+              <p className="font-semibold text-[var(--go-text)]">
                 2. Adresse de retour OAuth
               </p>
               <p className="mt-1">
                 Ajoutez{" "}
-                <code className="break-all rounded bg-slate-100 px-1 py-0.5 font-mono text-[11px] text-slate-800 dark:bg-slate-800 dark:text-slate-100">
+                <code className="rounded bg-[var(--go-surface-subtle)] px-1 py-0.5 font-mono text-[11px] break-all text-[var(--go-text)]">
                   https://go-project-dashboard.vercel.app/api/auth/google/callback
                 </code>{" "}
                 (et{" "}
-                <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[11px] text-slate-800 dark:bg-slate-800 dark:text-slate-100">
+                <code className="rounded bg-[var(--go-surface-subtle)] px-1 py-0.5 font-mono text-[11px] text-[var(--go-text)]">
                   http://localhost:3000/api/auth/google/callback
                 </code>{" "}
                 en local)
               </p>
             </div>
-            <div className="rounded-xl bg-white p-3.5 text-xs text-slate-600 shadow-2xs dark:bg-[#111827] dark:text-slate-300">
-              <p className="font-semibold text-slate-900 dark:text-white">
+            <div className="rounded-xl border border-[var(--go-border)] bg-[var(--go-surface)] p-3.5 text-xs text-[var(--go-text-secondary)]">
+              <p className="font-semibold text-[var(--go-text)]">
                 3. Ajouter la clé Gemini
               </p>
               <p className="mt-1">
@@ -287,8 +378,8 @@ export default function SettingsPage() {
                 section Clés d&apos;accès ci-dessous.
               </p>
             </div>
-            <div className="rounded-xl bg-white p-3.5 text-xs text-slate-600 shadow-2xs dark:bg-[#111827] dark:text-slate-300">
-              <p className="font-semibold text-slate-900 dark:text-white">
+            <div className="rounded-xl border border-[var(--go-border)] bg-[var(--go-surface)] p-3.5 text-xs text-[var(--go-text-secondary)]">
+              <p className="font-semibold text-[var(--go-text)]">
                 4. Se connecter et démarrer
               </p>
               <p className="mt-1">
@@ -296,284 +387,261 @@ export default function SettingsPage() {
                 projet.
               </p>
             </div>
-          </div>
-        </section>
+          </CardBody>
+        </Card>
       )}
 
       {/* Connections Status Cards */}
-      <div className="grid gap-5 md:grid-cols-3">
-        <section className="flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-[#111827]">
-          <div className="min-w-0">
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex min-w-0 flex-1 items-center gap-3">
-                <div
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-                    data?.oauth.connected
-                      ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400"
-                      : "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400"
-                  }`}
-                >
-                  {data?.oauth.connected ? (
-                    <CheckCircle2 className="h-5 w-5" />
-                  ) : (
-                    <AlertTriangle className="h-5 w-5" />
-                  )}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <h2 className="truncate text-sm font-semibold text-slate-900 dark:text-white">
-                    Google Workspace
-                  </h2>
-                  <p
-                    title={data?.oauth.userEmail ?? undefined}
-                    className="truncate text-xs text-slate-500 dark:text-slate-400"
-                  >
-                    {data?.oauth.connected
-                      ? data.oauth.userEmail
-                      : "Non connecté"}
-                  </p>
-                </div>
-              </div>
-              <span
-                className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                  data?.oauth.connected
-                    ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
-                    : "bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
-                }`}
-              >
-                {data?.oauth.connected ? "Connecté" : "À connecter"}
-              </span>
-            </div>
-
-            <div className="mt-4 flex flex-wrap gap-1.5">
-              {GOOGLE_SERVICES.map((item) => {
-                const granted = data?.oauth.scope.includes(item.scope) ?? false;
-                return (
-                  <span
-                    key={item.label}
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                      granted
-                        ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
-                        : "bg-slate-100 text-slate-400 dark:bg-slate-800"
+      {settingsLoading && !data ? (
+        <div className="grid gap-5 md:grid-cols-3">
+          <SkeletonCard />
+          <SkeletonCard />
+          <SkeletonCard />
+        </div>
+      ) : (
+        <div className="grid gap-5 md:grid-cols-3">
+          {/* Google Workspace Card */}
+          <Card
+            as="section"
+            className="flex min-w-0 flex-col justify-between overflow-hidden"
+          >
+            <div className="min-w-0">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <div
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                      data?.oauth.connected
+                        ? "bg-[var(--go-success-container)] text-[var(--go-success)]"
+                        : "bg-[var(--go-primary-container)] text-[var(--go-primary-on-container)]"
                     }`}
                   >
-                    {granted ? "✓ " : ""}
-                    {item.label}
-                  </span>
-                );
-              })}
+                    {data?.oauth.connected ? (
+                      <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+                    ) : (
+                      <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h2 className="truncate text-sm font-semibold text-[var(--go-text)]">
+                      Google Workspace
+                    </h2>
+                    <p
+                      title={data?.oauth.userEmail ?? undefined}
+                      className="truncate text-xs text-[var(--go-muted)]"
+                    >
+                      {data?.oauth.connected
+                        ? data.oauth.userEmail
+                        : "Non connecté"}
+                    </p>
+                  </div>
+                </div>
+                <Badge tone={data?.oauth.connected ? "success" : "primary"}>
+                  {data?.oauth.connected ? "Connecté" : "À connecter"}
+                </Badge>
+              </div>
+
+              <div className="mt-4 flex flex-wrap gap-1.5">
+                {GOOGLE_SERVICES.map((item) => {
+                  const granted =
+                    data?.oauth.scope.includes(item.scope) ?? false;
+                  return (
+                    <Badge
+                      key={item.label}
+                      tone={granted ? "success" : "neutral"}
+                    >
+                      {granted ? "✓ " : ""}
+                      {item.label}
+                    </Badge>
+                  );
+                })}
+              </div>
+
+              <div className="mt-3 rounded-xl border border-[var(--go-border)] bg-[var(--go-surface-subtle)] px-3 py-2 text-[11px] text-[var(--go-text-secondary)]">
+                <span className="font-semibold text-[var(--go-text)]">
+                  Gmail Draft-First :
+                </span>{" "}
+                scope <code className="font-mono">gmail.compose</code>{" "}
+                uniquement (zéro <code className="font-mono">gmail.send</code>).
+              </div>
+
+              {data?.oauth.connected && missingScopes.length > 0 && (
+                <div className="mt-2 rounded-xl border border-amber-600/25 bg-[var(--go-warning-container)] px-3 py-2 text-[11px] text-[#92400E] dark:text-amber-300">
+                  Permissions manquantes (<span className="font-mono tabular-nums">{missingScopes.length}</span>) : reconnectez le compte pour activer toutes les fonctions.
+                </div>
+              )}
             </div>
-          </div>
 
-          <button
-            type="button"
-            disabled={oauthStarting}
-            onClick={() => void handleGoogleConnect()}
-            data-testid="connect-google-btn"
-            className={`mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors disabled:opacity-50 ${
-              data?.oauth.connected
-                ? "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-[#111827] dark:text-slate-200 dark:hover:bg-slate-800/70"
-                : "bg-rose-600 text-white hover:bg-rose-700"
-            }`}
-          >
-            <ShieldCheck className="h-4 w-4" />
-            {oauthStarting
-              ? "Ouverture de Google..."
-              : data?.oauth.connected
-                ? "Changer / reconnecter le compte"
-                : "Se connecter avec Google"}
-          </button>
-        </section>
+            <Button
+              variant={data?.oauth.connected ? "secondary" : "primary"}
+              loading={oauthStarting}
+              onClick={() => void handleGoogleConnect()}
+              data-testid="connect-google-btn"
+              icon={<ShieldCheck className="h-4 w-4" />}
+              className="mt-5 min-h-11 w-full sm:min-h-9"
+            >
+              {oauthStarting
+                ? "Ouverture de Google..."
+                : data?.oauth.connected
+                  ? "Changer / reconnecter le compte"
+                  : "Se connecter avec Google"}
+            </Button>
+          </Card>
 
-        <section className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-[#111827]">
-          <div>
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-3">
-                <div
-                  className={`flex h-10 w-10 items-center justify-center rounded-xl ${
+          {/* Gemini AI Card */}
+          <Card as="section" className="flex flex-col justify-between">
+            <div>
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                      data?.envStatus.geminiApiKey.configured
+                        ? "bg-[var(--go-success-container)] text-[var(--go-success)]"
+                        : "bg-[var(--go-primary-container)] text-[var(--go-primary-on-container)]"
+                    }`}
+                  >
+                    <Sparkles className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="truncate text-sm font-semibold text-[var(--go-text)]">
+                      Assistant IA (Gemini)
+                    </h2>
+                    <p className="text-xs text-[var(--go-muted)]">
+                      Factures PDF, veille mails &amp; captures
+                    </p>
+                  </div>
+                </div>
+                <Badge
+                  tone={
                     data?.envStatus.geminiApiKey.configured
-                      ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400"
-                      : "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400"
+                      ? "success"
+                      : "primary"
+                  }
+                >
+                  {data?.envStatus.geminiApiKey.configured
+                    ? "Prêt"
+                    : "À activer"}
+                </Badge>
+              </div>
+
+              {geminiResult && (
+                <div
+                  data-testid="gemini-test-result"
+                  className={`mt-4 rounded-xl border px-3.5 py-2.5 text-xs ${
+                    geminiResult.type === "success"
+                      ? "border-emerald-600/25 bg-[var(--go-success-container)] text-[#047857] dark:text-emerald-300"
+                      : "border-rose-600/25 bg-[var(--go-danger-container)] text-[var(--go-danger-on-container)]"
                   }`}
                 >
-                  <Sparkles className="h-5 w-5" />
+                  {geminiResult.text}
                 </div>
-                <div>
-                  <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-                    Assistant IA (Gemini)
-                  </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Factures PDF, veille mails & captures
-                  </p>
-                </div>
-              </div>
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                  data?.envStatus.geminiApiKey.configured
-                    ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
-                    : "bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
-                }`}
-              >
-                {data?.envStatus.geminiApiKey.configured ? "Prêt" : "À activer"}
-              </span>
+              )}
             </div>
 
-            {geminiResult && (
-              <div
-                data-testid="gemini-test-result"
-                className={`mt-4 rounded-xl border px-3.5 py-2.5 text-xs ${
-                  geminiResult.type === "success"
-                    ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300"
-                    : "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200"
-                }`}
-              >
-                {geminiResult.text}
-              </div>
-            )}
-          </div>
+            <Button
+              variant="secondary"
+              loading={testingGemini}
+              onClick={() => void handleTestGemini()}
+              data-testid="test-gemini-btn"
+              icon={
+                <Sparkles className="h-4 w-4 text-[var(--go-primary)]" />
+              }
+              className="mt-5 min-h-11 w-full sm:min-h-9"
+            >
+              {testingGemini ? "Test en cours..." : "Tester la connexion IA"}
+            </Button>
+          </Card>
 
-          <button
-            type="button"
-            disabled={testingGemini}
-            onClick={() => void handleTestGemini()}
-            data-testid="test-gemini-btn"
-            className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-800 dark:bg-[#111827] dark:text-slate-200 dark:hover:bg-slate-800/70"
+          {/* Krisp CR Webhook Card */}
+          <Card
+            as="section"
+            data-testid="settings-krisp-card"
+            className="flex min-w-0 flex-col justify-between overflow-hidden"
           >
-            <Sparkles className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-            {testingGemini ? "Test en cours..." : "Tester la connexion IA"}
-          </button>
-        </section>
-
-        {/* Krisp CR Webhook Card */}
-        <section
-          data-testid="settings-krisp-card"
-          className="flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-[#111827]"
-        >
-          <div className="min-w-0">
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex min-w-0 flex-1 items-center gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400">
-                  <Mic className="h-5 w-5" />
+            <div className="min-w-0">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--go-success-container)] text-[var(--go-success)]">
+                    <Mic className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h2 className="truncate text-sm font-semibold text-[var(--go-text)]">
+                      Krisp (CR Auto)
+                    </h2>
+                    <p className="truncate text-xs text-[var(--go-muted)]">
+                      Dossier Drive « Comptes rendus »
+                    </p>
+                  </div>
                 </div>
-                <div className="min-w-0 flex-1">
-                  <h2 className="truncate text-sm font-semibold text-slate-900 dark:text-white">
-                    Krisp (CR Auto)
-                  </h2>
-                  <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-                    Dossier Drive « Comptes rendus »
-                  </p>
-                </div>
+                <Badge tone={isAdmin ? "success" : "neutral"}>
+                  {isAdmin ? "Prêt" : "Admin"}
+                </Badge>
               </div>
-              <span className="shrink-0 whitespace-nowrap rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
-                Prêt
-              </span>
+
+              <p className="mt-4 text-xs text-[var(--go-muted)]">
+                {!isAdmin ? (
+                  "Réservé aux administrateurs connectés pour consulter ou réinitialiser le lien webhook."
+                ) : krispLoading ? (
+                  "Chargement du lien webhook..."
+                ) : activeKrispConfig ? (
+                  <>
+                    <span className="font-mono tabular-nums font-semibold text-[var(--go-text)]">
+                      {activeKrispConfig.stats.totalMeetings}
+                    </span>{" "}
+                    CR reçu(s) ·{" "}
+                    <span className="font-mono tabular-nums font-semibold text-[var(--go-text)]">
+                      {activeKrispConfig.stats.savedToDriveCount}
+                    </span>{" "}
+                    enregistré(s) sur Drive
+                  </>
+                ) : (
+                  "Lien webhook indisponible."
+                )}
+              </p>
             </div>
 
-            <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">
-              {krispConfig
-                ? `${krispConfig.stats.totalMeetings} CR reçu(s) · ${krispConfig.stats.savedToDriveCount} enregistré(s) sur Drive`
-                : "Chargement du lien webhook..."}
-            </p>
-          </div>
-
-          <div className="mt-5 space-y-2">
-            <div className="flex gap-2">
-              <button
-                type="button"
-                disabled={!krispConfig}
+            <div className="mt-5 flex gap-2">
+              <Button
+                variant="secondary"
+                disabled={!activeKrispConfig}
                 onClick={async () => {
-                  if (!krispConfig) return;
+                  if (!activeKrispConfig) return;
                   await navigator.clipboard.writeText(
-                    krispConfig.webhookUrlWithSecret
+                    activeKrispConfig.webhookUrlWithSecret
                   );
                   showToast("Lien Webhook Krisp copié !");
                 }}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-800 dark:bg-[#111827] dark:text-slate-200 dark:hover:bg-slate-800/70"
+                icon={<Copy className="h-3.5 w-3.5 text-[var(--go-primary)]" />}
+                className="min-h-11 flex-1 sm:min-h-9"
               >
-                <Copy className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
                 Copier Webhook
-              </button>
-              <button
-                type="button"
-                disabled={rotatingKrisp}
+              </Button>
+              <IconButton
+                variant="secondary"
+                disabled={!isAdmin || rotatingKrisp}
+                aria-label="Réinitialiser la clé secrète du webhook Krisp"
                 title="Réinitialiser la clé secrète du webhook Krisp"
-                onClick={() => setConfirmRotateKrisp((v) => !v)}
-                className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-slate-500 hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50 dark:border-slate-800 dark:bg-[#111827] dark:text-slate-400 dark:hover:bg-slate-800"
-              >
-                <RefreshCw
-                  className={`h-3.5 w-3.5 ${rotatingKrisp ? "animate-spin" : ""}`}
-                />
-              </button>
+                onClick={() => setConfirmRotateKrisp(true)}
+                icon={
+                  <RefreshCw
+                    className={`h-4 w-4 ${rotatingKrisp ? "animate-spin" : ""}`}
+                  />
+                }
+                className="h-11 w-11 sm:h-9 sm:w-9"
+              />
             </div>
-            {confirmRotateKrisp && (
-              <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-2.5 text-[11px] text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200">
-                <p>
-                  Régénérer cette clé désactivera l&apos;ancien lien dans Krisp.
-                </p>
-                <div className="mt-2 flex gap-2">
-                  <button
-                    type="button"
-                    disabled={rotatingKrisp}
-                    onClick={async () => {
-                      setRotatingKrisp(true);
-                      try {
-                        const res = await fetch(
-                          "/api/integrations/krisp/config",
-                          {
-                            method: "POST",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({ action: "rotate" }),
-                          }
-                        );
-                        if (res.ok) {
-                          const refreshed = await fetch(
-                            "/api/integrations/krisp/config",
-                            { cache: "no-store" }
-                          );
-                          if (refreshed.ok) {
-                            setKrispConfig(
-                              (await refreshed.json()) as {
-                                webhookUrlWithSecret: string;
-                                stats: {
-                                  totalMeetings: number;
-                                  savedToDriveCount: number;
-                                };
-                              }
-                            );
-                          }
-                          setConfirmRotateKrisp(false);
-                          showToast("Nouvelle clé secrète Krisp générée.");
-                        }
-                      } finally {
-                        setRotatingKrisp(false);
-                      }
-                    }}
-                    className="rounded-lg bg-rose-600 px-2.5 py-1 font-semibold text-white hover:bg-rose-700"
-                  >
-                    Confirmer
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmRotateKrisp(false)}
-                    className="rounded-lg px-2 py-1 font-medium text-slate-600 dark:text-slate-300"
-                  >
-                    Annuler
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </section>
-      </div>
+          </Card>
+        </div>
+      )}
 
-      {/* Form */}
+      {/* Settings Form */}
       <form onSubmit={handleSave} className="space-y-5">
         {feedback && (
           <div
             role="status"
             className={`rounded-2xl border px-4 py-3 text-xs ${
               feedback.type === "success"
-                ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300"
-                : "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200"
+                ? "border-emerald-600/25 bg-[var(--go-success-container)] text-[#047857] dark:text-emerald-300"
+                : "border-rose-600/25 bg-[var(--go-danger-container)] text-[var(--go-danger-on-container)]"
             }`}
           >
             {feedback.text}
@@ -581,71 +649,61 @@ export default function SettingsPage() {
         )}
 
         {/* Pennylane Card */}
-        <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-[#111827]">
+        <Card as="section" padding="lg">
           <div className="mb-4 flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400">
-              <Mail className="h-4 w-4" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--go-primary-container)] text-[var(--go-primary-on-container)]">
+              <Mail className="h-4 w-4" aria-hidden="true" />
             </div>
             <div>
-              <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+              <h2 className="text-base font-semibold text-[var(--go-text)]">
                 Facturation Pennylane
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Pré-remplit vos brouillons Gmail lors de la validation d&apos;une
-                facture.
+              <p className="text-xs text-[var(--go-muted)]">
+                Pré-remplit vos brouillons Gmail (Draft-First) lors de la
+                validation d&apos;une facture 100 % HT.
               </p>
             </div>
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
-            <div>
-              <label
-                htmlFor="pennylaneEmail"
-                className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-slate-300"
-              >
-                Email fournisseurs Pennylane
-              </label>
-              <input
-                id="pennylaneEmail"
-                type="email"
-                value={pennylaneEmail}
-                onChange={(e) => setPennylaneEmail(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2 text-sm text-slate-900 focus:border-rose-400 focus:bg-white focus:outline-none dark:border-slate-800 dark:bg-slate-800/60 dark:text-white dark:focus:bg-slate-900"
-              />
-            </div>
+            <Input
+              id="pennylaneEmail"
+              type="email"
+              label="Email fournisseurs Pennylane"
+              value={pennylaneEmail}
+              onChange={(e) => setPennylaneEmail(e.target.value)}
+              className="min-h-11 sm:min-h-10"
+            />
 
-            <div>
-              <label
-                htmlFor="defaultCcEmails"
-                className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-slate-300"
-              >
-                Personnes en copie (CC)
-              </label>
-              <input
-                id="defaultCcEmails"
-                type="text"
-                value={defaultCcEmails}
-                onChange={(e) => setDefaultCcEmails(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2 text-sm text-slate-900 focus:border-rose-400 focus:bg-white focus:outline-none dark:border-slate-800 dark:bg-slate-800/60 dark:text-white dark:focus:bg-slate-900"
-              />
-            </div>
+            <Input
+              id="defaultCcEmails"
+              type="text"
+              label="Personnes en copie (CC)"
+              value={defaultCcEmails}
+              onChange={(e) => setDefaultCcEmails(e.target.value)}
+              className="min-h-11 sm:min-h-10"
+            />
           </div>
-        </section>
+        </Card>
 
         {/* Technical Keys Accordion */}
-        <section className="rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-[#111827]">
+        <Card as="section" padding="none" className="overflow-hidden">
           <button
             type="button"
             onClick={() => setTechKeysOpen((v) => !v)}
-            className="flex w-full items-center justify-between px-6 py-4 text-left hover:bg-slate-50/60 dark:hover:bg-slate-800/70"
+            aria-expanded={techKeysOpen}
+            className="flex min-h-11 w-full items-center justify-between px-6 py-4 text-left transition-colors hover:bg-[var(--go-surface-subtle)]"
           >
             <div className="flex items-center gap-3">
-              <Lock className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+              <Lock
+                className="h-4 w-4 shrink-0 text-[var(--go-success)]"
+                aria-hidden="true"
+              />
               <div>
-                <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
-                  Clés d&apos;accès techniques (Google & Gemini)
+                <h2 className="text-sm font-semibold text-[var(--go-text)]">
+                  Clés d&apos;accès techniques (Google &amp; Gemini)
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-[var(--go-muted)]">
                   {allReady
                     ? "Toutes les clés sont enregistrées et chiffrées."
                     : "À renseigner lors de la première configuration."}
@@ -653,97 +711,103 @@ export default function SettingsPage() {
               </div>
             </div>
             {techKeysOpen ? (
-              <ChevronUp className="h-4 w-4 text-slate-400" />
+              <ChevronUp className="h-4 w-4 text-[var(--go-muted)]" />
             ) : (
-              <ChevronDown className="h-4 w-4 text-slate-400" />
+              <ChevronDown className="h-4 w-4 text-[var(--go-muted)]" />
             )}
           </button>
 
           {techKeysOpen && (
-            <div className="grid gap-4 border-t border-slate-100 p-6 md:grid-cols-3 dark:border-slate-800/80">
-              <div>
-                <label
-                  htmlFor="googleClientId"
-                  className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300"
-                >
-                  ID Client Google
-                </label>
-                <input
-                  id="googleClientId"
-                  type="text"
-                  value={googleClientId}
-                  onChange={(e) => setGoogleClientId(e.target.value)}
-                  placeholder={
-                    data?.envStatus.googleClientId.masked ??
-                    "xxxx.apps.googleusercontent.com"
-                  }
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 font-mono text-xs text-slate-900 focus:border-rose-400 focus:bg-white focus:outline-none dark:border-slate-800 dark:bg-slate-800/60 dark:text-white dark:focus:bg-slate-900"
-                />
-              </div>
+            <div className="grid gap-4 border-t border-[var(--go-border)] p-6 md:grid-cols-3">
+              <Input
+                id="googleClientId"
+                type="text"
+                label="ID Client Google"
+                value={googleClientId}
+                onChange={(e) => setGoogleClientId(e.target.value)}
+                placeholder={
+                  data?.envStatus.googleClientId.masked ??
+                  "xxxx.apps.googleusercontent.com"
+                }
+                tabular
+                className="min-h-11 text-xs sm:min-h-10"
+              />
 
-              <div>
-                <label
-                  htmlFor="googleClientSecret"
-                  className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300"
-                >
-                  Secret Client Google
-                </label>
-                <input
-                  id="googleClientSecret"
-                  type="password"
-                  value={googleClientSecret}
-                  onChange={(e) => setGoogleClientSecret(e.target.value)}
-                  placeholder={
-                    data?.envStatus.googleClientSecret.masked ?? "GOCSPX-..."
-                  }
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 font-mono text-xs text-slate-900 focus:border-rose-400 focus:bg-white focus:outline-none dark:border-slate-800 dark:bg-slate-800/60 dark:text-white dark:focus:bg-slate-900"
-                />
-              </div>
+              <Input
+                id="googleClientSecret"
+                type="password"
+                label="Secret Client Google"
+                value={googleClientSecret}
+                onChange={(e) => setGoogleClientSecret(e.target.value)}
+                placeholder={
+                  data?.envStatus.googleClientSecret.masked ?? "GOCSPX-..."
+                }
+                tabular
+                className="min-h-11 text-xs sm:min-h-10"
+              />
 
-              <div>
-                <label
-                  htmlFor="geminiApiKey"
-                  className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300"
-                >
-                  Clé API Gemini
-                </label>
-                <input
-                  id="geminiApiKey"
-                  type="password"
-                  value={geminiApiKey}
-                  onChange={(e) => setGeminiApiKey(e.target.value)}
-                  placeholder={
-                    data?.envStatus.geminiApiKey.masked ?? "AIzaSy..."
-                  }
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 font-mono text-xs text-slate-900 focus:border-rose-400 focus:bg-white focus:outline-none dark:border-slate-800 dark:bg-slate-800/60 dark:text-white dark:focus:bg-slate-900"
-                />
-              </div>
+              <Input
+                id="geminiApiKey"
+                type="password"
+                label="Clé API Gemini"
+                value={geminiApiKey}
+                onChange={(e) => setGeminiApiKey(e.target.value)}
+                placeholder={
+                  data?.envStatus.geminiApiKey.masked ?? "AIzaSy..."
+                }
+                tabular
+                className="min-h-11 text-xs sm:min-h-10"
+              />
             </div>
           )}
-        </section>
+        </Card>
 
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div
             data-testid="prod-lock-banner"
-            className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400"
+            className="flex items-center gap-2.5 rounded-xl border border-emerald-600/25 bg-[var(--go-success-container)] px-3.5 py-2 text-xs text-[#047857] dark:text-emerald-300"
           >
-            <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>
-              Vos dossiers de production Drive sont protégés contre toute
-              modification.
+              Vos dossiers de production Drive (PROD) sont strictement
+              protégés en lecture seule
+              {prodImmutableIds.length > 0 ? (
+                <>
+                  {" "}
+                  (
+                  <span className="font-mono tabular-nums font-semibold">
+                    {prodImmutableIds.length}
+                  </span>{" "}
+                  nœuds verrouillés)
+                </>
+              ) : null}
+              .
             </span>
           </div>
 
-          <button
+          <Button
             type="submit"
-            disabled={saving}
+            variant="primary"
+            loading={saving}
             data-testid="save-settings-btn"
-            className="rounded-xl bg-rose-600 px-5 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-rose-700 disabled:opacity-50"
+            className="min-h-11 w-full sm:min-h-9 sm:w-auto"
           >
             {saving ? "Enregistrement..." : "Enregistrer"}
-          </button>
+          </Button>
         </div>
       </form>
+
+      <ConfirmDialog
+        open={confirmRotateKrisp}
+        onClose={() => setConfirmRotateKrisp(false)}
+        onConfirm={() => void handleRotateKrispSecret()}
+        tone="danger"
+        title="Réinitialiser la clé secrète Krisp ?"
+        description="Régénérer cette clé désactivera immédiatement l'ancien lien webhook configuré dans Krisp."
+        confirmLabel="Réinitialiser la clé"
+        cancelLabel="Annuler"
+        loading={rotatingKrisp}
+      />
     </div>
   );
 }

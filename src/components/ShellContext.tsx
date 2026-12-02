@@ -2,6 +2,8 @@
 
 import { createContext, useContext } from "react";
 
+export type WorkspaceTab = "overview" | "drive" | "comms";
+
 export interface ShellProject {
   id: string;
   codeProjet: string;
@@ -9,6 +11,17 @@ export interface ShellProject {
   nomJeu: string;
   category?: string;
   isSandbox: boolean;
+  ownerId?: string | null;
+  isArchived?: boolean;
+  driveInternalRootId?: string | null;
+  driveExternalRootId?: string | null;
+  budgetSheetId?: string | null;
+  retroplanningSheetId?: string | null;
+  reportingSheetId?: string | null;
+  weeklyTemplateSlidesId?: string | null;
+  reportingTemplateSlidesId?: string | null;
+  calendarId?: string | null;
+  talentsJson?: string;
 }
 
 export interface ShellCurrentUser {
@@ -49,6 +62,10 @@ export interface ShellContextValue {
   loading: boolean;
   refreshShell: () => Promise<void>;
   selectProject: (projectId: string) => Promise<void>;
+  workspaceOpen: boolean;
+  setWorkspaceOpen: (open: boolean) => void;
+  activeWorkspaceTab: WorkspaceTab;
+  setActiveWorkspaceTab: (tab: WorkspaceTab) => void;
 }
 
 export const ShellContext = createContext<ShellContextValue>({
@@ -56,6 +73,10 @@ export const ShellContext = createContext<ShellContextValue>({
   loading: true,
   refreshShell: async () => undefined,
   selectProject: async () => undefined,
+  workspaceOpen: false,
+  setWorkspaceOpen: () => undefined,
+  activeWorkspaceTab: "overview",
+  setActiveWorkspaceTab: () => undefined,
 });
 
 export function useShell(): ShellContextValue {

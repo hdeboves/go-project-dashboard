@@ -1,73 +1,76 @@
-# Architecture Technique — Project Hub (`GamersOrigin` & `L'Intrus`)
+# Architecture Technique — GO L'Intrus (`GamersOrigin` & `L'Intrus`)
 
-> **Statut :** `Audit V2 Consolidé (Architecture actuelle + Cible durcie Vercel / PostgreSQL)`  
-> **Dernière mise à jour :** 2026-11-26
+> **Statut :** `Refonte Google Project App — Socle M1 Consolidé (Vercel / PostgreSQL)`  
+> **Dernière mise à jour :** 2026-12-02
 
 ---
 
 ## 1. Stack technique
 - **Framework :** Next.js `16.4.6` (App Router, Turbopack) + React `19.3.1` + TypeScript `5.9`
-- **Styling :** Tailwind CSS v4 (`@tailwindcss/postcss`), icônes `lucide-react`
-- **Base de données / ORM :** PostgreSQL (Neon / managé) + Prisma `6.19.3`
+- **Styling :** Tailwind CSS v4 (`@tailwindcss/postcss`), tokens unifiés `--go-*` + `@theme inline`, icônes `lucide-react`
+- **Base de données / ORM :** PostgreSQL (Neon / managé) + Prisma `6.19.3` (22 modèles)
 - **Validation :** Zod `4.3.6`
-- **Intégrations :** Google Workspace (`googleapis` — Drive, Sheets, Slides, Gmail, Calendar), Gemini `2.5-flash` (`@google/genai`), extraction PDF locale (`unpdf`), Excel (`exceljs`), Krisp Webhook, Vercel Schedules (`@vercel/schedules`)
-- **Stockage fichiers cible (Vague 1) :** Vercel Blob privé / Google Drive (zéro écriture durable sur disque local ou `/tmp`, zéro `pdfBase64` en colonne `TEXT` Postgres)
-- **Tests :** Vitest `5.1.1` (unitaires + intégration PostgreSQL) & Playwright `1.65.1` (E2E)
-- **Déploiement :** Vercel Serverless (auto-deploy sur `main`)
+- **Intégrations :** Google Workspace (`googleapis` — Drive, Sheets, Slides, Gmail, Calendar, Docs), Gemini (`@google/genai`), extraction PDF locale (`unpdf`), Excel (`exceljs`), Krisp Webhook, Vercel Schedules (`@vercel/schedules`)
+- **Stockage fichiers :** Google Drive + colonnes `Bytes?` Postgres (`Invoice.pdfData` / `vigilancePdfData` purgées après upload Drive)
+- **Tests :**
+  - Unitaires & Intégration : Vitest `5.1.1` avec `vitest.global-setup.ts` générant un client Prisma SQLite isolé (`node_modules/.prisma/test-client`) sans altérer `prisma/schema.prisma` (`provider = "postgresql"`)
+  - Opaque-Box E2E : Playwright `1.65.1` (`tests/e2e-opaque/`) ciblant la production déployée
+- **Déploiement :** Vercel Serverless (`origin/main` → auto-deploy sur `https://go-project-dashboard.vercel.app`)
 
 ---
 
 ## 2. Arborescence du projet
 ```text
 .agent/
-  rules/global-rules.md         # Règles verrouillage périmètres & protocole 2 échecs
-  workflows/01-architect.md..06-seo-copy.md
+  rules/global-rules.md         # Règles verrouillage périmètres & règles R4
+  workflows/                    # Guides architecte / design / qa
 docs/
   SPEC.md                       # Spécification produit bi-agence GO & L'Intrus
   ARCHITECTURE.md               # Ce document (schéma, contrats API, sécurité)
-  DESIGN_SYSTEM.md              # Tokens, WCAG AA, composants UI atomiques
-  TASKS.md                      # Backlog atomique multi-agents priorisé
+  DESIGN_SYSTEM.md              # Tokens --go-* / @theme inline, WCAG AA, UI primitives
+  TASKS.md                      # Suivi Vagues 0–3 + Refonte Google Project App M1–M5
 prisma/
-  schema.prisma                 # Schéma PostgreSQL (+ migrations/ à initialiser en ARCH-6)
+  schema.prisma                 # Schéma PostgreSQL (22 modèles)
 src/
   app/
-    page.tsx                    # Cockpit projet (SSR)
-    icon.svg                    # Favicon Capybara Zen
+    page.tsx                    # Cockpit projet + Fiche Projet (SSR)
+    globals.css                 # Tokens --go-* Light/Dark & surfaces M3
     [projects|budget|retroplanning|drive|meetings|calendar|weeklys|reporting|team|profile|settings]/
-    api/                        # 59 routes API REST (93 handlers)
+    api/                        # 54+ routes API REST
   components/
-    AppShell.tsx                # Layout + ShellContext (à introduire en FE-2)
-    ui/                         # Primitives Design System (Button, Modal, Input, Badge, Card...)
+    AppShell.tsx                # Shell 3-panneaux (Rail gauche + Topbar Omnibox + Drawer Workspace)
+    ShellContext.tsx            # Contexte shell partagé (source unique pour /api/shell/status)
+    ui/                         # Bibliothèque atomique complète : cn, Button, IconButton, Badge, Card,
+                                # Input, Select, Textarea, ConfirmDialog, EmptyState, Skeleton,
+                                # Tabs, WorkspaceChip, SideSheet, Modal, PdfPreviewModal, index.ts
+    workspace/                  # (M2) WorkspaceSidePanel, WorkspaceSmartChip, WorkspaceQuickBar
     cockpit/ budget/ retroplanning/ calendar/ meetings/ weeklys/ reporting/ templates/
   lib/
-    auth/                       # session.ts, roles.ts (+ guards.ts en ARCH-1)
-    budget/ calendar/ drive/ gemini/ google/ invoices/ isolation/ krisp/ reporting/ retroplanning/ shared/ templates/ weeklys/ backup/
+    auth/                       # session.ts, roles.ts
+    budget/ calendar/ drive/ gemini/ google/ (incl. docs.ts en M2)
+    invoices/ isolation/ krisp/ projects/ reporting/ retroplanning/ shared/ templates/ vendors/ weeklys/ backup/
 tests/
-  unit/                         # Tests unitaires Vitest
-  e2e/                          # Tests smoke Playwright autonomes (à créer en QA-8)
+  unit/                         # Tests unitaires Vitest (m1-* .. m10-*, project-fiche, budget-line-matcher...)
+  integration/                  # Tests d'intégration
+  doubles/                      # Doubles déterministes in-memory (jamais importés dans src/)
+  e2e/                          # Tests Playwright historiques
+  e2e-opaque/                   # Suite E2E boîte opaque (Tiers 1–4 + règles R4)
 ```
 
 ---
 
-## 3. Modèle de données & Évolutions cibles (`prisma/schema.prisma`)
+## 3. Modèle de données (`prisma/schema.prisma` — 22 modèles)
 
-### Modèles existants (21 tables)
-- **Identité & config :** `AppSetting`, `GoogleConnection`, `User`, `ProjectMember`, `CategoryTemplate`, `BackupSnapshot`, `AuditLog`, `Notification`
-- **Cœur projet :** `Project`, `DriveNode`, `SyncStatus`
-- **Finance :** `BudgetLine`, `Quote`, `Invoice` (`uploadedById` présent depuis `c970841`)
-- **Planning & com :** `RetroTask`, `RetroProposal`, `RetroSnapshot`, `CalendarRule`, `CalendarEvent`, `MeetingNote`, `WeeklyReport`
-- **Reporting :** `ReportingRawFile`, `FortniteMetric`, `InfluenceMetric`, `Verbatim`
+- **Identité, Auth & Configuration :** `AppSetting`, `GoogleConnection`, `User`, `ProjectMember`, `Notification`, `NotificationRead`, `Vendor`, `CategoryTemplate`, `BackupSnapshot`, `AuditLog`
+- **Cœur Projet & Drive :** `Project` (incluant `entity`, `category`, `isArchived`, `ficheJson`, `nextInvoiceSeq`, `ownerId`), `DriveNode` (préfixes `01..06` & miroirs `[EXT]`), `SyncStatus`
+- **Finance (100 % HT) :** `BudgetLine`, `Quote`, `Invoice` (`uploadedById`, `supplierInvoiceNumber`, `projectCodesJson`, `pdfData`, `vigilanceDriveFileId`, `tvaAmount = 0`, `amountTtc = amountHt`)
+- **Planning & Communication :** `RetroTask` (`ownerUserId`), `RetroProposal`, `RetroSnapshot`, `CalendarRule`, `CalendarEvent`, `MeetingNote` (`convertedActionIndexesJson`), `WeeklyReport`
+- **Reporting Bilan :** `ReportingRawFile`, `FortniteMetric`, `InfluenceMetric`, `Verbatim`
 
-### Évolutions critiques identifiées (Audit V2)
-1. **Multi-entités (`ARCH-4`) :** ajouter `AgencyEntity` (`GAMERSORIGIN`, `LINTRUS` : domaines email, `pennylaneEmail`, `mandatoryCcJson`, `sharedDriveId`, `apresVenteFolderId`, `prodImmutableIdsJson`) et FK `Project.entityId`.
-2. **OAuth isolé (`ARCH-3`) :** lier `GoogleConnection.userId` (FK unique vers `User`) + connexion bot/service explicite par entité pour les jobs background.
-3. **États utilisateur isolés (`ARCH-5`, `BE-7`) :**
-   - Supprimer `AppSetting("ACTIVE_PROJECT_ID")` → `User.lastActiveProjectId` + cookie HTTP-only.
-   - Isoler les notifications par utilisateur (`Notification.userId` ou table `NotificationRead(notificationId, userId)`).
-   - Ajouter `Project.nextInvoiceSeq` (compteur atomique pour la numérotation `1..N`), `Invoice.supplierInvoiceNumber` (indexé pour déduplication sans lire `extractedJson`).
-   - Ajouter `RetroTask.ownerUserId` (FK vers `User` pour la vue « Mes tâches » multi-projets) et `MeetingNote.convertedActionIndexesJson`.
-4. **Stockage binaire durable (`ARCH-2`, `BE-5`, `BE-6`) :** remplacer `pdfBase64` dans `Invoice.extractedJson`, `Quote.localPdfPath`, `ReportingRawFile.localPreviewPath` et `STAGED:/tmp/...` par un `storageKey`/`blobUrl` Vercel Blob privé ou Drive, et stocker les archives gzip de `BackupSnapshot` hors Postgres.
-5. **Migrations & Index PostgreSQL (`ARCH-6`) :** configurer `directUrl`, passer à `prisma migrate deploy`, ajouter index sur `AuditLog(createdAt)`, `Invoice(gmailMessageId)`, `Invoice(projectId, invoiceNumber)`, `User(role)`, `MeetingNote(@@unique([projectId, externalId]))`, `FortniteMetric(@@unique([projectId, date]))`, `RetroProposal(retroTaskId)`.
+### Évolutions architecturales clés (M1 → M2)
+1. **Isolation OAuth (`src/lib/google/oauth.ts`) :** `resolveGoogleConnection(prisma, userId, options)` empêche tout fallback silencieux vers le `GoogleConnection` d'un autre utilisateur lorsqu'un `userId` interactif est fourni (`412 GOOGLE_NOT_CONNECTED`), tout en autorisant les connexions non liées de même email et les flux système/cron (`userId = null`).
+2. **R4 100 % HT Inconditionnel (`ingest.ts`, `scan-job.ts`, `validate.ts`, `PATCH invoices`) :** `tvaAmount = 0` et `amountTtc = amountHt` imposés sur ingestion manuelle, scan Gmail, édition PATCH et validation ; STEP 2 de `validate.ts` exécute la mise à jour Sheets avant de marquer `stepSheetDone = true` dans la transaction afin de préserver la reprise sur erreur Sheets 503.
+3. **`ShellContext` (`src/components/ShellContext.tsx`) :** déjà en place ; M2 supprime les appels redondants à `/api/shell/status` dans les workspaces enfants et ajoute `WorkspaceSidePanel` + `/api/projects/[id]/workspace-summary` + `DocsAdapter` (`src/lib/google/docs.ts`).
 
 ---
 
@@ -75,35 +78,18 @@ tests/
 
 ### Format d'erreur uniforme (`src/lib/api-error.ts`)
 Toutes les routes passent par `toErrorResponse(err)` :
-- `400 VALIDATION_ERROR` (Zod) · `401 UNAUTHORIZED` · `403 FORBIDDEN / PROJECT_ACCESS_DENIED / INVOICE_FORBIDDEN` · `404 NOT_FOUND` · `409 CONFLICT / CP_CONFLICT / VALIDATION_IN_PROGRESS` · `412 PRECONDITION_FAILED` (Google/Gemini non configuré ou token expiré) · `413 FILE_TOO_LARGE` · `422 INVALID_PDF_FILE` · `500 INTERNAL_ERROR` (loggé côté serveur via `console.error`, message interne masqué en prod).
+- `400 VALIDATION_ERROR` (Zod) · `401 UNAUTHORIZED` · `403 FORBIDDEN / PROJECT_ACCESS_DENIED / INVOICE_FORBIDDEN` · `404 NOT_FOUND` · `409 CONFLICT / CP_CONFLICT / VALIDATION_IN_PROGRESS` · `412 PRECONDITION_FAILED` (`GOOGLE_NOT_CONNECTED`, `GOOGLE_TOKEN_EXPIRED`, `GEMINI_KEY_MISSING`) · `413 FILE_TOO_LARGE` · `422 INVALID_PDF_FILE` · `500 INTERNAL_ERROR`.
 
-### Matrice des principaux endpoints
-| Méthode | Endpoint | Garde requise (Cible `ARCH-1`/`BE-1..3`) | Règles clés |
+### Matrice des principaux endpoints & garde-fous
+| Méthode | Endpoint | Garde requise | Règles clés |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/shell/status` | Session (ou état non-connecté minimal) | Retourne `currentUser`, projets visibles, compteurs scopés par utilisateur |
-| `GET/POST` | `/api/projects` | `requireCurrentUser` | `GET` agrégé SQL + paginé ; `POST` assigne `ownerId` + `entityId` |
-| `PATCH` | `/api/projects/[id]/archive` | `assertProjectAccess("MANAGE")` | Réservé `OWNER` ou `ADMIN` |
-| `GET/POST` | `/api/projects/[id]/invoices` | `VIEW` / `EDIT` | `GET` filtre via `buildVisibleInvoicesWhere` et **strip `pdfBase64`** ; `POST` numérote `1..N` (HT uniquement) avec `uploadedById` |
-| `PATCH/DELETE` | `/api/projects/[id]/invoices/[invoiceId]` | `EDIT` + `assertInvoiceOwnerAccess` | Vérifie appartenance `budgetLineId`/`quoteId` ; bloque `DELETE` si `stepDriveDone \|\| stepSheetDone \|\| stepGmailDone` |
-| `GET` | `/api/projects/[id]/invoices/[invoiceId]/preview` | `VIEW` + `assertInvoiceOwnerAccess` | Flux binaire `application/pdf` avec nom normalisé |
-| `POST` | `/api/projects/[id]/invoices/[invoiceId]/email-preview` | `VIEW` + `assertInvoiceOwnerAccess` | **Strictement read-only** (aucune mutation DB), résout `to`/`cc` depuis `project.entity` |
-| `POST` | `/api/projects/[id]/invoices/[invoiceId]/validate` | `EDIT` + `assertInvoiceOwnerAccess` | Verrou atomique `PENDING → VALIDATING`, upload Drive, cumul HT `FOR UPDATE`, 1 brouillon Gmail strict |
-| `POST` | `/api/projects/[id]/invoices/[invoiceId]/vigilance` | `EDIT` + `assertInvoiceOwnerAccess` | Validation Zod stricte ; **interdiction totale des chemins `STAGED:` fournis par le client** |
-| `GET/POST/PATCH/DELETE` | `/api/projects/[id]/retroplanning` | `VIEW` / `EDIT` | `PATCH` prend `{ id, ... }` (et corriger `UpcomingTasksCard.tsx` qui appelait `/retroplanning/${id}`) |
-| `GET/POST/PATCH` | `/api/projects/[id]/quotes` & `[quoteId]` | `VIEW` / `EDIT` | Valider taille + `%PDF-` **avant** `prisma.quote.create` ; filtrer factures liées via `buildVisibleInvoicesWhere` |
-| `GET/POST` | `/api/admin/backups`, `/api/admin/audit`, `/api/settings`, `/api/integrations/krisp/config`, `PUT /api/templates` | `requireAdmin` (**fail-closed 401/403**) | Jamais accessibles anonymement ; `BackupSnapshot` exclut tout blob `pdfBase64` |
-| `POST` | `/api/integrations/krisp/webhook` | Header `x-krisp-secret` (timing-safe) | Dédup atomique `(projectId, externalId)` ; aucun fallback vers projet aléatoire/archivé |
-| `POST` | `/api/schedules/weekly-backup` | Vercel Schedule + `maxDuration = 60` | Rétention 26 snapshots compressés hors blobs binaires |
-
----
-
-## 5. Variables d'environnement requises (`.env.example`)
-- `DATABASE_URL` (poolée Neon/Postgres) et `DATABASE_URL_UNPOOLED` (`directUrl` pour migrations Prisma)
-- `APP_ENCRYPTION_KEY` (32+ octets aléatoires — **obligatoire en prod**, fail-fast sans `.data/master.key`)
-- `APP_BASE_URL` (ex. `https://go-project-dashboard.vercel.app`)
-- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`
-- `ALLOWED_AUTH_DOMAINS` (ex. `gamersorigin.com,lintrus.fr`)
-- `GEMINI_API_KEY`
-- `BLOB_READ_WRITE_TOKEN` (Vercel Blob pour stockage durable PDFs/images/backups)
-- `SANDBOX_MODE` (`true` | `false`, documenté explicitement)
-- `KRISP_WEBHOOK_SECRET` (optionnel, sinon généré et stocké chiffré en `AppSetting`)
+| `GET` | `/api/shell/status` | Session (ou état minimal) | Retourne `currentUser`, projets visibles, statut Google isolé par utilisateur |
+| `GET` | `/api/projects/[id]/workspace-summary` *(M2)* | `assertProjectAccess("VIEW")` | Racine Drive + nœuds clés (`001.1`, `001.3`, `002.1`, `002.3`, `003.2`, `006.2`, `006.3`), drafts Gmail, 5 prochains événements Calendar, verrous R4 |
+| `GET/POST` | `/api/projects` | `requireCurrentUser` | `POST` assigne `ownerId` + `entity` (`GAMERSORIGIN` / `LINTRUS`) + arborescence `01..06` |
+| `GET/POST` | `/api/projects/[id]/invoices` | `VIEW` / `EDIT` | `GET` strip les blobs binaires ; `POST` numérote `1..N`, 100 % HT (`tvaAmount = 0`) |
+| `PATCH/DELETE` | `/api/projects/[id]/invoices/[invoiceId]` | `EDIT` + `assertInvoiceOwnerAccess` | `PATCH` impose `tvaAmount = 0, amountTtc = amountHt` ; `DELETE` bloque si déjà imputé |
+| `POST` | `/api/projects/[id]/invoices/[invoiceId]/validate` | `EDIT` + `assertInvoiceOwnerAccess` | Verrou `VALIDATING`, upload Drive `01.3`, cumul HT + Google Sheets atomique, 1 brouillon Gmail strict |
+| `POST` | `/api/projects/[id]/drive/export-once` | `EDIT` | Seule exportation PDF ponctuelle autorisée pour `02.1` (règle `NO_PERMANENT_EXT_SYNC`) |
+| `POST` | `/api/projects/[id]/calendar/sync-cascades` | `EDIT` | Exclut strictement le calendrier `primary` (`SandboxGuard`) |
+| `GET/POST` | `/api/admin/*`, `/api/settings`, `/api/templates` | `requireAdminOrBootstrap` | Fail-closed `401`/`403` |
+| `POST` | `/api/integrations/krisp/webhook` | `x-krisp-secret` (timing-safe) | Dédup atomique `(projectId, externalId)` |

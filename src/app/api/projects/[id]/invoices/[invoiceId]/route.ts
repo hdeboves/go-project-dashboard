@@ -70,11 +70,12 @@ export async function PATCH(
       body.invoiceDate !== undefined
         ? body.invoiceDate
         : existing.invoiceDate ?? getParisTodayIso();
-    const amountHt =
-      body.amountHt !== undefined ? round2(body.amountHt) : existing.amountHt;
-    const amountTtc =
-      body.amountTtc !== undefined ? round2(body.amountTtc) : amountHt;
-    const tvaAmount = round2(Math.max(0, amountTtc - amountHt));
+    // R4: Supplier invoices are strictly 100% HT (zero VAT/TTC)
+    const amountHt = round2(
+      Math.max(0, body.amountHt !== undefined ? body.amountHt : existing.amountHt)
+    );
+    const tvaAmount = 0;
+    const amountTtc = amountHt;
 
     // Cross-project IDOR guards for budgetLineId and quoteId
     if (body.budgetLineId) {

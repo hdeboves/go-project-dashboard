@@ -1,52 +1,65 @@
 # DESIGN.md — GO L'Intrus Design System
 
 > Spécification visuelle et ergonomique de référence pour **GO L'Intrus** (pilotage de projets, budgets, factures & livrables pour GamersOrigin & L'Intrus · Next.js 16 + Tailwind CSS v4).
-> Direction : **Linear** (chrome silencieux, mode sombre précis, clavier d'abord) × **Notion** (respiration, hiérarchie scannable) × **Pennylane** (fiabilité financière, chiffres alignés en `tabular-nums`, signalisation sémantique stricte).
+> Direction : **Google Project Management App (Material Design 3 Tonal Surfaces)** × **Linear** (chrome silencieux, mode sombre précis, clavier d'abord `⌘K`) × **Pennylane** (fiabilité financière, chiffres alignés en `tabular-nums`, signalisation sémantique stricte).
 
 ---
 
 ## 1. Principes directeurs
 
-1. **Chrome silencieux, signal fort.** La navigation, les bordures et les cartes restent en gris neutre (`slate`). La couleur est réservée à **un seul accent primaire (`Indigo`)** et aux **vrais états opérationnels** (marge, retard, facture bloquée).
-2. **Précision financière.** Tous les montants (`€`), pourcentages (`%`), codes projet (`CP 326018`), compteurs et dates utilisent **`tabular-nums`** (`font-mono` pour les KPIs et cellules chiffrées).
-3. **Un seul accent interactif.** `indigo-600` (`dark:indigo-400/500`) est l'unique couleur primaire pour les boutons d'action principaux, onglets actifs, liens actifs et anneaux de focus. `rose-600` est **strictement réservé** au danger, aux retards, aux dépassements, aux conflits CP et à la suppression.
-4. **Élévation par luminance & bordures fines (`1px`).** En mode sombre, chaque surface interactive monte en luminance (`#090d16` canvas → `#0e1420` chrome → `#121926` surface → `#182234` subtil → `#1e293b` popover) sans ombres boueuses.
-5. **Micro-interactions sobres (Emil Kowalski / Linear).** Durées `120–200ms`, courbe ease-out `cubic-bezier(0.22, 1, 0.36, 1)`, propriétés GPU uniquement (`transform`, `opacity`), feedback tactile discret (`active:scale-[0.98]`), respect absolu de `prefers-reduced-motion: reduce`.
+1. **Architecture 3-panneaux façon Google Project App.**
+   - **Rail gauche ancré** (`AppShell`) : navigation portefeuille (`Vue d'ensemble`), `+ Nouveau projet`, `ProjectSwitcherCombobox`, sections métier groupées (Pilotage, Finance & Docs, Livrables Client, Administration).
+   - **Topbar + Omnibox (`⌘K`)** : barre de recherche unifiée avec filtres rapides (`Projets`, `Tâches`, `Budget`, `Drive`, `Workspace`), contexte projet actif, cloche notifications et bascule thème.
+   - **Panneau contextuel Google Workspace (`WorkspaceSidePanel` / `SideSheet`)** : tiroir latéral droit non bloquant sur desktop (bottom sheet sur mobile `< md`) regroupant les accès rapides Drive `01..06` & `[EXT]`, brouillons/scans Gmail, événements Calendar et Smart Chips Docs/Sheets/Slides sans quitter l'écran courant.
+2. **Surfaces tonales M3 & élévation par luminance (`1px`).** En clair comme en sombre, chaque niveau de surface s'appuie sur la hiérarchie unifiée `--go-*` (`--go-bg` → `--go-chrome` → `--go-surface` → `--go-surface-subtle` → `--go-surface-elevated`) avec bordures fines (`--go-border`, `--go-border-strong`), sans dissonance `#111216`/`#111827`.
+3. **Un seul accent interactif (`Indigo`) & sémantique stricte.** `--go-primary` (`#4F46E5` clair / `#818CF8` sombre, `--go-primary-solid: #4F46E5` pour les remplissages bouton) porte les CTA primaires, onglets actifs, liens et anneaux de focus. `rose-600` / `--go-danger` est **strictement réservé** au danger, aux retards, aux dépassements `> 100 %`, aux conflits CP et aux suppressions.
+4. **Précision financière & règle des 4 états budgétaires (R4).** Tous les montants (`€` 100 % HT), pourcentages (`%`), codes projet (`CP 326018`), compteurs et dates utilisent `.go-tabular` (`font-mono tabular-nums`) :
+   - **`< 90 %`** : Sain (`--go-success`, Émeraude).
+   - **`90 % ≤ x < 100 %`** : Vigilance (`--go-warning`, Ambre).
+   - **`100 %` exact (en centimes)** : **`Soldé 100 %`** (`--go-success`, Émeraude, **aucune alerte**).
+   - **`> 100 %`** : Dépassement (`--go-danger`, Rose/Rouge).
+5. **Micro-interactions sobres & accessibilité AA.** Durées `120–200ms`, courbe `cubic-bezier(0.22, 1, 0.36, 1)`, respect strict de `prefers-reduced-motion: reduce)`, plancher typographique **`>= 11px`** pour tout texte informatif, contraste WCAG 2.1 AA **`>= 4.5:1`** et **zéro débordement horizontal sur mobile `390px`**.
 
 ---
 
-## 2. Système de couleurs
+## 2. Système de couleurs unifié (`--go-*` dans `src/app/globals.css`)
 
-| Rôle | Light | Dark | Usage strict |
-| :--- | :--- | :--- | :--- |
-| **Canvas (L0)** | `#F8FAFC` | `#090D16` | Fond de page |
-| **Chrome (L1)** | `#FFFFFF` | `#0E1420` | Sidebar & topbar sticky |
-| **Surface (L2)** | `#FFFFFF` | `#121926` | Cartes, bandes KPI, tableaux |
-| **Subtle (L3)** | `#F1F5F9` | `#182234` | Champs, en-têtes tableau, hover |
-| **Raised (L4)** | `#FFFFFF` | `#1E293B` | Modales, palettes, menus déroulants |
-| **Primary Accent** | `#4F46E5` (`indigo-600`) | `#6366F1` (`indigo-500`) | Boutons principaux (max 1 par header), onglets actifs, focus |
-| **Success (Sain)** | `#059669` (`emerald`) | `#34D399` | Marge ≥ 30 %, synchro OK, projet sain |
-| **Warning (Vigilance)** | `#B45309` (`amber`) | `#FBBF24` | Factures en attente, FNP, vigilance, lecture seule |
-| **Danger (Critique)** | `#DC2626` (`rose/red`) | `#F87171` | Retards, dépassements, conflits CP, suppressions uniquement |
-| **Neutral / Non chiffré** | `#F1F5F9` / `#475569` | `#1E293B` / `#CBD5E1` | Projets non chiffrés, brouillons, archives |
-
----
-
-## 3. Typographie & Accessibilité
-
-- **Sans-serif UI :** `Plus Jakarta Sans` (`--font-sans`)
-- **Monospace financier & codes :** `JetBrains Mono` (`--font-mono`)
-- **Titres :** `h1` en `text-2xl font-bold tracking-tight` ; `h2` de carte en `text-sm font-semibold`.
-- **KPIs :** `font-mono text-2xl font-bold tracking-tight tabular-nums`.
-- **Contraste minimum WCAG AA :** jamais de `text-slate-400` sur fond blanc pour du texte informatif (utiliser `text-slate-500 dark:text-slate-400`).
-- **Clavier :** anneau `:focus-visible` global (`2px solid var(--go-primary)`), `aria-label` obligatoire sur tout bouton icône seul, `Escape` pour fermer toute modale/drawer.
+| Variable CSS | Light | Dark | Contraste AA | Usage strict |
+| :--- | :--- | :--- | :--- | :--- |
+| `--go-bg` | `#F7F7F9` | `#09090B` | Canvas L0 | Fond de page global (`body`, `.go-studio-canvas`) |
+| `--go-chrome` | `#FFFFFF` | `#0C0D11` | Chrome L1 | Sidebar ancrée & topbar |
+| `--go-surface` | `#FFFFFF` | `#111216` | Surface L2 | Cartes, bandes KPI, tableaux, onglets |
+| `--go-surface-subtle` | `#F1F2F6` | `#181A21` | Subtle L3 | Champs, en-têtes tableau, survols, fonds tonaux |
+| `--go-surface-elevated` | `#FFFFFF` | `#1E2028` | Elevated L4 | `Modal`, `SideSheet`, Command Palette, popovers |
+| `--go-border` / `--go-border-strong` | `rgba(15,23,42,0.09)` / `0.16` | `rgba(255,255,255,0.09)` / `0.16` | UI 1px | Séparateurs, bordures cartes, focus/cadres modales |
+| `--go-text` | `#09090B` | `#FAFAFA` | **19.90:1 / 17.93:1** | Titres, KPIs, valeurs principales |
+| `--go-text-secondary` | `#3F3F46` | `#D4D4D8` | **9.34:1 / 11.76:1** | Texte courant, cellules, labels formulaires |
+| `--go-muted` | `#52525B` | `#A1A1AA` | **6.91:1 / 6.34:1** | Métadonnées, dates, aides (remplace `text-slate-400`) |
+| `--go-primary` | `#4F46E5` | `#818CF8` | **6.29:1 / 6.27:1** | Liens actifs, icônes actives, anneau de focus |
+| `--go-primary-solid` / `-hover` | `#4F46E5` / `#4338CA` | `#4F46E5` / `#4338CA` | **6.29:1 / 7.90:1** | Remplissage CTA primaire (avec texte `#FFFFFF`) |
+| `--go-primary-container` / `-on-container` | `#EEF2FF` / `#3730A3` | `#242646` / `#C7D2FE` | **8.88:1 / 9.77:1** | Pilule nav active, bouton `tonal`, sélection |
+| `--go-success` / `-container` | `#047857` / `#ECFDF5` | `#34D399` / `#0E2923` | **5.48:1 / 9.74:1** | Sain, `Soldé 100 %` (sans alerte), synchro OK |
+| `--go-warning` / `-container` | `#B45309` / `#FFFBEB` | `#FBBF24` / `#2B210D` | **5.02:1 / 11.21:1** | Vigilance 90 %, FNP, URSSAF, `[INT]→[EXT]` |
+| `--go-danger` / `-solid` | `#DC2626` / `#DC2626` | `#F87171` / `#E11D48` | **4.83:1 / 6.77:1** sur surface (**4.83:1 / 4.70:1** w/ `#FFF`) | Dépassement `> 100 %`, retard, conflit CP, CTA `danger` |
+| `--go-danger-container` / `-on-container` | `#FEF2F2` / `#B91C1C` | `#2E1518` / `#FCA5A5` | **5.91:1 / 8.95:1** | Conteneur et texte sémantique danger (`Badge`, `WorkspaceChip`) |
+| `--go-brand-go` / `--go-brand-intrus` | `#E11D48` / `#7C3AED` | `#FB7185` / `#A78BFA` | **4.70:1 / 5.70:1** | Badges entité GamersOrigin / L'Intrus uniquement |
 
 ---
 
-## 4. Règles anti-clichés IA
+## 3. Typographie, Composants Partagés & Accessibilité
 
-1. Pas de barres d'en-tête arc-en-ciel (1 seul CTA principal Indigo + boutons secondaires neutres).
-2. Pas de dégradés violet-bleu sur les cartes, titres ou boutons.
-3. Pas de rouge (`rose-600`) sur des actions positives ou des états neutres (« Non chiffré »).
-4. Pas de double sélecteur de projet redondant sur desktop lorsque la barre latérale est ouverte.
-5. Toujours prévoir un `Annuler` dans les toasts sur les actions rapides (archivage, clôture tâche).
+- **Sans-serif UI :** `Plus Jakarta Sans` (`--font-sans`) · **Monospace financier :** `JetBrains Mono` (`--font-mono`).
+- **Plancher typographique :** minimum `11px` (`text-[11px]`) sur tous les badges, métadonnées et légendes (zéro `text-[9px]` / `text-[10px]` informatif).
+- **Primitives UI (`src/components/ui/*`) :** `Button`, `IconButton`, `Badge`, `Card`, `Input`, `Select`, `Textarea`, `ConfirmDialog`, `EmptyState`, `Skeleton`, `Tabs`, `WorkspaceChip` (`drive | gmail | calendar | docs | sheets | slides`), `SideSheet`, `Modal` (`z-[60]`), `PdfPreviewModal`.
+- **Responsive `390px` :** cibles tactiles `>= 44px` sur mobile, tableaux denses transformés en cartes/accordéons sous `md`, onglets horizontaux `.no-scrollbar` sans débordement du viewport.
+- **Clavier :** `:focus-visible` (`2px solid var(--go-primary)`), `aria-label` obligatoire sur tout `IconButton`, `Escape` + focus trap sur `Modal`, `ConfirmDialog` et `SideSheet`.
+
+---
+
+## 4. Règles anti-clichés & Garde-fous
+
+1. Jamais de CTA positif ou onglet actif en `rose-600` (réservé au danger/dépassement).
+2. Jamais de `bg-[#111827]` ou `text-slate-400` brut dans les nouveaux composants : passer par les tokens `--go-*` / `@theme inline`.
+3. Pas de double sélecteur de projet redondant sur desktop lorsque la sidebar est ouverte.
+4. Toujours proposer un `Annuler` dans les toasts sur les actions rapides (archivage, clôture tâche).
+5. Aucun verrou R4 contourné visuellement : `VERROU 02.1` (jamais synchronisé en continu vers `[EXT]`), `PROD IMMUABLE`, Gmail strictement `Draft-First`, factures 100 % HT (zéro TVA/TTC).

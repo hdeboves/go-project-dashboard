@@ -208,11 +208,11 @@ describe("M3 F19 & F24 — Weekly Client Generator, 003.2 [EXT] Gating & Job Run
     expect(res.weekly.visualsDriveIdsJson).toContain(pngNode.id);
     expect(res.weekly.visualsDriveIdsJson).not.toContain(pdfNode.id);
 
-    // Verify PROD Slide 32 2-column split (Côté Client vs Côté GO)
+    // Verify PROD Slide 32 2-column split (Côté Client vs Côté Agence)
     const serializedSlidesBatch = JSON.stringify(batchUpdates);
     expect(serializedSlidesBatch).toContain("g3faa55c2181_35_7");
     expect(serializedSlidesBatch).toContain("Côté Client");
-    expect(serializedSlidesBatch).toContain("Côté GO");
+    expect(serializedSlidesBatch).toContain("Côté Agence");
 
     // Verify Gmail Draft only (no [EXT - link while BROUILLON_INTERNE)
     expect(draftsCreated).toHaveLength(1);
