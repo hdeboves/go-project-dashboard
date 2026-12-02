@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BudgetLinePicker } from "@/components/budget/BudgetLinePicker";
+import { BudgetLineSelector } from "@/components/budget/BudgetLineSelector";
 import type {
   CockpitBudgetLineOption,
   CockpitProjectRef,
@@ -907,20 +907,16 @@ export function CockpitQuoteDropzone({
                   </div>
 
                   {/* Budget Line */}
-                  <div>
-                    <label className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                      Poste budgétaire *
-                    </label>
-                    <BudgetLinePicker
-                      projectId={project.id}
-                      lines={budgetLines}
-                      value={budgetLineId}
-                      onChange={setBudgetLineId}
-                      onLineCreated={() => router.refresh()}
-                      suggestedObjet={description || vendorName}
-                      suggestedAmountHt={Number(amountHt) || undefined}
-                    />
-                  </div>
+                  <BudgetLineSelector
+                    projectId={project.id}
+                    lines={budgetLines}
+                    value={budgetLineId}
+                    onChange={(lineId) => setBudgetLineId(lineId)}
+                    onLineCreated={() => router.refresh()}
+                    vendorName={vendorName}
+                    prestationLabel={description}
+                    amountHt={Number(amountHt) || 0}
+                  />
 
                   {/* > 3 000 € HT Attestation de Vigilance Reminder & Drive Upload */}
                   {needsVigilance && (

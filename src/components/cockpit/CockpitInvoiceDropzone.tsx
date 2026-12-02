@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BudgetLinePicker } from "@/components/budget/BudgetLinePicker";
+import { BudgetLineSelector } from "@/components/budget/BudgetLineSelector";
 import {
   evaluateInvoiceVerificationWarnings,
   normalizeProjectCodesList,
@@ -1521,20 +1521,23 @@ export function CockpitInvoiceDropzone({
 
                     {/* Budget Line + Quote */}
                     <div className="space-y-3">
-                      <div>
-                        <label className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                          Poste budgétaire *
-                        </label>
-                        <BudgetLinePicker
-                          projectId={project.id}
-                          lines={budgetLines}
-                          value={budgetLineId}
-                          onChange={setBudgetLineId}
-                          onLineCreated={() => router.refresh()}
-                          suggestedObjet={prestationLabel || vendorName}
-                          suggestedAmountHt={Number(amountHt) || undefined}
-                        />
-                      </div>
+                      <BudgetLineSelector
+                        projectId={project.id}
+                        lines={budgetLines}
+                        quotes={quotes}
+                        value={budgetLineId}
+                        selectedQuoteId={quoteId}
+                        onChange={(lineId, matchedQuoteId) => {
+                          setBudgetLineId(lineId);
+                          if (matchedQuoteId && !quoteId) {
+                            setQuoteId(matchedQuoteId);
+                          }
+                        }}
+                        onLineCreated={() => router.refresh()}
+                        vendorName={vendorName}
+                        prestationLabel={prestationLabel}
+                        amountHt={Number(amountHt) || 0}
+                      />
 
                       {quotes.length > 0 && (
                         <div>

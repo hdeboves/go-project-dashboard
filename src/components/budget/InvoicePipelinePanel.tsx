@@ -13,7 +13,7 @@ import {
   Upload,
 } from "lucide-react";
 import { useState } from "react";
-import { BudgetLinePicker } from "@/components/budget/BudgetLinePicker";
+import { BudgetLineSelector } from "@/components/budget/BudgetLineSelector";
 import {
   type BudgetLineDto,
   type InvoiceDto,
@@ -786,55 +786,28 @@ export function InvoicePipelinePanel({
                               className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                             />
                           </div>
-                          <div>
-                            <label
-                              htmlFor={`inv-line-${inv.id}`}
-                              className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300"
-                            >
-                              Poste budgétaire
-                            </label>
-                            <BudgetLinePicker
-                              inputId={`inv-line-${inv.id}`}
+                          <div className="sm:col-span-2">
+                            <BudgetLineSelector
                               projectId={projectId}
                               lines={budgetLines}
+                              quotes={quotes}
                               value={edits.budgetLineId}
+                              selectedQuoteId={edits.quoteId}
                               disabled={isBlocked}
-                              onChange={(lineId) =>
-                                updateEdit(inv, "budgetLineId", lineId)
-                              }
+                              compactMode
+                              onChange={(lineId, matchedQuoteId) => {
+                                updateEdit(inv, "budgetLineId", lineId);
+                                if (matchedQuoteId && !edits.quoteId) {
+                                  updateEdit(inv, "quoteId", matchedQuoteId);
+                                }
+                              }}
                               onLineCreated={() => {
                                 void onRefresh();
                               }}
-                              suggestedObjet={
-                                edits.prestationLabel || edits.vendorName
-                              }
-                              suggestedAmountHt={
-                                Number(edits.amountHt) || undefined
-                              }
+                              vendorName={edits.vendorName}
+                              prestationLabel={edits.prestationLabel}
+                              amountHt={Number(edits.amountHt) || 0}
                             />
-                            {(() => {
-                              const picked = budgetLines.find(
-                                (l) => l.id === edits.budgetLineId
-                              );
-                              if (!picked) return null;
-                              const amt = Number(edits.amountHt) || 0;
-                              const nextTotal = picked.postOpTotalHt + amt;
-                              const over = nextTotal - picked.preOpTotalHt;
-                              if (over > 0) {
-                                return (
-                                  <p className="mt-1 text-[11px] font-semibold text-rose-600 dark:text-rose-400">
-                                    Impact : dépassement de +{formatEur(over)}{" "}
-                                    sur ce poste après validation
-                                  </p>
-                                );
-                              }
-                              return (
-                                <p className="mt-1 text-[11px] text-emerald-700 dark:text-emerald-400">
-                                  Reste disponible après validation :{" "}
-                                  {formatEur(picked.preOpTotalHt - nextTotal)}
-                                </p>
-                              );
-                            })()}
                           </div>
 
                           <div className="sm:col-span-2">
