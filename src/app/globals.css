@@ -40,6 +40,8 @@
   --color-foreground: var(--go-text);
   --font-sans: var(--font-plus-jakarta), system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 html {
@@ -48,14 +50,19 @@ html {
 
 @media (prefers-reduced-motion: reduce) {
   html {
-    scroll-behavior: auto;
+    scroll-behavior: auto !important;
   }
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    transition-delay: 0.01ms !important;
+  }
+  .go-skeleton::after {
+    display: none !important;
   }
 }
 
@@ -64,7 +71,11 @@ body {
   color: var(--go-text);
   font-family: var(--font-plus-jakarta), system-ui, -apple-system, sans-serif;
   min-height: 100vh;
-  transition: background-color 150ms ease, color 150ms ease;
+}
+
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--go-primary);
+  outline-offset: 2px;
 }
 
 /* Subtle adaptive scrollbar */
@@ -124,4 +135,170 @@ select optgroup {
 .dark select.hover\:bg-white:hover {
   background-color: #0f172a;
   color: #f8fafc;
+}
+
+/* ==========================================================================
+   Restrained Micro-Interaction Primitives (Linear / Sonner grade)
+   ========================================================================== */
+
+@keyframes go-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes go-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes go-popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes go-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes go-toast-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(4px) scale(0.97);
+  }
+}
+
+@keyframes go-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes go-check-pop {
+  0% {
+    transform: scale(0.84);
+  }
+  65% {
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes go-shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.animate-backdrop-in {
+  animation: go-backdrop-in 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-dialog-in {
+  animation: go-dialog-in 170ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.animate-popover-in {
+  animation: go-popover-in 140ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: top center;
+  will-change: transform, opacity;
+}
+
+.animate-toast-in {
+  animation: go-toast-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.animate-toast-out {
+  animation: go-toast-out 140ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.animate-row-in {
+  animation: go-row-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-check-pop {
+  animation: go-check-pop 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.go-tactile {
+  transition-property: background-color, border-color, color, box-shadow, opacity, transform;
+  transition-duration: 150ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.go-tactile:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.go-skeleton {
+  position: relative;
+  overflow: hidden;
+  background-color: rgba(148, 163, 184, 0.16);
+}
+
+.dark .go-skeleton {
+  background-color: rgba(148, 163, 184, 0.12);
+}
+
+.go-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.55) 50%,
+    transparent 100%
+  );
+  animation: go-shimmer 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.dark .go-skeleton::after {
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.06) 50%,
+    transparent 100%
+  );
 }

@@ -59,6 +59,17 @@ export function RetroplanningWorkspace() {
   const queryProjectId = searchParams.get("projectId");
   const queryTab = searchParams.get("tab");
   const queryOnlyMine = searchParams.get("mine") === "1";
+  const queryTaskId = searchParams.get("taskId");
+  const queryFilter = searchParams.get("filter");
+  const queryNew = searchParams.get("new") === "1";
+  const initialStatusFilter =
+    queryFilter === "late"
+      ? "LATE"
+      : queryFilter === "in_progress"
+        ? "EN_COURS"
+        : queryFilter === "client"
+          ? "EN_ATTENTE_CLIENT"
+          : "ALL";
   const initialTab: AsanaTab =
     queryTab === "kanban" ||
     queryTab === "timeline" ||
@@ -704,13 +715,13 @@ export function RetroplanningWorkspace() {
             type="button"
             disabled={!projectId}
             onClick={() => setDateToolsOpen((v) => !v)}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold shadow-2xs transition-colors disabled:opacity-50 ${
+            className={`go-tactile inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold shadow-2xs disabled:opacity-50 ${
               dateToolsOpen
-                ? "border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300"
+                ? "border-indigo-300 bg-indigo-50 text-indigo-700 dark:border-indigo-500/40 dark:bg-indigo-500/15 dark:text-indigo-300"
                 : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             }`}
           >
-            <CalendarClock className="h-3.5 w-3.5 text-rose-500" />
+            <CalendarClock className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
             Dates rapides
           </button>
 
@@ -733,7 +744,7 @@ export function RetroplanningWorkspace() {
                   className="fixed inset-0 z-20"
                   onClick={() => setSyncMenuOpen(false)}
                 />
-                <div className="absolute right-0 z-30 mt-1.5 w-64 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-[#172033]">
+                <div className="animate-popover-in absolute right-0 z-30 mt-1.5 w-64 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-[#172033]">
                   <a
                     href={`/api/projects/${projectId}/retroplanning/export-xlsx`}
                     data-testid="export-retro-xlsx-btn"
@@ -800,7 +811,7 @@ export function RetroplanningWorkspace() {
                       setSyncMenuOpen(false);
                       setActiveTab("template");
                     }}
-                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-500/15"
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-indigo-700 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-500/15"
                   >
                     <Sparkles className="h-3.5 w-3.5" />
                     Modèle vierge rétroplanning
@@ -907,7 +918,7 @@ export function RetroplanningWorkspace() {
                 onClick={() =>
                   void handleDateToolAction({ anchorStartDate: anchorDate })
                 }
-                className="rounded-xl bg-rose-600 px-3 py-1.5 font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                className="go-tactile rounded-xl bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
               >
                 Auto-planifier les phases
               </button>
@@ -979,76 +990,90 @@ export function RetroplanningWorkspace() {
       )}
 
       {/* Unified Underline Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80 dark:border-slate-800">
-        <div className="flex flex-wrap items-center gap-5">
+      <div
+        role="tablist"
+        aria-label="Vues du rétroplanning"
+        className="flex items-center justify-between gap-4 overflow-x-auto border-b border-slate-200/80 dark:border-slate-800"
+      >
+        <div className="flex shrink-0 items-center gap-5">
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === "list"}
             onClick={() => setActiveTab("list")}
-            className={`inline-flex items-center gap-2 border-b-2 pb-3 text-[13px] font-semibold transition-colors ${
+            className={`-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 pb-3 text-xs font-semibold transition-colors ${
               activeTab === "list"
-                ? "border-rose-600 text-slate-900 dark:border-rose-400 dark:text-white"
+                ? "border-indigo-600 text-slate-900 dark:border-indigo-400 dark:text-white"
                 : "border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
             }`}
           >
-            <ListTodo className="h-4 w-4" />
+            <ListTodo className="h-3.5 w-3.5" />
             Liste
           </button>
 
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === "kanban"}
             onClick={() => setActiveTab("kanban")}
-            className={`inline-flex items-center gap-2 border-b-2 pb-3 text-[13px] font-semibold transition-colors ${
+            className={`-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 pb-3 text-xs font-semibold transition-colors ${
               activeTab === "kanban"
-                ? "border-rose-600 text-slate-900 dark:border-rose-400 dark:text-white"
+                ? "border-indigo-600 text-slate-900 dark:border-indigo-400 dark:text-white"
                 : "border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
             }`}
           >
-            <Kanban className="h-4 w-4" />
+            <Kanban className="h-3.5 w-3.5" />
             Kanban
           </button>
 
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === "timeline"}
             onClick={() => setActiveTab("timeline")}
-            className={`inline-flex items-center gap-2 border-b-2 pb-3 text-[13px] font-semibold transition-colors ${
+            className={`-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 pb-3 text-xs font-semibold transition-colors ${
               activeTab === "timeline"
-                ? "border-rose-600 text-slate-900 dark:border-rose-400 dark:text-white"
+                ? "border-indigo-600 text-slate-900 dark:border-indigo-400 dark:text-white"
                 : "border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
             }`}
           >
-            <GanttChartSquare className="h-4 w-4" />
+            <GanttChartSquare className="h-3.5 w-3.5" />
             Chronologie
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-5">
+        <div className="flex shrink-0 items-center gap-5">
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === "template"}
             onClick={() => setActiveTab("template")}
             data-testid="retro-tab-template"
-            className={`inline-flex items-center gap-1.5 border-b-2 pb-3 text-xs font-semibold transition-colors ${
+            className={`-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 pb-3 text-xs font-semibold transition-colors ${
               activeTab === "template"
-                ? "border-rose-600 text-rose-700 dark:border-rose-400 dark:text-rose-300"
+                ? "border-indigo-600 text-indigo-700 dark:border-indigo-400 dark:text-indigo-300"
                 : "border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
             }`}
           >
-            <Sparkles className="h-3.5 w-3.5 text-rose-500" />
+            <Sparkles className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />
             Modèle vierge
           </button>
 
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === "ai"}
             onClick={() => setActiveTab("ai")}
-            className={`inline-flex items-center gap-1.5 border-b-2 pb-3 text-xs font-semibold transition-colors ${
+            className={`-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 pb-3 text-xs font-semibold transition-colors ${
               activeTab === "ai"
-                ? "border-rose-600 text-slate-900 dark:border-rose-400 dark:text-white"
+                ? "border-indigo-600 text-slate-900 dark:border-indigo-400 dark:text-white"
                 : "border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
             }`}
           >
             <Sparkles className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />
             Veille IA
             {pendingProposalsCount > 0 && (
-              <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-700 dark:bg-rose-500/20 dark:text-rose-300">
+              <span className="rounded-full bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">
                 {pendingProposalsCount}
               </span>
             )}
@@ -1056,10 +1081,12 @@ export function RetroplanningWorkspace() {
 
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === "history"}
             onClick={() => setActiveTab("history")}
-            className={`inline-flex items-center gap-1.5 border-b-2 pb-3 text-xs font-semibold transition-colors ${
+            className={`-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 pb-3 text-xs font-semibold tabular-nums transition-colors ${
               activeTab === "history"
-                ? "border-rose-600 text-slate-900 dark:border-rose-400 dark:text-white"
+                ? "border-indigo-600 text-slate-900 dark:border-indigo-400 dark:text-white"
                 : "border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
             }`}
           >
@@ -1122,11 +1149,14 @@ export function RetroplanningWorkspace() {
             activeTab === "kanban" ||
             activeTab === "timeline") && (
             <GanttBoard
-              key={`gantt-${projectId}-${queryOnlyMine ? "mine" : "all"}`}
+              key={`gantt-${projectId}-${queryOnlyMine ? "mine" : "all"}-${initialStatusFilter}`}
               viewMode={activeTab}
               tasks={tasks}
               currentUser={shellStatus?.currentUser ?? null}
               initialOnlyMine={queryOnlyMine}
+              initialStatusFilter={initialStatusFilter}
+              initialTaskId={queryTaskId}
+              autoFocusQuickAdd={queryNew}
               onCreateTask={handleCreateTask}
               onUpdateTask={handleUpdateTask}
               onDeleteTask={handleDeleteTask}

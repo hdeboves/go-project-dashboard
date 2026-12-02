@@ -204,7 +204,7 @@ export function NotificationBell() {
           role="dialog"
           aria-label="Centre de notifications"
           data-testid="notification-popover"
-          className="fixed top-14 right-4 left-4 z-50 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl sm:absolute sm:inset-auto sm:right-0 sm:mt-2 sm:w-96 dark:border-slate-800 dark:bg-[#111827]"
+          className="animate-popover-in fixed top-14 right-4 left-4 z-50 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl sm:absolute sm:inset-auto sm:right-0 sm:mt-2 sm:w-96 dark:border-slate-800 dark:bg-[#111827]"
         >
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 dark:border-slate-800">
             <div className="flex items-center gap-1.5">
@@ -303,9 +303,13 @@ export function NotificationBell() {
                         {!n.read && (
                           <button
                             type="button"
-                            onClick={() => void markOneRead(n.id)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void markOneRead(n.id);
+                            }}
+                            aria-label="Marquer cette notification comme lue"
                             title="Marquer comme lu"
-                            className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-rose-500 transition-transform hover:scale-125"
+                            className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-indigo-600 transition-transform hover:scale-125 dark:bg-indigo-400"
                           />
                         )}
                       </div>
@@ -313,7 +317,7 @@ export function NotificationBell() {
                         {n.message}
                       </p>
                       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[10px] text-slate-400">
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400">
                           {formatRelativeTime(n.createdAt)}
                         </span>
                         <div className="flex items-center gap-2">
@@ -322,7 +326,10 @@ export function NotificationBell() {
                               href={n.driveUrl}
                               target="_blank"
                               rel="noreferrer"
-                              onClick={() => void markOneRead(n.id)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void markOneRead(n.id);
+                              }}
                               className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline dark:text-emerald-400"
                             >
                               Ouvrir Drive
@@ -332,7 +339,10 @@ export function NotificationBell() {
                           {n.actionUrl && (
                             <button
                               type="button"
-                              onClick={() => void handleOpenNotification(n)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleOpenNotification(n);
+                              }}
                               className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
                             >
                               Voir

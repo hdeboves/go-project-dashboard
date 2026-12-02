@@ -87,11 +87,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPaletteOpen((v) => !v);
+      } else if (e.key === "Escape" && mobileOpen) {
+        setMobileOpen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [mobileOpen]);
 
   useEffect(() => {
     let active = true;
@@ -292,7 +294,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Mobile Sidebar Backdrop */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs lg:hidden"
+          className="animate-backdrop-in fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs lg:hidden"
           onClick={() => setMobileOpen(false)}
         />
       )}
@@ -300,7 +302,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Anchored Workspace Sidebar (Sticky full-height on desktop, collapsible rail) */}
       <aside
         data-testid="anchored-sidebar"
-        className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-slate-200/80 bg-white transition-all duration-200 dark:border-slate-800/90 dark:bg-[#111827] lg:sticky lg:top-0 lg:h-screen lg:shrink-0 lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-slate-200/80 bg-white transition-[width,transform] duration-200 ease-out-quint dark:border-slate-800/90 dark:bg-[#111827] lg:sticky lg:top-0 lg:h-screen lg:shrink-0 lg:translate-x-0 ${
           sidebarCollapsed ? "w-64 lg:w-[68px]" : "w-64"
         } ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}
       >
@@ -456,7 +458,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     sidebarCollapsed ? "justify-between lg:justify-center lg:px-0" : "justify-between"
                   } ${
                     active
-                      ? "bg-slate-100/90 font-semibold text-slate-900 dark:bg-slate-800/90 dark:text-white"
+                      ? "bg-indigo-50 font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
                       : "font-medium text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-slate-100"
                   }`}
                 >
@@ -475,7 +477,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   {showDriftDot && (
                     <span
                       title={`${status?.extDriftCount} dossier(s) modifié(s) à republier dans l'espace client`}
-                      className={`rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300 ${
+                      className={`rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300 ${
                         sidebarCollapsed ? "lg:hidden" : ""
                       }`}
                     >
@@ -485,7 +487,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   {showInvoiceBadge && (
                     <span
                       title={`${status?.pendingInvoicesCount} facture(s) en attente de validation`}
-                      className={`rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300 ${
+                      className={`rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-amber-800 dark:bg-amber-500/20 dark:text-amber-300 ${
                         sidebarCollapsed ? "lg:hidden" : ""
                       }`}
                     >
@@ -495,7 +497,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   {showLateBadge && (
                     <span
                       title={`${status?.lateTasksCount} tâche(s) en retard`}
-                      className={`rounded-full bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 dark:bg-rose-500/20 dark:text-rose-300 ${
+                      className={`rounded-full bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-rose-700 dark:bg-rose-500/20 dark:text-rose-300 ${
                         sidebarCollapsed ? "lg:hidden" : ""
                       }`}
                     >
@@ -521,7 +523,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           <div>
             <p
-              className={`mb-1 px-2.5 text-[10px] font-bold tracking-wider text-slate-400 uppercase dark:text-slate-500 ${
+              className={`mb-1 px-2.5 text-[10px] font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400 ${
                 sidebarCollapsed ? "lg:hidden" : ""
               }`}
             >
@@ -543,7 +545,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       sidebarCollapsed ? "lg:justify-center lg:px-0" : ""
                     } ${
                       active
-                        ? "bg-rose-50 font-semibold text-rose-700 dark:bg-rose-500/15 dark:text-rose-300"
+                        ? "bg-indigo-50 font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
                         : "font-medium text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-slate-100"
                     }`}
                   >
@@ -693,26 +695,40 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 pathname !== "/profile" && (
                   <>
                     {(status?.projects.length ?? 0) > 1 ? (
-                      <div className="relative inline-flex max-w-[240px] items-center sm:max-w-[300px]">
-                        <select
-                          aria-label="Changer de projet rapidement"
-                          data-testid="topbar-project-switcher"
-                          value={status?.activeProjectId ?? activeProject.id}
-                          disabled={switching}
-                          onChange={(e) =>
-                            void handleProjectChange(e.target.value)
-                          }
-                          title="Basculer instantanément d'un projet à l'autre"
-                          className="w-full appearance-none truncate rounded-lg border border-slate-200/80 bg-slate-50/90 py-1 pr-6 pl-2.5 text-xs font-semibold text-slate-700 transition-colors hover:border-indigo-300 hover:bg-white focus:border-indigo-500 focus:outline-none disabled:opacity-60 dark:border-slate-700/80 dark:bg-slate-800/80 dark:text-slate-100 dark:hover:border-indigo-500/60 dark:hover:bg-slate-800 dark:focus:bg-slate-900"
+                      <>
+                        <div
+                          className={`relative inline-flex max-w-[240px] items-center sm:max-w-[300px] ${
+                            sidebarCollapsed ? "" : "lg:hidden"
+                          }`}
                         >
-                          {(status?.projects ?? []).map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.client} · {p.nomJeu} ({p.codeProjet})
-                            </option>
-                          ))}
-                        </select>
-                        <ChevronDown className="pointer-events-none absolute top-1/2 right-1.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-500 dark:text-slate-400" />
-                      </div>
+                          <select
+                            aria-label="Changer de projet rapidement"
+                            data-testid="topbar-project-switcher"
+                            value={status?.activeProjectId ?? activeProject.id}
+                            disabled={switching}
+                            onChange={(e) =>
+                              void handleProjectChange(e.target.value)
+                            }
+                            title="Basculer instantanément d'un projet à l'autre"
+                            className="w-full appearance-none truncate rounded-lg border border-slate-200/80 bg-slate-50/90 py-1 pr-6 pl-2.5 text-xs font-semibold text-slate-700 transition-colors hover:border-indigo-300 hover:bg-white focus:border-indigo-500 focus:outline-none disabled:opacity-60 dark:border-slate-700/80 dark:bg-slate-800/80 dark:text-slate-100 dark:hover:border-indigo-500/60 dark:hover:bg-slate-800 dark:focus:bg-slate-900"
+                          >
+                            {(status?.projects ?? []).map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.client} · {p.nomJeu} ({p.codeProjet})
+                              </option>
+                            ))}
+                          </select>
+                          <ChevronDown className="pointer-events-none absolute top-1/2 right-1.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-500 dark:text-slate-400" />
+                        </div>
+                        {!sidebarCollapsed && (
+                          <Link
+                            href="/"
+                            className="hidden max-w-[260px] truncate font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white lg:inline"
+                          >
+                            {activeProject.client} · {activeProject.nomJeu}
+                          </Link>
+                        )}
+                      </>
                     ) : (
                       <>
                         <button
@@ -763,9 +779,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <button
                     type="button"
                     onClick={() => setShareOpen(true)}
+                    aria-label="Partager ce projet"
                     title="Partager ce projet (vue ou gestion)"
                     data-testid="topbar-share-project-btn"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/80 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+                    className="go-tactile inline-flex items-center gap-1.5 rounded-lg border border-slate-200/80 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
                   >
                     <Share2 className="h-3.5 w-3.5" />
                     <span className="hidden sm:inline">Partager</span>
@@ -775,9 +792,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 onClick={() => setPaletteOpen(true)}
+                aria-label="Recherche rapide (Ctrl+K)"
                 data-testid="quick-search-btn"
                 title="Recherche rapide (Ctrl+K)"
-                className="inline-flex items-center gap-2 rounded-lg border border-slate-200/80 bg-slate-50/70 px-2.5 py-1 text-xs text-slate-500 transition-colors hover:border-slate-300 hover:bg-white hover:text-slate-800 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400 dark:hover:text-white"
+                className="go-tactile inline-flex items-center gap-2 rounded-lg border border-slate-200/80 bg-slate-50/70 px-2.5 py-1 text-xs text-slate-500 hover:border-slate-300 hover:bg-white hover:text-slate-800 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400 dark:hover:text-white"
               >
                 <Search className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Rechercher…</span>
@@ -802,7 +820,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     ? "Passer en mode clair"
                     : "Passer en mode sombre"
                 }
-                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200/80 bg-white text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white dark:focus:bg-slate-800"
+                className="go-tactile inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200/80 bg-white text-slate-500 hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white dark:focus:bg-slate-800"
               >
                 {theme === "dark" ? (
                   <Sun className="h-3.5 w-3.5" />
@@ -824,6 +842,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Link
                 href="/profile"
                 data-testid="topbar-profile-link"
+                aria-label={
+                  status?.currentUser
+                    ? `Profil de ${status.currentUser.name}`
+                    : "Se connecter et personnaliser mon avatar"
+                }
                 title={
                   status?.currentUser
                     ? `${status.currentUser.name} (${status.currentUser.email})`

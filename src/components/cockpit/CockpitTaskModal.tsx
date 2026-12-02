@@ -32,6 +32,7 @@ interface CockpitTaskCreatorProps {
   phases: string[];
   teamUsers: CockpitTeamUserOption[];
   currentUserId: string | null;
+  hideTrigger?: boolean;
 }
 
 const STATUS_OPTIONS = [
@@ -59,6 +60,7 @@ export function CockpitTaskCreator({
   phases,
   teamUsers,
   currentUserId,
+  hideTrigger = false,
 }: CockpitTaskCreatorProps) {
   const router = useRouter();
   const titleId = useId();
@@ -238,17 +240,19 @@ export function CockpitTaskCreator({
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => openModal()}
-        data-testid="cockpit-new-task-btn"
-        className="group flex flex-col gap-2 rounded-xl border border-slate-200/80 bg-slate-50/40 p-3 text-left text-xs font-semibold text-slate-800 transition-all hover:border-indigo-300 hover:bg-indigo-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 dark:border-slate-800 dark:bg-slate-800/30 dark:text-slate-100 dark:hover:border-indigo-500/40 dark:hover:bg-indigo-500/10"
-      >
-        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 transition-colors group-hover:bg-indigo-600 group-hover:text-white dark:bg-indigo-500/15 dark:text-indigo-400 dark:group-hover:bg-indigo-500 dark:group-hover:text-white">
-          <Plus className="h-4 w-4" />
-        </span>
-        <span>Nouvelle tâche</span>
-      </button>
+      {!hideTrigger && (
+        <button
+          type="button"
+          onClick={() => openModal()}
+          data-testid="cockpit-new-task-btn"
+          className="group flex flex-col gap-2 rounded-xl border border-slate-200/80 bg-slate-50/40 p-3 text-left text-xs font-semibold text-slate-800 transition-all hover:border-indigo-300 hover:bg-indigo-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 dark:border-slate-800 dark:bg-slate-800/30 dark:text-slate-100 dark:hover:border-indigo-500/40 dark:hover:bg-indigo-500/10"
+        >
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 transition-colors group-hover:bg-indigo-600 group-hover:text-white dark:bg-indigo-500/15 dark:text-indigo-400 dark:group-hover:bg-indigo-500 dark:group-hover:text-white">
+            <Plus className="h-4 w-4" />
+          </span>
+          <span>Nouvelle tâche</span>
+        </button>
+      )}
 
       <Modal
         open={open}

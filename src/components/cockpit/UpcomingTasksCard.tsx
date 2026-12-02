@@ -3,7 +3,7 @@
 import { Check, Plus, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   COCKPIT_OPEN_TASK_MODAL_EVENT,
   COCKPIT_TASK_CREATED_EVENT,
@@ -49,11 +49,30 @@ export function UpcomingTasksCard({
   const [completedIds, setCompletedIds] = useState<Set<string>>(
     () => new Set()
   );
+  const [justCompletedIds, setJustCompletedIds] = useState<Set<string>>(
+    () => new Set()
+  );
+  const completeTimersRef = useRef<
+    Map<string, ReturnType<typeof setTimeout>>
+  >(new Map());
   const [completingId, setCompletingId] = useState<string | null>(null);
   const [quickTitle, setQuickTitle] = useState("");
   const [quickDate, setQuickDate] = useState("");
   const [addingTask, setAddingTask] = useState(false);
   const todayIso = getParisTodayIso();
+
+  useEffect(() => {
+    const timers = completeTimersRef.current;
+    return () => {
+      for (const timer of timers.values()) clearTimeout(timer);
+      timers.clear();
+    };
+  }, []);
+
+  const recentIds = useMemo(
+    () => new Set(recentCreated.map((t) => t.id)),
+    [recentCreated]
+  );
 
   useEffect(() => {
     const onTaskCreated = (event: Event) => {
@@ -105,14 +124,64 @@ export function UpcomingTasksCard({
     );
   }
 
+  function revertTaskCompletion(taskId: string) {
+    const existingTimer = completeTimersRef.current.get(taskId);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+      completeTimersRef.current.delete(taskId);
+    }
+    setJustCompletedIds((prev) => {
+      if (!prev.has(taskId)) return prev;
+      const next = new Set(prev);
+      next.delete(taskId);
+      return next;
+    });
+    setCompletedIds((prev) => {
+      if (!prev.has(taskId)) return prev;
+      const next = new Set(prev);
+      next.delete(taskId);
+      return next;
+    });
+  }
+
   async function handleCompleteTask(task: CockpitTaskItem) {
     const prevStatus = task.status;
     setCompletingId(task.id);
-    setCompletedIds((prev) => {
-      const next = new Set(prev);
-      next.add(task.id);
-      return next;
-    });
+
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (reducedMotion) {
+      setCompletedIds((prev) => {
+        const next = new Set(prev);
+        next.add(task.id);
+        return next;
+      });
+    } else {
+      setJustCompletedIds((prev) => {
+        const next = new Set(prev);
+        next.add(task.id);
+        return next;
+      });
+      const existing = completeTimersRef.current.get(task.id);
+      if (existing) clearTimeout(existing);
+      const timer = setTimeout(() => {
+        completeTimersRef.current.delete(task.id);
+        setJustCompletedIds((prev) => {
+          const next = new Set(prev);
+          next.delete(task.id);
+          return next;
+        });
+        setCompletedIds((prev) => {
+          const next = new Set(prev);
+          next.add(task.id);
+          return next;
+        });
+      }, 180);
+      completeTimersRef.current.set(task.id, timer);
+    }
+
     try {
       const res = await fetch(`/api/projects/${projectId}/retroplanning`, {
         method: "PATCH",
@@ -120,11 +189,7 @@ export function UpcomingTasksCard({
         body: JSON.stringify({ id: task.id, status: "TERMINE" }),
       });
       if (!res.ok) {
-        setCompletedIds((prev) => {
-          const next = new Set(prev);
-          next.delete(task.id);
-          return next;
-        });
+        revertTaskCompletion(task.id);
         showToast("Impossible de clôturer cette tâche.", "error");
         return;
       }
@@ -132,11 +197,7 @@ export function UpcomingTasksCard({
         action: {
           label: "Annuler",
           onClick: () => {
-            setCompletedIds((prev) => {
-              const next = new Set(prev);
-              next.delete(task.id);
-              return next;
-            });
+            revertTaskCompletion(task.id);
             setRecentCreated((curr) =>
               curr.some((t) => t.id === task.id) ? curr : [task, ...curr]
             );
@@ -154,11 +215,7 @@ export function UpcomingTasksCard({
       window.dispatchEvent(new CustomEvent("go:shell-refresh"));
       router.refresh();
     } catch {
-      setCompletedIds((prev) => {
-        const next = new Set(prev);
-        next.delete(task.id);
-        return next;
-      });
+      revertTaskCompletion(task.id);
       showToast(
         "Connexion interrompue. Impossible de clôturer cette tâche.",
         "error"
@@ -220,7 +277,7 @@ export function UpcomingTasksCard({
           <button
             type="button"
             onClick={() => openTaskModal()}
-            className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25"
+            className="go-tactile inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25"
           >
             <Plus className="h-3.5 w-3.5" />
             Nouvelle tâche
@@ -253,29 +310,49 @@ export function UpcomingTasksCard({
           {tasks.map((task) => {
             const isLate =
               task.endDate !== null && task.endDate.slice(0, 10) < todayIso;
+            const isJustCompleted = justCompletedIds.has(task.id);
+            const isNewlyAdded = recentIds.has(task.id);
             return (
               <div
                 key={task.id}
-                className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs"
+                className={`-mx-2 flex flex-wrap items-center justify-between gap-2 rounded-xl px-2 py-2.5 text-xs transition-[background-color,opacity,transform] duration-150 ease-out-quint ${
+                  isNewlyAdded ? "animate-row-in" : ""
+                } ${
+                  isJustCompleted
+                    ? "pointer-events-none opacity-40"
+                    : "hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
+                }`}
               >
                 <div className="flex min-w-0 flex-1 items-start gap-2.5">
                   <button
                     type="button"
-                    disabled={completingId === task.id}
+                    disabled={completingId === task.id || isJustCompleted}
                     onClick={() => void handleCompleteTask(task)}
                     title="Marquer comme terminée"
                     aria-label={`Terminer ${task.tache}`}
-                    className="-m-1.5 mt-0 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-transparent transition-colors hover:text-emerald-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                    className="group -m-1.5 mt-0 flex h-8 w-8 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                   >
-                    <span className="flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 hover:border-emerald-500 hover:bg-emerald-50 dark:border-slate-600 dark:hover:border-emerald-400 dark:hover:bg-emerald-500/15">
-                      <Check className="h-3 w-3" />
+                    <span
+                      className={`flex h-4 w-4 items-center justify-center rounded-full border transition-[background-color,border-color,color,transform] duration-150 ease-out-quint group-active:scale-[0.88] ${
+                        isJustCompleted
+                          ? "animate-check-pop border-emerald-500 bg-emerald-500 text-white"
+                          : "border-slate-300 text-transparent group-hover:border-emerald-500 group-hover:bg-emerald-50 group-hover:text-emerald-600 dark:border-slate-600 dark:group-hover:border-emerald-400 dark:group-hover:bg-emerald-500/15 dark:group-hover:text-emerald-400"
+                      }`}
+                    >
+                      <Check className="h-3 w-3 stroke-[2.5]" />
                     </span>
                   </button>
                   <Link
                     href={`/retroplanning?taskId=${task.id}`}
                     className="min-w-0 flex-1"
                   >
-                    <p className="truncate text-[13px] font-semibold text-slate-900 hover:text-indigo-600 dark:text-slate-100 dark:hover:text-indigo-400">
+                    <p
+                      className={`truncate text-[13px] font-semibold transition-colors duration-150 ${
+                        isJustCompleted
+                          ? "text-slate-400 line-through dark:text-slate-500"
+                          : "text-slate-900 hover:text-indigo-600 dark:text-slate-100 dark:hover:text-indigo-400"
+                      }`}
+                    >
                       {task.tache}
                     </p>
                     <p className="truncate text-xs text-slate-500 dark:text-slate-400">

@@ -52,23 +52,23 @@ const QUICK_ACTIONS = [
     tone: "text-indigo-600 dark:text-indigo-400",
   },
   {
-    href: "/retroplanning",
+    href: "/retroplanning?new=1",
     label: "Ajouter une tâche",
     hint: "Planning & tâches",
     icon: Plus,
-    tone: "text-sky-600 dark:text-sky-400",
+    tone: "text-indigo-600 dark:text-indigo-400",
   },
   {
-    href: "/budget?tab=quotes",
-    label: "Créer / Gérer les devis",
-    hint: "Devis PDF & liaison factures",
+    href: "/",
+    label: "Déposer un devis PDF",
+    hint: "Cockpit · synchro Drive 01.2",
     icon: FileSpreadsheet,
     tone: "text-indigo-600 dark:text-indigo-400",
   },
   {
-    href: "/budget?tab=invoices",
+    href: "/",
     label: "Déposer une facture PDF",
-    hint: "Budget & Pennylane",
+    hint: "Cockpit · Pennylane & Drive 01.3",
     icon: Receipt,
     tone: "text-indigo-600 dark:text-indigo-400",
   },
@@ -331,7 +331,7 @@ export function CommandPalette({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/45 px-4 pt-16 backdrop-blur-xs sm:pt-20"
+      className="animate-backdrop-in fixed inset-0 z-50 flex items-start justify-center bg-slate-900/45 px-4 pt-16 backdrop-blur-xs sm:pt-20"
       onClick={onClose}
     >
       <div
@@ -339,7 +339,7 @@ export function CommandPalette({
         aria-modal="true"
         aria-label="Recherche rapide"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-[#111827]"
+        className="animate-dialog-in w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-[#111827]"
       >
         <div className="flex items-center gap-3 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
           <Search className="h-4 w-4 text-slate-500 dark:text-slate-400" />
@@ -358,7 +358,7 @@ export function CommandPalette({
             type="button"
             onClick={onClose}
             aria-label="Fermer la recherche"
-            className="rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            className="rounded-lg p-1 text-slate-500 transition-[background-color,color,transform] duration-150 ease-out-quint hover:bg-slate-100 hover:text-slate-700 active:scale-[0.94] dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
           >
             <X className="h-4 w-4" />
           </button>
@@ -398,14 +398,20 @@ export function CommandPalette({
                         router.push(act.href);
                         onClose();
                       }}
-                      className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs transition-colors ${
+                      className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs transition-[background-color,transform] duration-100 ease-out-quint active:scale-[0.99] ${
                         isSelected
                           ? "bg-indigo-50 dark:bg-indigo-500/20"
                           : "hover:bg-slate-100 dark:hover:bg-slate-800"
                       }`}
                     >
                       <span className="flex items-center gap-2.5">
-                        <Icon className={`h-4 w-4 ${act.tone}`} />
+                        <Icon
+                          className={`h-4 w-4 ${
+                            isSelected
+                              ? "text-indigo-600 dark:text-indigo-400"
+                              : "text-slate-500 dark:text-slate-400"
+                          }`}
+                        />
                         <span className="font-semibold text-slate-900 dark:text-white">
                           {act.label}
                         </span>
@@ -442,7 +448,7 @@ export function CommandPalette({
                         void onSelectProject(p.id);
                         onClose();
                       }}
-                      className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs transition-colors ${
+                      className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs transition-[background-color,transform] duration-100 ease-out-quint active:scale-[0.99] ${
                         isSelected
                           ? "bg-indigo-50 dark:bg-indigo-500/20"
                           : "hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -453,7 +459,7 @@ export function CommandPalette({
                         <span className="truncate font-semibold text-slate-900 dark:text-white">
                           {p.client} — {p.nomJeu}
                         </span>
-                        <span className="shrink-0 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                        <span className="shrink-0 font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
                           {p.codeProjet}
                         </span>
                       </span>
@@ -548,6 +554,10 @@ export function CommandPalette({
               </button>
             </div>
           )}
+        </div>
+        <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/70 px-4 py-2 text-[10px] text-slate-500 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-400">
+          <span>↑↓ naviguer · ↵ ouvrir · Échap fermer</span>
+          <span className="font-mono">GO L&apos;Intrus</span>
         </div>
       </div>
     </div>

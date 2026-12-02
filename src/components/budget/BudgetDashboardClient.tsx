@@ -2,6 +2,7 @@
 
 import {
   AlertTriangle,
+  ArrowLeft,
   Copy,
   ExternalLink,
   FileSpreadsheet,
@@ -103,6 +104,9 @@ export function BudgetDashboardClient() {
     } else if (queryTab === "table" || queryOverruns) {
       setActiveTab("table");
       if (queryOverruns) setOverrunsOnly(true);
+    } else {
+      setActiveTab("overview");
+      setOverrunsOnly(false);
     }
   }
 
@@ -359,7 +363,7 @@ export function BudgetDashboardClient() {
   if (!projectId) {
     return (
       <div className="mx-auto max-w-2xl rounded-2xl border border-slate-200/80 bg-white p-10 text-center shadow-xs dark:border-slate-800 dark:bg-[#111827]">
-        <FileSpreadsheet className="mx-auto mb-3 h-10 w-10 text-rose-600" />
+        <FileSpreadsheet className="mx-auto mb-3 h-10 w-10 text-indigo-600 dark:text-indigo-400" />
         <h1 className="text-lg font-bold text-slate-900 dark:text-white">
           Aucun projet sélectionné
         </h1>
@@ -368,7 +372,7 @@ export function BudgetDashboardClient() {
         </p>
         <Link
           href="/projects"
-          className="mt-5 inline-flex items-center rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-rose-700"
+          className="go-tactile mt-5 inline-flex items-center rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-indigo-700"
         >
           Voir mes projets
         </Link>
@@ -444,7 +448,7 @@ export function BudgetDashboardClient() {
             </a>
           )}
 
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
+          <label className="go-tactile inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 focus-within:ring-2 focus-within:ring-indigo-500 focus-within:ring-offset-1 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
             <Upload className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
             <span>
               {importing ? "Import..." : "Importer un fichier Excel"}
@@ -467,7 +471,7 @@ export function BudgetDashboardClient() {
           <button
             type="button"
             onClick={() => setActiveTab("invoices")}
-            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-indigo-700"
+            className="go-tactile inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700"
           >
             <Receipt className="h-4 w-4" />
             Ajouter une facture
@@ -583,27 +587,27 @@ export function BudgetDashboardClient() {
 
       {/* Unified Pennylane / Stripe Financial Strip (1 sleek card instead of 4 competing boxes) */}
       {summary && (
-        <section className="grid divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:divide-slate-800 dark:border-slate-800 dark:bg-[#111827] sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-y-0">
-          <div className="p-5">
+        <section className="grid grid-cols-1 gap-px overflow-hidden rounded-2xl border border-slate-200/80 bg-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-slate-800 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="bg-white p-5 dark:bg-[#111827]">
             <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Prix de vente HT
             </p>
-            <p className="mt-1.5 font-mono text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+            <p className="mt-1.5 font-mono text-2xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">
               {formatEur(summary.soldTotalHt)}
             </p>
-            <p className="mt-1.5 text-[11px] text-slate-400">
+            <p className="mt-1.5 text-xs tabular-nums text-slate-500 dark:text-slate-400">
               Marge brute {summary.grossMarginPct.toFixed(1)}%
             </p>
           </div>
 
-          <div className="p-5">
+          <div className="bg-white p-5 dark:bg-[#111827]">
             <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Coût réel pré-op
             </p>
-            <p className="mt-1.5 font-mono text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+            <p className="mt-1.5 font-mono text-2xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">
               {formatEur(summary.preOpTotalHt)}
             </p>
-            <p className="mt-1.5 text-[11px] text-slate-400">
+            <p className="mt-1.5 text-xs tabular-nums text-slate-500 dark:text-slate-400">
               Ext {formatEur(summary.preOpExternalHt)} · Int{" "}
               {formatEur(summary.preOpRhHt)}
               {summary.preOpAmortHt > 0
@@ -612,13 +616,13 @@ export function BudgetDashboardClient() {
             </p>
           </div>
 
-          <div className="p-5">
+          <div className="bg-white p-5 dark:bg-[#111827]">
             <div className="flex items-center justify-between">
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
                 Coût réel post-op
               </p>
               <span
-                className={`font-mono text-xs font-bold ${
+                className={`font-mono text-xs font-bold tabular-nums ${
                   consumedPct > 100
                     ? "text-rose-600 dark:text-rose-400"
                     : "text-indigo-600 dark:text-indigo-400"
@@ -627,13 +631,13 @@ export function BudgetDashboardClient() {
                 {consumedPct.toFixed(0)}%
               </span>
             </div>
-            <p className="mt-1.5 font-mono text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+            <p className="mt-1.5 font-mono text-2xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">
               {formatEur(summary.postOpTotalHt)}
             </p>
             <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
               <div
                 style={{ width: `${Math.min(100, consumedPct)}%` }}
-                className={`h-full rounded-full ${
+                className={`h-full rounded-full transition-[width] duration-300 ease-out-quint ${
                   consumedPct > 100
                     ? "bg-rose-600"
                     : "bg-indigo-600 dark:bg-indigo-500"
@@ -642,53 +646,65 @@ export function BudgetDashboardClient() {
             </div>
           </div>
 
-          <div className="p-5">
+          <div className="bg-white p-5 dark:bg-[#111827]">
             <div className="flex items-center justify-between">
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
                 Marge à terminaison
               </p>
-              {(() => {
-                const fcPct =
-                  summary.forecastMarginPct ?? summary.plannedMarginPct;
-                const deltaFc = fcPct - summary.plannedMarginPct;
-                return (
-                  <span
-                    className={`font-mono text-[11px] font-semibold ${
-                      deltaFc >= 0
-                        ? "text-emerald-600 dark:text-emerald-400"
-                        : "text-rose-600 dark:text-rose-400"
-                    }`}
-                  >
-                    {deltaFc >= 0 ? "+" : ""}
-                    {deltaFc.toFixed(1)} pts
-                  </span>
-                );
-              })()}
+              {summary.soldTotalHt > 0 &&
+                (() => {
+                  const fcPct =
+                    summary.forecastMarginPct ?? summary.plannedMarginPct;
+                  const deltaFc = fcPct - summary.plannedMarginPct;
+                  return (
+                    <span
+                      className={`font-mono text-xs font-semibold tabular-nums ${
+                        deltaFc >= 0
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : "text-rose-600 dark:text-rose-400"
+                      }`}
+                    >
+                      {deltaFc >= 0 ? "+" : ""}
+                      {deltaFc.toFixed(1)} pts
+                    </span>
+                  );
+                })()}
             </div>
             <p
-              className={`mt-1.5 font-mono text-2xl font-bold tracking-tight ${
-                (summary.forecastMarginHt ?? summary.plannedMarginHt) >= 0
-                  ? "text-emerald-700 dark:text-emerald-400"
-                  : "text-rose-600 dark:text-rose-400"
+              className={`mt-1.5 font-mono text-2xl font-bold tracking-tight tabular-nums ${
+                summary.soldTotalHt === 0
+                  ? "text-slate-500 dark:text-slate-400"
+                  : (summary.forecastMarginHt ?? summary.plannedMarginHt) >= 0
+                    ? "text-emerald-700 dark:text-emerald-400"
+                    : "text-rose-600 dark:text-rose-400"
               }`}
             >
-              {(summary.forecastMarginPct ?? summary.plannedMarginPct).toFixed(1)}%
+              {summary.soldTotalHt === 0
+                ? "—"
+                : `${(summary.forecastMarginPct ?? summary.plannedMarginPct).toFixed(1)}%`}
             </p>
-            <p className="mt-1.5 text-[11px] text-slate-400">
-              {formatEur(summary.forecastMarginHt ?? summary.plannedMarginHt)}{" "}
-              (prévu {summary.plannedMarginPct.toFixed(1)}%)
+            <p className="mt-1.5 text-xs tabular-nums text-slate-500 dark:text-slate-400">
+              {summary.soldTotalHt === 0
+                ? "Non chiffré"
+                : `${formatEur(summary.forecastMarginHt ?? summary.plannedMarginHt)} (prévu ${summary.plannedMarginPct.toFixed(1)}%)`}
             </p>
           </div>
         </section>
       )}
 
       {/* Unified Underline Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80 dark:border-slate-800">
+      <div
+        role="tablist"
+        aria-label="Vues du budget"
+        className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80 dark:border-slate-800"
+      >
         <div className="flex flex-wrap items-center gap-6">
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === "overview"}
             onClick={() => setActiveTab("overview")}
-            className={`inline-flex items-center gap-2 border-b-2 pb-3 text-xs font-semibold transition-colors ${
+            className={`-mb-px inline-flex items-center gap-2 border-b-2 pb-3 text-xs font-semibold transition-colors ${
               activeTab === "overview"
                 ? "border-indigo-600 text-slate-900 dark:border-indigo-400 dark:text-white"
                 : "border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
@@ -700,8 +716,10 @@ export function BudgetDashboardClient() {
 
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === "table"}
             onClick={() => setActiveTab("table")}
-            className={`inline-flex items-center gap-2 border-b-2 pb-3 text-xs font-semibold transition-colors ${
+            className={`-mb-px inline-flex items-center gap-2 border-b-2 pb-3 text-xs font-semibold tabular-nums transition-colors ${
               activeTab === "table"
                 ? "border-indigo-600 text-slate-900 dark:border-indigo-400 dark:text-white"
                 : "border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
@@ -714,9 +732,11 @@ export function BudgetDashboardClient() {
 
         <button
           type="button"
+          role="tab"
+          aria-selected={activeTab === "template"}
           onClick={() => setActiveTab("template")}
           data-testid="budget-tab-template"
-          className={`inline-flex items-center gap-1.5 border-b-2 pb-3 text-xs font-semibold transition-colors ${
+          className={`-mb-px inline-flex items-center gap-1.5 border-b-2 pb-3 text-xs font-semibold transition-colors ${
             activeTab === "template"
               ? "border-indigo-600 text-indigo-700 dark:border-indigo-400 dark:text-indigo-300"
               : "border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
@@ -726,6 +746,28 @@ export function BudgetDashboardClient() {
           Modèle vierge
         </button>
       </div>
+
+      {/* Contextual sub-view header when navigated to Invoices or Quotes */}
+      {(activeTab === "invoices" || activeTab === "quotes") && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200/70 bg-indigo-50/60 px-4 py-2.5 text-xs dark:border-indigo-500/30 dark:bg-indigo-500/10">
+          <div className="flex items-center gap-2 font-semibold text-indigo-900 dark:text-indigo-200">
+            <Receipt className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+            <span>
+              {activeTab === "invoices"
+                ? "Factures & validation comptable"
+                : "Devis fournisseurs"}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveTab("overview")}
+            className="go-tactile inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 ring-1 ring-slate-200/80 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-700 dark:hover:bg-slate-800"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Retour à la synthèse
+          </button>
+        </div>
+      )}
 
       {/* TAB 1: Overview */}
       {activeTab === "overview" && (
@@ -743,7 +785,7 @@ export function BudgetDashboardClient() {
                 modèle agence pour afficher les graphiques et le suivi de marge.
               </p>
               <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
-                <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-rose-700">
+                <label className="go-tactile inline-flex cursor-pointer items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700 focus-within:ring-2 focus-within:ring-indigo-500 focus-within:ring-offset-2">
                   <Upload className="h-4 w-4" />
                   <span>{importing ? "Import..." : "Importer un Excel (.xlsx)"}</span>
                   <input
@@ -766,7 +808,7 @@ export function BudgetDashboardClient() {
                   onClick={() =>
                     void handleApplyBlankCategoryTemplate(projectCategory)
                   }
-                  className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                  className="go-tactile inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25"
                 >
                   <Sparkles className="h-4 w-4" />
                   Modèle vierge ({PROJECT_CATEGORY_META[projectCategory].label})
@@ -775,7 +817,7 @@ export function BudgetDashboardClient() {
                   type="button"
                   disabled={importing}
                   onClick={() => void handleCopyProdBudget()}
-                  className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  className="go-tactile inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                 >
                   <Copy className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
                   Utiliser le budget modèle Sheet

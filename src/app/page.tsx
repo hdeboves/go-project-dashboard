@@ -21,6 +21,10 @@ import {
   type CockpitQuoteOption,
 } from "@/components/cockpit/CockpitInvoiceDropzone";
 import { CockpitQuoteDropzone } from "@/components/cockpit/CockpitQuoteDropzone";
+import {
+  CockpitTaskCreator,
+  type CockpitTeamUserOption,
+} from "@/components/cockpit/CockpitTaskModal";
 import { UpcomingTasksCard } from "@/components/cockpit/UpcomingTasksCard";
 import {
   buildVisibleInvoicesWhere,
@@ -146,6 +150,7 @@ export default async function CommandCenterPage({
   let cockpitQuotes: CockpitQuoteOption[] = [];
   let cockpitPendingInvoices: CockpitInvoiceItem[] = [];
   let cockpitTaskPhases: string[] = [];
+  let cockpitTeamUsers: CockpitTeamUserOption[] = [];
 
   if (activeProject) {
     const [
@@ -159,6 +164,7 @@ export default async function CommandCenterPage({
       tasksLateCount,
       nextTasks,
       phaseRows,
+      teamUserRows,
     ] = await Promise.all([
       prisma.budgetLine.findMany({
         where: { projectId: activeProject.id },
@@ -249,6 +255,10 @@ export default async function CommandCenterPage({
         distinct: ["phase"],
         orderBy: [{ sheetRowIndex: "asc" }, { createdAt: "asc" }],
       }),
+      prisma.user.findMany({
+        select: { id: true, name: true, email: true },
+        orderBy: { name: "asc" },
+      }),
     ]);
 
     budgetSoldHt = budgetLines.reduce((s, l) => s + l.saleTotalHt, 0);
@@ -279,6 +289,7 @@ export default async function CommandCenterPage({
     cockpitTaskPhases = phaseRows
       .map((r) => r.phase.trim())
       .filter((p) => p.length > 0);
+    cockpitTeamUsers = teamUserRows;
   }
 
   const budgetPct =
@@ -321,7 +332,7 @@ export default async function CommandCenterPage({
     ...(lateTasksCount > 0
       ? [
           {
-            href: "/retroplanning",
+            href: "/retroplanning?filter=late",
             label: `${lateTasksCount} tâche${lateTasksCount > 1 ? "s" : ""} dont l'échéance est dépassée`,
             cta: "Traiter",
             tone: "rose" as const,
@@ -369,20 +380,23 @@ export default async function CommandCenterPage({
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       {/* 1. CLEAN EXECUTIVE HEADER */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
-            {firstName ? `Bonjour ${firstName}` : "Bonjour"}
-          </p>
-          <div className="mt-1.5 flex flex-wrap items-center gap-2">
-            <p className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
-              {activeProject
-                ? `Code projet ${activeProject.codeProjet} · Vue du jour`
-                : "GO L'Intrus"}
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+              {firstName ? `Bonjour ${firstName}` : "Bonjour"}
+              {activeProject && (
+                <>
+                  {" · "}
+                  <span className="font-mono text-indigo-600 dark:text-indigo-400">
+                    CP {activeProject.codeProjet}
+                  </span>
+                </>
+              )}
             </p>
             {activeProject && (
               <span
-                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                   PROJECT_CATEGORY_META[
                     normalizeProjectCategory(activeProject.category)
                   ].badgeClass
@@ -406,7 +420,7 @@ export default async function CommandCenterPage({
         {activeProject ? (
           <Link
             href="/weeklys"
-            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-indigo-700"
+            className="go-tactile inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700"
           >
             <Presentation className="h-4 w-4" />
             Préparer le Weekly
@@ -414,7 +428,7 @@ export default async function CommandCenterPage({
         ) : (
           <Link
             href="/projects"
-            className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700"
+            className="go-tactile inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700"
           >
             <FolderKanban className="h-4 w-4" />
             Créer mon premier projet
@@ -458,13 +472,13 @@ export default async function CommandCenterPage({
               <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
                 Avancement tâches
               </span>
-              <span className="font-mono text-xs font-bold text-indigo-600 dark:text-indigo-400">
+              <span className="font-mono text-xs font-bold tabular-nums text-indigo-600 dark:text-indigo-400">
                 {tasksPct}%
               </span>
             </div>
-            <p className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+            <p className="mt-1.5 font-mono text-2xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">
               {doneTasks}{" "}
-              <span className="text-base font-normal text-slate-400">
+              <span className="text-base font-normal text-slate-500 dark:text-slate-400">
                 / {totalTasks}
               </span>
             </p>
@@ -487,7 +501,7 @@ export default async function CommandCenterPage({
                 Coûts engagés (HT)
               </span>
               <span
-                className={`font-mono text-xs font-bold ${
+                className={`font-mono text-xs font-bold tabular-nums ${
                   budgetOverrunStrict
                     ? "text-rose-600 dark:text-rose-400"
                     : budgetWarning90
@@ -500,11 +514,11 @@ export default async function CommandCenterPage({
                 {budgetExactSold ? "100% · Soldé" : `${budgetPct}%`}
               </span>
             </div>
-            <p className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5 font-mono text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+            <p className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5 font-mono text-2xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">
               <span className="whitespace-nowrap">
                 {formatEurCompact(budgetPostOpHt)}
               </span>
-              <span className="whitespace-nowrap text-sm font-normal text-slate-400">
+              <span className="whitespace-nowrap text-sm font-normal text-slate-500 dark:text-slate-400">
                 / {formatEurCompact(budgetPreOpHt)} prévu
               </span>
             </p>
@@ -535,28 +549,32 @@ export default async function CommandCenterPage({
               </span>
               <span
                 className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                  marginTone === "emerald"
-                    ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
-                    : marginTone === "amber"
-                      ? "bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
-                      : "bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300"
+                  marginTone === "slate"
+                    ? "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                    : marginTone === "emerald"
+                      ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                      : marginTone === "amber"
+                        ? "bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
+                        : "bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300"
                 }`}
               >
                 {marginBadgeLabel}
               </span>
             </div>
             <p
-              className={`mt-1.5 font-mono text-2xl font-bold tracking-tight ${
-                marginTone === "emerald"
-                  ? "text-emerald-700 dark:text-emerald-400"
-                  : marginTone === "amber"
-                    ? "text-amber-700 dark:text-amber-400"
-                    : "text-rose-600 dark:text-rose-400"
+              className={`mt-1.5 font-mono text-2xl font-bold tracking-tight tabular-nums ${
+                marginTone === "slate"
+                  ? "text-slate-500 dark:text-slate-400"
+                  : marginTone === "emerald"
+                    ? "text-emerald-700 dark:text-emerald-400"
+                    : marginTone === "amber"
+                      ? "text-amber-700 dark:text-amber-400"
+                      : "text-rose-600 dark:text-rose-400"
               }`}
             >
-              {forecastMarginPct.toFixed(1)}%
+              {hasBudgetData ? `${forecastMarginPct.toFixed(1)}%` : "—"}
             </p>
-            <p className="mt-2.5 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-2.5 text-xs tabular-nums text-slate-500 dark:text-slate-400">
               {formatEurCompact(forecastMarginHt)} estimés sur{" "}
               {formatEurCompact(budgetSoldHt)} vendu
             </p>
@@ -638,6 +656,16 @@ export default async function CommandCenterPage({
                 endDate: t.endDate ? t.endDate.toISOString() : null,
                 status: t.status,
               }))}
+            />
+            {/* Modal-only task creator listener for UpcomingTasksCard "+ Nouvelle tâche" & "Plus d'options" */}
+            <CockpitTaskCreator
+              key={`task-modal-${activeProject.id}`}
+              projectId={activeProject.id}
+              projectLabel={`${activeProject.client} — ${activeProject.nomJeu}`}
+              phases={cockpitTaskPhases}
+              teamUsers={cockpitTeamUsers}
+              currentUserId={currentUser?.id ?? null}
+              hideTrigger
             />
           </div>
 

@@ -14,11 +14,12 @@ import {
   UserCheck,
   X,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   isTaskAssignedToUser,
   type CurrentUserIdentity,
 } from "@/lib/retroplanning/task-filter";
+import { getParisTodayIso } from "@/lib/shared/dates";
 
 export interface RetroTaskView {
   id: string;
@@ -142,6 +143,9 @@ export function GanttBoard({
   tasks,
   currentUser = null,
   initialOnlyMine = false,
+  initialStatusFilter = "ALL",
+  initialTaskId = null,
+  autoFocusQuickAdd = false,
   onCreateTask,
   onUpdateTask,
   onDeleteTask,
@@ -152,6 +156,9 @@ export function GanttBoard({
   tasks: RetroTaskView[];
   currentUser?: CurrentUserIdentity | null;
   initialOnlyMine?: boolean;
+  initialStatusFilter?: "ALL" | "LATE" | "EN_ATTENTE_CLIENT" | "EN_COURS";
+  initialTaskId?: string | null;
+  autoFocusQuickAdd?: boolean;
   onCreateTask: (payload: {
     phase: string;
     etape: string;
@@ -201,12 +208,13 @@ export function GanttBoard({
   const [submitting, setSubmitting] = useState(false);
 
   // Asana Filters + Inline Quick-Add + Safe Delete + Drag-and-Drop Kanban
+  const topQuickInputRef = useRef<HTMLInputElement | null>(null);
   const [onlyMine, setOnlyMine] = useState(initialOnlyMine);
   const [searchQuery, setSearchQuery] = useState("");
   const [ownerFilter, setOwnerFilter] = useState<string>("ALL");
   const [statusFilter, setStatusFilter] = useState<
     "ALL" | "LATE" | "EN_ATTENTE_CLIENT" | "EN_COURS"
-  >("ALL");
+  >(initialStatusFilter);
   const [hideDone, setHideDone] = useState(false);
   const [quickAddByPhase, setQuickAddByPhase] = useState<Record<string, string>>(
     {}
@@ -228,6 +236,9 @@ export function GanttBoard({
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
   const [editingTask, setEditingTask] = useState<RetroTaskView | null>(null);
+  const [openedDeepLinkTaskId, setOpenedDeepLinkTaskId] = useState<
+    string | null
+  >(null);
   const [editTache, setEditTache] = useState("");
   const [editPhase, setEditPhase] = useState("");
   const [editEtape, setEditEtape] = useState("");
@@ -239,6 +250,41 @@ export function GanttBoard({
   const [editMilestoneType, setEditMilestoneType] = useState("CUSTOM");
   const [savingEdit, setSavingEdit] = useState(false);
 
+  // Deep-link: open edit modal once when ?taskId=... matches a loaded task
+  if (initialTaskId && openedDeepLinkTaskId !== initialTaskId && tasks.length > 0) {
+    const matched = tasks.find((t) => t.id === initialTaskId);
+    if (matched) {
+      setOpenedDeepLinkTaskId(initialTaskId);
+      setEditingTask(matched);
+      setEditTache(matched.tache);
+      setEditPhase(matched.phase);
+      setEditEtape(matched.etape ?? "");
+      setEditStart(isoPrefix(matched.startDate));
+      setEditEnd(isoPrefix(matched.endDate));
+      setEditStatus(matched.status);
+      setEditOwner(matched.owner ?? "");
+      setEditMilestone(matched.isMilestone);
+      setEditMilestoneType(matched.milestoneType ?? "CUSTOM");
+    }
+  }
+
+  useEffect(() => {
+    if (!autoFocusQuickAdd) return;
+    const raf = requestAnimationFrame(() => {
+      topQuickInputRef.current?.focus();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [autoFocusQuickAdd]);
+
+  useEffect(() => {
+    if (!editingTask) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setEditingTask(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [editingTask]);
+
   const owners = useMemo(() => {
     const set = new Set<string>();
     for (const t of tasks) {
@@ -247,7 +293,7 @@ export function GanttBoard({
     return Array.from(set).sort();
   }, [tasks]);
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = getParisTodayIso();
 
   const lateCount = useMemo(
     () =>
@@ -471,10 +517,11 @@ export function GanttBoard({
       {/* 1-Line Instant Task Bar (Asana / Todoist simplicity!) */}
       <form
         onSubmit={(e) => void handleTopQuickAdd(e)}
-        className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200/90 bg-slate-50/70 p-2 transition-colors focus-within:border-sky-400 focus-within:bg-white dark:border-slate-700/80 dark:bg-slate-800/50 dark:focus-within:bg-slate-900"
+        className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200/90 bg-slate-50/70 p-2 transition-colors focus-within:border-indigo-400 focus-within:bg-white dark:border-slate-700/80 dark:bg-slate-800/50 dark:focus-within:bg-slate-900"
       >
-        <Plus className="ml-2 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
+        <Plus className="ml-2 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
         <input
+          ref={topQuickInputRef}
           type="text"
           value={topQuickTitle}
           onChange={(e) => setTopQuickTitle(e.target.value)}
@@ -486,12 +533,12 @@ export function GanttBoard({
           aria-label="Échéance rapide"
           value={topQuickDate}
           onChange={(e) => setTopQuickDate(e.target.value)}
-          className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+          className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
         />
         <button
           type="submit"
           disabled={addingTopQuick || !topQuickTitle.trim()}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-rose-700 disabled:opacity-40"
+          className="go-tactile inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-indigo-700 disabled:opacity-40"
         >
           <Plus className="h-3.5 w-3.5" />
           {addingTopQuick ? "Ajout..." : "Ajouter"}
@@ -499,7 +546,7 @@ export function GanttBoard({
         <button
           type="button"
           onClick={() => setShowCreateForm((v) => !v)}
-          className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+          className="go-tactile rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
         >
           {showCreateForm ? "Masquer options" : "Options avancées"}
         </button>
@@ -518,7 +565,7 @@ export function GanttBoard({
                   ? "Afficher toutes les tâches du projet"
                   : `Filtrer uniquement les tâches assignées à ${currentUser.name}`
               }
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+              className={`go-tactile inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold ${
                 onlyMine
                   ? "bg-indigo-600 text-white shadow-2xs ring-1 ring-indigo-500 dark:bg-indigo-500"
                   : "border border-slate-200 bg-white text-slate-700 hover:border-indigo-300 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-indigo-500/50 dark:hover:text-indigo-300"
@@ -527,7 +574,7 @@ export function GanttBoard({
               <UserCheck className="h-3.5 w-3.5" />
               Mes tâches
               <span
-                className={`rounded-full px-1.5 py-0.25 font-mono text-[10px] ${
+                className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
                   onlyMine
                     ? "bg-white/20 text-white"
                     : "bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300"
@@ -580,8 +627,9 @@ export function GanttBoard({
             {searchQuery && (
               <button
                 type="button"
+                aria-label="Effacer la recherche"
                 onClick={() => setSearchQuery("")}
-                className="absolute top-1/2 right-2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                className="absolute top-1/2 right-2 -translate-y-1/2 text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
               >
                 <X className="h-3 w-3" />
               </button>
@@ -717,7 +765,7 @@ export function GanttBoard({
                 type="checkbox"
                 checked={isMilestone}
                 onChange={(e) => setIsMilestone(e.target.checked)}
-                className="accent-rose-600"
+                className="accent-indigo-600"
               />
               Jalon clé (Agenda)
               {isMilestone && (
@@ -736,7 +784,7 @@ export function GanttBoard({
             <button
               type="submit"
               disabled={submitting}
-              className="rounded-xl bg-rose-600 px-3 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+              className="go-tactile rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
             >
               {submitting ? "Ajout..." : "Créer la tâche"}
             </button>
@@ -746,7 +794,7 @@ export function GanttBoard({
 
       {tasks.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/50 p-10 text-center dark:border-slate-700 dark:bg-slate-800/30">
-          <Calendar className="mx-auto h-9 w-9 text-slate-300 dark:text-slate-600" />
+          <Calendar className="mx-auto h-9 w-9 text-slate-400 dark:text-slate-500" />
           <p className="mt-2.5 text-sm font-semibold text-slate-800 dark:text-white">
             Aucune tâche pour le moment
           </p>
@@ -757,7 +805,7 @@ export function GanttBoard({
           <button
             type="button"
             onClick={() => setShowCreateForm(true)}
-            className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700"
+            className="go-tactile mt-4 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
           >
             <Plus className="h-4 w-4" />
             Créer la première tâche
@@ -898,6 +946,7 @@ export function GanttBoard({
                             </div>
                             <button
                               type="button"
+                              aria-label={`Modifier ${task.tache}`}
                               onClick={() => openEditModal(task)}
                               className="shrink-0 rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
                             >
@@ -931,7 +980,7 @@ export function GanttBoard({
                             </div>
                             <div className="flex items-center gap-1.5">
                               {task.isMilestone && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700 ring-1 ring-violet-600/20 dark:bg-violet-500/15 dark:text-violet-300">
                                   <Flag className="h-2.5 w-2.5" />
                                   Jalon
                                 </span>
@@ -1063,6 +1112,7 @@ export function GanttBoard({
                           type="button"
                           disabled={busy}
                           onClick={() => setConfirmDeletePhase(group.phase)}
+                          aria-label={`Supprimer la phase ${group.phase}`}
                           title="Supprimer toutes les tâches de cette phase"
                           className="rounded-lg p-1 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50 dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
                         >
@@ -1073,14 +1123,14 @@ export function GanttBoard({
                     <div className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                       <div
                         style={{ width: `${groupPct}%` }}
-                        className={`h-full rounded-full ${
+                        className={`h-full rounded-full transition-[width] duration-300 ease-out-quint ${
                           groupPct === 100
                             ? "bg-emerald-500"
                             : "bg-indigo-600 dark:bg-indigo-400"
                         }`}
                       />
                     </div>
-                    <span className="w-8 text-right font-mono text-[11px] text-slate-400">
+                    <span className="w-8 text-right font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
                       {groupPct}%
                     </span>
                   </div>
@@ -1263,6 +1313,7 @@ export function GanttBoard({
                               <button
                                 type="button"
                                 onClick={() => openEditModal(task)}
+                                aria-label={`Modifier ${task.tache}`}
                                 title="Modifier la tâche"
                                 className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
                               >
@@ -1356,10 +1407,10 @@ export function GanttBoard({
                   return (
                     <th
                       key={w.label}
-                      className={`min-w-[68px] border-l border-slate-200/70 px-1.5 py-2 text-center font-mono text-[10px] font-semibold dark:border-slate-800 ${
+                      className={`min-w-[68px] border-l border-slate-200/70 px-1.5 py-2 text-center font-mono text-[10px] font-semibold tabular-nums dark:border-slate-800 ${
                         isCurrentWeek
-                          ? "bg-rose-50/80 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300"
-                          : "text-slate-400"
+                          ? "bg-indigo-50/80 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300"
+                          : "text-slate-500 dark:text-slate-400"
                       }`}
                       title={`${w.startIso} → ${w.endIso}`}
                     >
@@ -1395,12 +1446,12 @@ export function GanttBoard({
                       <p className="font-medium text-slate-800 dark:text-slate-100">
                         {task.tache}
                       </p>
-                      <p className="text-[11px] text-slate-400">
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
                         {task.phase}
                         {task.owner ? ` · ${task.owner}` : ""}
                       </p>
                     </td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-[11px] text-slate-500 dark:text-slate-400">
+                    <td className="whitespace-nowrap px-3 py-2.5 text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
                       {formatShortDate(tStart)} → {formatShortDate(tEnd)}
                     </td>
                     <td className="px-3 py-2.5">
@@ -1427,9 +1478,9 @@ export function GanttBoard({
                                 task.status === "TERMINE"
                                   ? "bg-emerald-600 dark:bg-emerald-500"
                                   : task.status === "EN_ATTENTE_CLIENT"
-                                    ? "bg-rose-500"
+                                    ? "bg-amber-500 dark:bg-amber-400"
                                     : task.isMilestone
-                                      ? "bg-rose-600"
+                                      ? "bg-violet-600 dark:bg-violet-500"
                                       : "bg-indigo-600 dark:bg-indigo-500"
                               }`}
                             />
@@ -1456,11 +1507,16 @@ export function GanttBoard({
 
       {/* Edit Modal */}
       {editingTask && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
+        <div
+          onClick={() => setEditingTask(null)}
+          className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs"
+        >
           <div
             role="dialog"
             aria-modal="true"
-            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-700 dark:bg-[#111827]"
+            aria-label="Modifier la tâche"
+            onClick={(e) => e.stopPropagation()}
+            className="animate-dialog-in w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-700 dark:bg-[#111827]"
           >
             <div className="flex items-start justify-between gap-2">
               <div>
@@ -1473,6 +1529,7 @@ export function GanttBoard({
               </div>
               <button
                 type="button"
+                aria-label="Fermer la fenêtre"
                 onClick={() => setEditingTask(null)}
                 className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800"
               >
@@ -1586,7 +1643,7 @@ export function GanttBoard({
                   type="checkbox"
                   checked={editMilestone}
                   onChange={(e) => setEditMilestone(e.target.checked)}
-                  className="accent-rose-600"
+                  className="accent-indigo-600"
                 />
                 Jalon Google Agenda
                 {editMilestone && (
@@ -1607,14 +1664,14 @@ export function GanttBoard({
                 <button
                   type="button"
                   onClick={() => setEditingTask(null)}
-                  className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                  className="go-tactile rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
                   disabled={savingEdit}
-                  className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                  className="go-tactile rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
                 >
                   {savingEdit ? "Enregistrement..." : "Enregistrer"}
                 </button>
