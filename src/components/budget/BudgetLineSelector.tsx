@@ -8,7 +8,6 @@ import {
   Layers,
   Plus,
   Search,
-  Sparkles,
   Table2,
   X,
 } from "lucide-react";
@@ -23,7 +22,6 @@ import {
   type MatchableBudgetLine,
   type MatchableQuoteRef,
   computeBudgetLineImpact,
-  rankBudgetLineSuggestions,
 } from "@/lib/budget/line-matcher";
 import { showToast } from "@/lib/toast";
 
@@ -54,9 +52,7 @@ function formatEurShort(val: number): string {
 export function BudgetLineSelector({
   projectId,
   lines,
-  quotes = [],
   value,
-  selectedQuoteId = "",
   onChange,
   onLineCreated,
   disabled = false,
@@ -64,7 +60,6 @@ export function BudgetLineSelector({
   vendorName = "",
   prestationLabel = "",
   amountHt = 0,
-  compactMode = false,
 }: BudgetLineSelectorProps) {
   const [localAddedLines, setLocalAddedLines] = useState<MatchableBudgetLine[]>(
     []
@@ -109,20 +104,6 @@ export function BudgetLineSelector({
   const selectedEntry = useMemo(
     () => enrichedLines.find((e) => e.line.id === value) ?? null,
     [enrichedLines, value]
-  );
-
-  const topSuggestions = useMemo(
-    () =>
-      rankBudgetLineSuggestions({
-        lines: allLines,
-        quotes,
-        vendorName,
-        prestationLabel,
-        amountHt,
-        selectedQuoteId,
-        maxResults: 3,
-      }),
-    [allLines, quotes, vendorName, prestationLabel, amountHt, selectedQuoteId]
   );
 
   const familySummaries = useMemo(() => {
@@ -556,7 +537,7 @@ export function BudgetLineSelector({
         </form>
       )}
 
-      {/* ZERO-DROPDOWN VISUAL CHOOSER: TOP 3 RECOMMENDATIONS + FAMILY TILES */}
+      {/* ZERO-DROPDOWN VISUAL CHOOSER: FAMILY TILES → CARDS */}
       {showChooser && !creatingMode && !disabled && (
         <div className="space-y-3.5">
           {allLines.length === 0 ? (
@@ -578,108 +559,11 @@ export function BudgetLineSelector({
               </button>
             </div>
           ) : (
-            <>
-              {/* 1. TOP 3 SMART RECOMMENDATIONS (1 click, zero search) */}
-              {topSuggestions.length > 0 && (
-                <div>
-                  <p className="mb-2 inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold tracking-[0.08em] text-indigo-600 uppercase dark:text-indigo-400">
-                    <Sparkles className="h-3 w-3" />
-                    Recommandés pour cette pièce
-                  </p>
-                  <div
-                    className={`grid gap-2 ${
-                      compactMode ? "grid-cols-1" : "sm:grid-cols-1"
-                    }`}
-                  >
-                    {topSuggestions.map((sug) => {
-                      const isPicked = sug.line.id === value;
-                      const reasonClass =
-                        sug.reasonTone === "violet"
-                          ? "bg-violet-500/15 text-violet-700 dark:text-violet-300"
-                          : sug.reasonTone === "emerald"
-                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                            : sug.reasonTone === "sky"
-                              ? "bg-sky-500/15 text-sky-700 dark:text-sky-300"
-                              : "bg-indigo-500/12 text-indigo-700 dark:text-indigo-300";
-
-                      return (
-                        <button
-                          key={sug.line.id}
-                          type="button"
-                          onClick={() =>
-                            handleSelectLine(sug.line.id, sug.matchedQuoteId)
-                          }
-                          data-testid={`recommended-line-${sug.line.id}`}
-                          className={`go-tactile group w-full rounded-xl border p-2.5 text-left transition-all ${
-                            isPicked
-                              ? "border-indigo-500 bg-indigo-50/70 ring-1 ring-indigo-500/40 dark:border-indigo-400 dark:bg-indigo-500/15"
-                              : "border-zinc-200/80 bg-white hover:border-indigo-400/60 hover:bg-indigo-50/30 dark:border-white/[0.08] dark:bg-[#111216] dark:hover:border-indigo-400/50 dark:hover:bg-white/[0.04]"
-                          }`}
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-1.5">
-                            <span
-                              className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${reasonClass}`}
-                            >
-                              {sug.reason}
-                            </span>
-                            <span
-                              className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
-                                SIMPLE_CATEGORY_META[sug.bucket].badgeClass
-                              }`}
-                            >
-                              {SIMPLE_CATEGORY_META[sug.bucket].shortLabel}
-                            </span>
-                          </div>
-
-                          <div className="mt-1.5 flex items-baseline justify-between gap-2">
-                            <p className="truncate text-xs font-bold text-zinc-900 group-hover:text-indigo-700 dark:text-white dark:group-hover:text-indigo-300">
-                              {sug.line.objet}
-                            </p>
-                            <span
-                              className={`shrink-0 font-mono text-[10.5px] font-semibold tabular-nums ${
-                                sug.impact.willOverrun
-                                  ? "text-rose-600 dark:text-rose-400"
-                                  : "text-emerald-700 dark:text-emerald-300"
-                              }`}
-                            >
-                              {sug.impact.willOverrun
-                                ? `Dépasse +${formatEurShort(sug.impact.overrunAmount)}`
-                                : `Reste ${formatEurShort(sug.impact.remainingAfter)}`}
-                            </span>
-                          </div>
-
-                          {/* Mini Before → After Bar */}
-                          <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-white/[0.08]">
-                            <div className="flex h-full w-full">
-                              <div
-                                style={{ width: `${sug.impact.beforePct}%` }}
-                                className="h-full bg-zinc-400/70 dark:bg-zinc-500"
-                              />
-                              <div
-                                style={{
-                                  width: `${Math.max(0, sug.impact.afterPct - sug.impact.beforePct)}%`,
-                                }}
-                                className={`h-full ${
-                                  sug.impact.willOverrun
-                                    ? "bg-rose-500"
-                                    : "bg-indigo-500"
-                                }`}
-                              />
-                            </div>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* 2. VISUAL FAMILY TILES → CARDS (Zero chaotic dropdown!) */}
-              <div>
-                <p className="mb-2 font-mono text-[10px] font-semibold tracking-[0.08em] text-zinc-500 uppercase dark:text-zinc-400">
-                  Ou choisir par grande famille
-                </p>
-                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+            <div>
+              <p className="mb-2 font-mono text-[10px] font-semibold tracking-[0.08em] text-zinc-500 uppercase dark:text-zinc-400">
+                Choisir par grande famille
+              </p>
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
                   {familySummaries
                     .filter((f) => f.count > 0)
                     .map((fam) => {
@@ -796,7 +680,6 @@ export function BudgetLineSelector({
                   </div>
                 )}
               </div>
-            </>
           )}
         </div>
       )}
