@@ -132,6 +132,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   function toggleTheme(next: "light" | "dark") {
     setTheme(next);
     document.documentElement.classList.toggle("dark", next === "dark");
+    document.documentElement.style.colorScheme = next;
     try {
       localStorage.setItem("go-theme", next);
     } catch {
@@ -742,7 +743,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                             void handleProjectChange(e.target.value)
                           }
                           title="Basculer instantanément d'un projet à l'autre"
-                          className="w-full appearance-none truncate rounded-lg border border-slate-200/80 bg-slate-50/90 py-1 pr-6 pl-2.5 text-xs font-semibold text-slate-700 transition-colors hover:border-indigo-300 hover:bg-white focus:border-indigo-500 focus:outline-none disabled:opacity-60 dark:border-slate-700/80 dark:bg-slate-800/80 dark:text-slate-100 dark:hover:border-indigo-500/60"
+                          className="w-full appearance-none truncate rounded-lg border border-slate-200/80 bg-slate-50/90 py-1 pr-6 pl-2.5 text-xs font-semibold text-slate-700 transition-colors hover:border-indigo-300 hover:bg-white focus:border-indigo-500 focus:outline-none disabled:opacity-60 dark:border-slate-700/80 dark:bg-slate-800/80 dark:text-slate-100 dark:hover:border-indigo-500/60 dark:hover:bg-slate-800 dark:focus:bg-slate-900"
                         >
                           {(status?.projects ?? []).map((p) => (
                             <option key={p.id} value={p.id}>

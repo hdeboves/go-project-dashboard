@@ -2,6 +2,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
+  color-scheme: light;
   --go-bg: #f8fafc;
   --go-surface: #ffffff;
   --go-surface-subtle: #f1f5f9;
@@ -18,6 +19,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --go-bg: #0b0f17;
   --go-surface: #111827;
   --go-surface-subtle: #1e293b;
@@ -85,4 +87,41 @@ body {
 }
 .dark *::-webkit-scrollbar-thumb:hover {
   background: rgba(148, 163, 184, 0.38);
+}
+
+/* Native <select>, <option>, <optgroup> & dark-mode focus/hover readability */
+select option,
+select optgroup {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
+.dark select {
+  color-scheme: dark;
+}
+
+.dark select option,
+.dark select optgroup {
+  background-color: #111827;
+  color: #f8fafc;
+}
+
+.dark select optgroup {
+  color: #cbd5e1;
+  font-weight: 600;
+}
+
+.dark select option:checked,
+.dark select option:hover,
+.dark select option:focus {
+  background-color: #1e293b;
+  color: #ffffff;
+}
+
+.dark select.focus\:bg-white:focus,
+.dark input.focus\:bg-white:focus,
+.dark textarea.focus\:bg-white:focus,
+.dark select.hover\:bg-white:hover {
+  background-color: #0f172a;
+  color: #f8fafc;
 }
