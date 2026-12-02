@@ -30,3 +30,18 @@ Interdiction stricte de modifier `package.json` en dehors d'une tâche explicite
 - Zéro secret, clé API ou mot de passe en dur dans le code ou les commits.
 - Toute nouvelle variable d'environnement doit être documentée dans `.env.example` avec une valeur factice.
 - Privilégie un code typé, lisible et simple ; pas de dépendance superflue.
+
+## 6. Workflow de livraison & Exploitation (GitHub → Vercel uniquement)
+- **Zéro serveur local en routine** : ne pas lancer `localhost:3000` ni modifier de base SQLite locale. La production vit sur **https://go-project-dashboard.vercel.app** avec PostgreSQL managé (Prisma Postgres Paris `cdg1`).
+- **Synchronisation obligatoire avant édition** : exécuter `git fetch origin` et `git pull --ff-only origin main` avant tout chantier afin de toujours travailler sur la dernière version GitHub.
+- **Livraison** : après vérification (`typecheck`, `lint`, tests / build), commiter sans jamais inclure `.env*`, `*.db` ou `.vercel/` puis pousser sur `origin main` (déploiement automatique Vercel).
+
+## 7. Règles métier & Ergonomie validées par l'équipe
+- **Budget & Alertes** :
+  - Seuil de vigilance à **90 %** (Ambre) ; dépassement strict uniquement si `Post-op > Pré-op` (un poste à **100 % exact** est « Soldé 100 % » et ne déclenche **aucune** alerte).
+  - Factures fournisseurs traitées **100 % HT** (aucun champ TVA dans la vérification).
+- **Sécurité Google Drive & Gmail** :
+  - Ne jamais supprimer automatiquement un dossier ou fichier Google Drive (laisser l'utilisateur nettoyer dans Drive).
+  - Dossier `02.1` / `002.1 Rétroplanning` jamais synchronisé en continu vers `[EXT]` ; dossiers PROD historiques immuables ; Gmail strictement **Draft-First** (jamais d'envoi automatique).
+- **Direction UI/UX** :
+  - Menu gauche ancré (`sticky`), mode clair et sombre équilibrés, zéro dropdown inutile quand une sélection visuelle directe existe, et respect strict de `DESIGN.md` / `docs/DESIGN_SYSTEM.md`.
