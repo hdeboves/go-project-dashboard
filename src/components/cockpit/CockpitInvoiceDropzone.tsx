@@ -8,9 +8,12 @@ import {
   ExternalLink,
   FileCheck2,
   FileText,
+  FolderOpen,
   Mail,
   Plus,
   Receipt,
+  RefreshCw,
+  Search,
   ShieldAlert,
   Sparkles,
   Trash2,
@@ -92,6 +95,37 @@ interface EmailPreviewPayload {
   projectCodes: string[];
   hasVigilanceAttestation: boolean;
   vigilanceFilename: string | null;
+}
+
+interface DriveInvoiceFolderItem {
+  id: string;
+  name: string;
+  mimeType: string;
+  modifiedTime: string | null;
+  webViewLink: string;
+  previewUrl: string;
+  isAttestation: boolean;
+  sequenceNumber: number | null;
+}
+
+interface DriveInvoiceFolderResponse {
+  source: "drive" | "db_fallback";
+  folderId: string | null;
+  folderName: string;
+  folderUrl: string | null;
+  files: DriveInvoiceFolderItem[];
+}
+
+function formatDriveDate(iso: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return new Intl.DateTimeFormat("fr-FR", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(d);
 }
 
 function parseSupplierInvoiceRef(inv: CockpitInvoiceItem): string | null {
@@ -193,6 +227,14 @@ export function CockpitInvoiceDropzone({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
   const [mobilePane, setMobilePane] = useState<"pdf" | "form">("form");
+  const [leftPaneMode, setLeftPaneMode] = useState<"pdf" | "drive">("pdf");
+  const [driveFolder, setDriveFolder] =
+    useState<DriveInvoiceFolderResponse | null>(null);
+  const [loadingDriveFolder, setLoadingDriveFolder] = useState(false);
+  const [driveViewerOpen, setDriveViewerOpen] = useState(false);
+  const [selectedDriveFile, setSelectedDriveFile] =
+    useState<DriveInvoiceFolderItem | null>(null);
+  const [driveSearch, setDriveSearch] = useState("");
   const blobUrlsRef = useRef<Record<string, string>>({});
   const userEditedNumberRef = useRef(false);
 
@@ -301,6 +343,33 @@ export function CockpitInvoiceDropzone({
     }
   }
 
+  async function loadDriveInvoicesFolder() {
+    setLoadingDriveFolder(true);
+    try {
+      const res = await fetch(
+        `/api/projects/${project.id}/invoices/drive-folder`,
+        { cache: "no-store" }
+      );
+      if (!res.ok) return;
+      const json = (await res.json()) as DriveInvoiceFolderResponse;
+      setDriveFolder(json);
+      setSelectedDriveFile((prev) => {
+        if (prev && json.files.some((f) => f.id === prev.id)) return prev;
+        return json.files[0] ?? null;
+      });
+    } catch {
+      // Non-fatal
+    } finally {
+      setLoadingDriveFolder(false);
+    }
+  }
+
+  function openDriveFolderViewer() {
+    setDriveViewerOpen(true);
+    setDriveSearch("");
+    void loadDriveInvoicesFolder();
+  }
+
   function openVerifierFor(
     items: CockpitInvoiceItem[],
     startIndex = 0,
@@ -309,7 +378,9 @@ export function CockpitInvoiceDropzone({
     if (items.length === 0) return;
     setQueue(items);
     setQueueIdx(startIndex);
+    setLeftPaneMode("pdf");
     hydrateStep1(items[startIndex]);
+    void loadDriveInvoicesFolder();
     if (syncWithDrive) {
       void syncPendingNumberingWithDrive(items[startIndex]?.id);
     }
@@ -761,9 +832,18 @@ export function CockpitInvoiceDropzone({
       }
 
       showToast(
-        `Facture ${invoiceNumber || currentInvoice.originalFilename} validée · 1 brouillon Gmail compta créé !`
+        `Facture ${invoiceNumber || currentInvoice.originalFilename} validée · 1 brouillon Gmail compta créé !`,
+        "success",
+        {
+          durationMs: 7000,
+          action: {
+            label: "Voir dossier Factures",
+            onClick: () => openDriveFolderViewer(),
+          },
+        }
       );
       setPendingList((prev) => prev.filter((p) => p.id !== currentInvoice.id));
+      void loadDriveInvoicesFolder();
       window.dispatchEvent(new CustomEvent("go:shell-refresh"));
       router.refresh();
 
@@ -815,6 +895,13 @@ export function CockpitInvoiceDropzone({
     ]);
     setNewCcEmail("");
   }
+
+  const filteredDriveFiles = useMemo(() => {
+    const files = driveFolder?.files ?? [];
+    const q = driveSearch.trim().toLowerCase();
+    if (!q) return files;
+    return files.filter((f) => f.name.toLowerCase().includes(q));
+  }, [driveFolder, driveSearch]);
 
   const currentPdfUrl = currentInvoice
     ? localBlobUrls[currentInvoice.id] ||
@@ -890,22 +977,31 @@ export function CockpitInvoiceDropzone({
           <Upload className="h-4 w-4 shrink-0 text-indigo-500" />
         </button>
 
-        {pendingList.length > 0 && (
-          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5 border-t border-indigo-200/60 pt-2 dark:border-indigo-500/20">
-            <span className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
-              {pendingList.length} facture{pendingList.length > 1 ? "s" : ""} à
-              vérifier
-            </span>
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5 border-t border-indigo-200/60 pt-2 dark:border-indigo-500/20">
+          {pendingList.length > 0 ? (
             <button
               type="button"
               onClick={() => openVerifierFor(pendingList, 0, true)}
               className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700"
             >
-              Ouvrir visionneuse
+              {pendingList.length} à vérifier
               <ArrowRight className="h-3 w-3" />
             </button>
-          </div>
-        )}
+          ) : (
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              Dossier 001.3 Factures
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => openDriveFolderViewer()}
+            data-testid="cockpit-view-invoices-folder-btn"
+            className="inline-flex items-center gap-1 rounded-lg border border-indigo-200/80 bg-white px-2.5 py-1 text-[11px] font-semibold text-indigo-700 transition-colors hover:bg-indigo-50 dark:border-indigo-500/30 dark:bg-slate-900 dark:text-indigo-300 dark:hover:bg-indigo-500/15"
+          >
+            <FolderOpen className="h-3 w-3" />
+            Voir le dossier Drive
+          </button>
+        </div>
       </div>
 
       {/* FULL-SCREEN PENNYLANE 2-STEP VERIFICATION MODAL */}
@@ -1045,18 +1141,169 @@ export function CockpitInvoiceDropzone({
 
             {/* Split-View Pennylane Body */}
             <div className="grid min-h-0 flex-1 lg:grid-cols-12">
-              {/* LEFT (7 cols): Full-Height Embedded PDF Viewer */}
+              {/* LEFT (7 cols): Embedded PDF Viewer OR Live Drive 001.3 Factures Explorer */}
               <div
                 className={`${
                   mobilePane === "pdf" ? "flex" : "hidden lg:flex"
                 } min-h-[300px] flex-col border-b border-slate-200 bg-slate-100 lg:col-span-7 lg:border-r lg:border-b-0 dark:border-slate-800 dark:bg-slate-950`}
               >
-                <iframe
-                  key={currentInvoice.id}
-                  src={`${currentPdfUrl}#view=FitH`}
-                  title={`Facture ${currentInvoice.originalFilename}`}
-                  className="h-full w-full flex-1 border-0"
-                />
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2 dark:border-slate-800 dark:bg-[#111827]">
+                  <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-900">
+                    <button
+                      type="button"
+                      onClick={() => setLeftPaneMode("pdf")}
+                      className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                        leftPaneMode === "pdf"
+                          ? "bg-white text-slate-900 shadow-2xs dark:bg-slate-800 dark:text-white"
+                          : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+                      }`}
+                    >
+                      <FileText className="h-3.5 w-3.5 text-indigo-500" />
+                      PDF déposé
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="modal-toggle-drive-folder-tab"
+                      onClick={() => {
+                        setLeftPaneMode("drive");
+                        if (!driveFolder) void loadDriveInvoicesFolder();
+                      }}
+                      className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                        leftPaneMode === "drive"
+                          ? "bg-white text-indigo-700 shadow-2xs dark:bg-slate-800 dark:text-indigo-300"
+                          : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+                      }`}
+                    >
+                      <FolderOpen className="h-3.5 w-3.5 text-indigo-500" />
+                      Dossier Drive 001.3
+                      {driveFolder && (
+                        <span className="rounded-full bg-indigo-50 px-1.5 py-0.25 font-mono text-[10px] text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">
+                          {driveFolder.files.length}
+                        </span>
+                      )}
+                    </button>
+                  </div>
+
+                  {leftPaneMode === "drive" && (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={loadingDriveFolder}
+                        onClick={() => void loadDriveInvoicesFolder()}
+                        title="Rafraîchir la liste Drive"
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                      >
+                        <RefreshCw
+                          className={`h-3 w-3 ${loadingDriveFolder ? "animate-spin" : ""}`}
+                        />
+                        Rafraîchir
+                      </button>
+                      {driveFolder?.folderUrl && (
+                        <a
+                          href={driveFolder.folderUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300"
+                        >
+                          Ouvrir Drive
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {leftPaneMode === "pdf" ? (
+                  <iframe
+                    key={currentInvoice.id}
+                    src={`${currentPdfUrl}#view=FitH`}
+                    title={`Facture ${currentInvoice.originalFilename}`}
+                    className="h-full w-full flex-1 border-0"
+                  />
+                ) : (
+                  <div className="flex min-h-0 flex-1 flex-col bg-white dark:bg-[#0f172a]">
+                    <div className="border-b border-slate-200 px-3 py-2 dark:border-slate-800">
+                      <div className="relative">
+                        <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                        <input
+                          type="text"
+                          value={driveSearch}
+                          onChange={(e) => setDriveSearch(e.target.value)}
+                          placeholder="Filtrer les fichiers du dossier 001.3 Factures…"
+                          className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pr-3 pl-8 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:focus:bg-slate-900"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex-1 overflow-y-auto p-3">
+                      {loadingDriveFolder && !driveFolder ? (
+                        <p className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
+                          Chargement du dossier Drive 001.3 Factures...
+                        </p>
+                      ) : filteredDriveFiles.length === 0 ? (
+                        <div className="rounded-xl border border-dashed border-slate-200 p-8 text-center dark:border-slate-800">
+                          <FolderOpen className="mx-auto h-7 w-7 text-slate-300 dark:text-slate-600" />
+                          <p className="mt-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                            {driveSearch.trim()
+                              ? "Aucun fichier ne correspond à cette recherche."
+                              : "Aucune facture présente dans ce dossier pour le moment."}
+                          </p>
+                        </div>
+                      ) : (
+                        <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200/80 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-[#111827]">
+                          {filteredDriveFiles.map((file) => (
+                            <li
+                              key={file.id}
+                              className="flex items-center justify-between gap-2.5 px-3 py-2.5 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                            >
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <span
+                                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[10px] font-bold ${
+                                    file.isAttestation
+                                      ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                                      : "bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
+                                  }`}
+                                >
+                                  {file.isAttestation
+                                    ? "UR"
+                                    : file.sequenceNumber !== null
+                                      ? `#${file.sequenceNumber}`
+                                      : "PDF"}
+                                </span>
+                                <div className="min-w-0">
+                                  <p className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
+                                    {file.name}
+                                  </p>
+                                  <div className="mt-0.5 flex items-center gap-2 text-[10px] text-slate-500 dark:text-slate-400">
+                                    <span>
+                                      {file.isAttestation
+                                        ? "Attestation URSSAF"
+                                        : "Facture"}
+                                    </span>
+                                    {file.modifiedTime && (
+                                      <span>
+                                        · {formatDriveDate(file.modifiedTime)}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                              <a
+                                href={file.webViewLink}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:border-indigo-300 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-indigo-500/50 dark:hover:text-indigo-300"
+                              >
+                                Ouvrir
+                                <ExternalLink className="h-3 w-3" />
+                              </a>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* RIGHT (5 cols): Step 1 Form OR Step 2 Email Confirmation */}
@@ -1655,6 +1902,207 @@ export function CockpitInvoiceDropzone({
                           : "Confirmer et créer le brouillon Gmail"}
                       </button>
                     </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* STANDALONE DRIVE 001.3 FACTURES FOLDER EXPLORER + PREVIEW MODAL */}
+      {driveViewerOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          data-testid="drive-invoices-folder-modal"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              setDriveViewerOpen(false);
+            }
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-2 backdrop-blur-xs sm:p-5"
+        >
+          <div className="flex h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-[#111827]">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400">
+                  <FolderOpen className="h-4 w-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                    {driveFolder?.folderName || "001.3 Factures"} ·{" "}
+                    {project.client} ({project.codeProjet})
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {driveFolder
+                      ? `${driveFolder.files.length} fichier${driveFolder.files.length > 1 ? "s" : ""} (${
+                          driveFolder.source === "drive"
+                            ? "synchronisé en direct depuis Google Drive"
+                            : "factures validées sur le site"
+                        })`
+                      : "Chargement du contenu du dossier..."}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={loadingDriveFolder}
+                  onClick={() => void loadDriveInvoicesFolder()}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${loadingDriveFolder ? "animate-spin" : ""}`}
+                  />
+                  Rafraîchir
+                </button>
+                {driveFolder?.folderUrl && (
+                  <a
+                    href={driveFolder.folderUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                  >
+                    Ouvrir dans Google Drive
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setDriveViewerOpen(false)}
+                  aria-label="Fermer"
+                  className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="grid min-h-0 flex-1 lg:grid-cols-12">
+              {/* Left (5 cols): Live Drive files list */}
+              <div className="flex min-h-0 flex-col border-b border-slate-200 lg:col-span-5 lg:border-r lg:border-b-0 dark:border-slate-800">
+                <div className="border-b border-slate-200 p-3 dark:border-slate-800">
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      value={driveSearch}
+                      onChange={(e) => setDriveSearch(e.target.value)}
+                      placeholder="Rechercher un prestataire, numéro, date…"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 py-1.5 pr-3 pl-8 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:focus:bg-slate-900"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex-1 overflow-y-auto p-2.5">
+                  {loadingDriveFolder && !driveFolder ? (
+                    <p className="py-12 text-center text-xs text-slate-500 dark:text-slate-400">
+                      Lecture du dossier Drive 001.3 Factures...
+                    </p>
+                  ) : filteredDriveFiles.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-slate-200 p-8 text-center dark:border-slate-800">
+                      <FolderOpen className="mx-auto h-7 w-7 text-slate-300 dark:text-slate-600" />
+                      <p className="mt-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                        {driveSearch.trim()
+                          ? "Aucun fichier trouvé."
+                          : "Le dossier 001.3 Factures est vide."}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {filteredDriveFiles.map((file) => {
+                        const isSelected = selectedDriveFile?.id === file.id;
+                        return (
+                          <button
+                            key={file.id}
+                            type="button"
+                            onClick={() => setSelectedDriveFile(file)}
+                            className={`flex w-full items-center justify-between gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors ${
+                              isSelected
+                                ? "border-indigo-400 bg-indigo-50/70 dark:border-indigo-500/60 dark:bg-indigo-500/15"
+                                : "border-slate-200/70 bg-white hover:border-slate-300 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900/50 dark:hover:bg-slate-800/70"
+                            }`}
+                          >
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <span
+                                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-mono text-[10px] font-bold ${
+                                  file.isAttestation
+                                    ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                                    : "bg-indigo-50 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300"
+                                }`}
+                              >
+                                {file.isAttestation
+                                  ? "UR"
+                                  : file.sequenceNumber !== null
+                                    ? `#${file.sequenceNumber}`
+                                    : "PDF"}
+                              </span>
+                              <div className="min-w-0">
+                                <p className="truncate text-xs font-semibold text-slate-900 dark:text-white">
+                                  {file.name}
+                                </p>
+                                <p className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
+                                  {file.isAttestation
+                                    ? "Attestation URSSAF"
+                                    : "Facture"}
+                                  {file.modifiedTime
+                                    ? ` · ${formatDriveDate(file.modifiedTime)}`
+                                    : ""}
+                                </p>
+                              </div>
+                            </div>
+                            <a
+                              href={file.webViewLink}
+                              target="_blank"
+                              rel="noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              title="Ouvrir dans un nouvel onglet"
+                              className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-white hover:text-indigo-600 dark:hover:bg-slate-800 dark:hover:text-indigo-400"
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" />
+                            </a>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Right (7 cols): Live Embedded Preview of Selected Drive File */}
+              <div className="flex min-h-[280px] flex-col bg-slate-100 lg:col-span-7 dark:bg-slate-950">
+                {selectedDriveFile ? (
+                  <>
+                    <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2 text-xs dark:border-slate-800 dark:bg-[#111827]">
+                      <span className="truncate font-semibold text-slate-800 dark:text-slate-100">
+                        {selectedDriveFile.name}
+                      </span>
+                      <a
+                        href={selectedDriveFile.webViewLink}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex shrink-0 items-center gap-1 font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+                      >
+                        Ouvrir en grand
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </div>
+                    <iframe
+                      key={selectedDriveFile.id}
+                      src={selectedDriveFile.previewUrl}
+                      title={selectedDriveFile.name}
+                      className="h-full w-full flex-1 border-0"
+                    />
+                  </>
+                ) : (
+                  <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-xs text-slate-500 dark:text-slate-400">
+                    <FileText className="h-8 w-8 text-slate-300 dark:text-slate-700" />
+                    <p className="mt-2">
+                      Sélectionnez un fichier à gauche pour le prévisualiser.
+                    </p>
                   </div>
                 )}
               </div>
