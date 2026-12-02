@@ -76,7 +76,6 @@ export async function GET() {
         extDriftCount: 0,
         pendingInvoicesCount: 0,
         lateTasksCount: 0,
-        myTasksCount: 0,
       });
     }
 
@@ -120,30 +119,8 @@ export async function GET() {
     let extDriftCount = 0;
     let pendingInvoicesCount = 0;
     let lateTasksCount = 0;
-    let myTasksCount = 0;
 
     const parisToday = startOfParisTodayUtc();
-    const visibleProjectIds = projects.map((p) => p.id);
-
-    if (visibleProjectIds.length > 0) {
-      myTasksCount = await prisma.retroTask.count({
-        where: {
-          projectId: { in: visibleProjectIds },
-          status: { not: "TERMINE" },
-          ...(currentUser
-            ? {
-                OR: [
-                  { ownerUserId: currentUser.id },
-                  {
-                    ownerUserId: null,
-                    project: { ownerId: currentUser.id },
-                  },
-                ],
-              }
-            : {}),
-        },
-      });
-    }
 
     if (activeProject) {
       const [access, invoiceConflicts, drifts, pendingInvs, lateTasks] =
@@ -199,7 +176,6 @@ export async function GET() {
       extDriftCount,
       pendingInvoicesCount,
       lateTasksCount,
-      myTasksCount,
     });
   } catch (err) {
     return toErrorResponse(err);

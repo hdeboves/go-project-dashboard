@@ -6,7 +6,6 @@ import {
   AlertTriangle,
   BarChart3,
   Calendar,
-  CheckSquare,
   ChevronDown,
   Eye,
   FileSpreadsheet,
@@ -56,7 +55,6 @@ const NAV_CLIENT = [
 
 const PAGE_TITLES: Record<string, string> = {
   "/": "Cockpit Projet",
-  "/my-tasks": "Mes Tâches",
   "/projects": "Vue d'ensemble (Tous les projets)",
   "/retroplanning": "Tâches & Planning",
   "/budget": "Budget",
@@ -242,7 +240,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const activeProject = status?.activeProject ?? null;
   const settingsActive = pathname === "/settings";
   const projectsActive = pathname === "/projects";
-  const myTasksActive = pathname === "/my-tasks";
   const allConnected = Boolean(
     status?.googleConnected && status?.geminiConfigured
   );
@@ -376,44 +373,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         )}
 
-        {/* Global Level: My Tasks & All Projects Overview (ABOVE Project Switcher) */}
+        {/* Global Level: All Projects Overview (ABOVE Project Switcher) */}
         <div className="space-y-0.5 px-2.5 pb-2">
-          <Link
-            href="/my-tasks"
-            onClick={() => setMobileOpen(false)}
-            title="Mes tâches sur tous mes projets"
-            data-testid="nav-my-tasks"
-            className={`flex items-center rounded-xl px-2.5 py-2 text-[13px] transition-colors ${
-              sidebarCollapsed ? "justify-between lg:justify-center lg:px-0" : "justify-between"
-            } ${
-              myTasksActive
-                ? "bg-indigo-50 font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
-                : "font-medium text-slate-700 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white"
-            }`}
-          >
-            <span className="flex items-center gap-2.5">
-              <CheckSquare
-                className={`h-4 w-4 shrink-0 ${
-                  myTasksActive
-                    ? "text-indigo-600 dark:text-indigo-400"
-                    : "text-slate-500 dark:text-slate-400"
-                }`}
-              />
-              <span className={sidebarCollapsed ? "lg:hidden" : ""}>
-                Mes tâches
-              </span>
-            </span>
-            {(status?.myTasksCount ?? 0) > 0 && (
-              <span
-                className={`rounded-full bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300 ${
-                  sidebarCollapsed ? "lg:hidden" : ""
-                }`}
-              >
-                {status?.myTasksCount}
-              </span>
-            )}
-          </Link>
-
           <Link
             href="/projects"
             onClick={() => setMobileOpen(false)}
@@ -727,7 +688,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
               {activeProject &&
                 pathname !== "/projects" &&
-                pathname !== "/my-tasks" &&
                 pathname !== "/settings" &&
                 pathname !== "/team" &&
                 pathname !== "/profile" && (

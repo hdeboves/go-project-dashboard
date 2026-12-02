@@ -20,6 +20,7 @@ import {
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useShell } from "@/components/ShellContext";
 import {
   GanttBoard,
   type RetroTaskView,
@@ -54,8 +55,10 @@ type AsanaTab = "list" | "kanban" | "timeline" | "ai" | "history" | "template";
 
 export function RetroplanningWorkspace() {
   const searchParams = useSearchParams();
+  const { status: shellStatus } = useShell();
   const queryProjectId = searchParams.get("projectId");
   const queryTab = searchParams.get("tab");
+  const queryOnlyMine = searchParams.get("mine") === "1";
   const initialTab: AsanaTab =
     queryTab === "kanban" ||
     queryTab === "timeline" ||
@@ -346,6 +349,7 @@ export function RetroplanningWorkspace() {
     etape: string;
     tache: string;
     owner?: string;
+    ownerUserId?: string | null;
     startDate?: string;
     endDate?: string;
     status: string;
@@ -1118,9 +1122,11 @@ export function RetroplanningWorkspace() {
             activeTab === "kanban" ||
             activeTab === "timeline") && (
             <GanttBoard
-              key={`gantt-${projectId}`}
+              key={`gantt-${projectId}-${queryOnlyMine ? "mine" : "all"}`}
               viewMode={activeTab}
               tasks={tasks}
+              currentUser={shellStatus?.currentUser ?? null}
+              initialOnlyMine={queryOnlyMine}
               onCreateTask={handleCreateTask}
               onUpdateTask={handleUpdateTask}
               onDeleteTask={handleDeleteTask}

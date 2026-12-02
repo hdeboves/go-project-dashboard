@@ -45,9 +45,9 @@ interface CommandPaletteProps {
 
 const QUICK_ACTIONS = [
   {
-    href: "/my-tasks",
-    label: "Voir mes tâches du jour",
-    hint: "Priorités multi-projets",
+    href: "/retroplanning?mine=1",
+    label: "Voir mes tâches",
+    hint: "Tâches & Planning filtré sur mes tâches",
     icon: CheckSquare,
     tone: "text-indigo-600 dark:text-indigo-400",
   },
@@ -103,12 +103,6 @@ const QUICK_ACTIONS = [
 ];
 
 const NAV_COMMANDS = [
-  {
-    href: "/my-tasks",
-    label: "Mes Tâches (Multi-projets)",
-    hint: "Toutes mes priorités, retards & échéances",
-    icon: CheckSquare,
-  },
   {
     href: "/projects",
     label: "Vue d'ensemble (Tous les projets)",

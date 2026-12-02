@@ -42,7 +42,6 @@ export interface ShellStatus {
   extDriftCount: number;
   pendingInvoicesCount?: number;
   lateTasksCount?: number;
-  myTasksCount?: number;
 }
 
 export interface ShellContextValue {
