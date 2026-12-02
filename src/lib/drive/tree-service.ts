@@ -155,6 +155,29 @@ async function ensureFolderInParent(
   );
   if (found) return found;
 
+  // Backward-compatible migration: if a legacy "00X..." folder already exists, rename it in-place to "0X..." instead of creating a duplicate
+  if (/^0[1-9]\./.test(folderName)) {
+    const legacyName = `0${folderName}`;
+    const legacyFound = siblings.find(
+      (f) =>
+        f.name === legacyName &&
+        f.mimeType === "application/vnd.google-apps.folder" &&
+        !f.trashed
+    );
+    if (legacyFound) {
+      try {
+        const renamed = await drive.updateFile({
+          fileId: legacyFound.id,
+          name: folderName,
+        });
+        legacyFound.name = renamed.name;
+        return renamed;
+      } catch {
+        return legacyFound;
+      }
+    }
+  }
+
   const created = await drive.createFolder({
     name: folderName,
     parentId: parentDriveId,

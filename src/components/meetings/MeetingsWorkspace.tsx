@@ -242,7 +242,7 @@ export function MeetingsWorkspace() {
       }
       showToast(
         json.savedToDrive
-          ? "CR Krisp enregistré dans Drive (002.3) + notification envoyée !"
+          ? "CR Krisp enregistré dans Drive (02.3) + notification envoyée !"
           : "CR Krisp créé dans le hub + notification envoyée !"
       );
       await loadData();
@@ -290,7 +290,7 @@ export function MeetingsWorkspace() {
       }
       showToast(
         json.savedToDrive
-          ? "Compte rendu créé dans Drive (002.3) !"
+          ? "Compte rendu créé dans Drive (02.3) !"
           : "Compte rendu enregistré dans le hub !"
       );
       setFormTitle("");
@@ -406,7 +406,7 @@ export function MeetingsWorkspace() {
             </h1>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
               <Mic className="h-3 w-3" />
-              Auto-classement Drive 002.3 + notif
+              Auto-classement Drive 02.3 + notif
             </span>
           </div>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
@@ -423,7 +423,7 @@ export function MeetingsWorkspace() {
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-[#111827] dark:text-slate-200 dark:hover:bg-slate-800/70"
             >
               <FolderOpen className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
-              Dossier 002.3
+              Dossier 02.3
               <ExternalLink className="h-3 w-3 text-slate-400" />
             </a>
           )}
@@ -463,7 +463,7 @@ export function MeetingsWorkspace() {
               </h2>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                 Dès qu&apos;une réunion se termine sur Krisp, le résumé est
-                converti en Google Doc dans <strong>002.3 Comptes Rendus</strong>{" "}
+                converti en Google Doc dans <strong>02.3 Comptes Rendus</strong>{" "}
                 et déclenche une notification dans la cloche.
               </p>
             </div>
@@ -508,7 +508,7 @@ export function MeetingsWorkspace() {
               <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
                 Mentionnez le <strong>client</strong>, le <strong>jeu</strong> ou
                 le <strong>CP</strong> dans le titre Krisp : le Google Doc est
-                rangé dans <code className="font-mono">002.3</code> et notifié.
+                rangé dans <code className="font-mono">02.3</code> et notifié.
               </p>
               <button
                 type="button"
@@ -535,7 +535,7 @@ export function MeetingsWorkspace() {
         >
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
-              Importer un compte rendu Krisp dans Drive (002.3)
+              Importer un compte rendu Krisp dans Drive (02.3)
             </h2>
             <button
               type="button"
@@ -656,7 +656,7 @@ export function MeetingsWorkspace() {
           <p className="mx-auto mt-1 max-w-md text-xs text-slate-500 dark:text-slate-400">
             Reliez votre webhook Krisp ou importez directement vos notes de
             réunion : chaque CR est classé dans le dossier Drive{" "}
-            <strong>002.3 Comptes Rendus</strong>.
+            <strong>02.3 Comptes Rendus</strong>.
           </p>
           <div className="mt-5 flex flex-wrap justify-center gap-2.5">
             <button
@@ -771,7 +771,7 @@ export function MeetingsWorkspace() {
                     >
                       <FileText className="h-3 w-3" />
                       {selectedMeeting.status === "SAVED_TO_DRIVE"
-                        ? "Classé dans Drive (002.3)"
+                        ? "Classé dans Drive (02.3)"
                         : "Enregistré dans le hub"}
                     </span>
                     <span className="inline-flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">

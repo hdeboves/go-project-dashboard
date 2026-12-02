@@ -322,11 +322,11 @@ export default function DrivePage() {
             </h1>
             <span
               data-testid="retroplanning-lock-banner"
-              title="Votre rétroplanning de travail (002.1) reste toujours privé côté agence. Utilisez « Export PDF planning » pour partager une version figée au client."
+              title="Votre rétroplanning de travail (02.1) reste toujours privé côté agence. Utilisez « Export PDF planning » pour partager une version figée au client."
               className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200/80 bg-indigo-50/70 px-2.5 py-0.5 text-[11px] font-medium text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300"
             >
               <Lock className="h-3 w-3" />
-              Planning interne (002.1) · PDF manuel
+              Planning interne (02.1) · PDF manuel
             </span>
             {driftCount > 0 && (
               <button

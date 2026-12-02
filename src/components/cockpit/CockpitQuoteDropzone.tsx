@@ -404,7 +404,7 @@ export function CockpitQuoteDropzone({
 
       showToast(
         json.uploadedToDrive
-          ? `Devis ${json.driveFilename ?? driveFilenamePreview} déposé dans Google Drive (001.2 Devis) !`
+          ? `Devis ${json.driveFilename ?? driveFilenamePreview} déposé dans Google Drive (01.2 Devis) !`
           : `Devis ${quoteNumber} enregistré (PDF conservé, Drive non connecté).`
       );
       window.dispatchEvent(new CustomEvent("go:shell-refresh"));
@@ -507,7 +507,7 @@ export function CockpitQuoteDropzone({
               </p>
               <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
                 {analyzeStatus ??
-                  "Glisser-déposer ou cliquer · synchro auto Drive (001.2 Devis)"}
+                  "Glisser-déposer ou cliquer · synchro auto Drive (01.2 Devis)"}
               </p>
             </div>
           </div>
@@ -945,7 +945,7 @@ export function CockpitQuoteDropzone({
                           <p className="mt-0.5 text-[11px] opacity-90">
                             {vigilanceAttached
                               ? `Attestation prête pour Drive : ${vigilanceName ?? "OK"}`
-                              : "Rappel obligatoire : joignez l'attestation de vigilance URSSAF du prestataire (déposée dans 001.2 Devis + Coffre URSSAF)."}
+                              : "Rappel obligatoire : joignez l'attestation de vigilance URSSAF du prestataire (déposée dans 01.2 Devis + Coffre URSSAF)."}
                           </p>
                         </div>
                       </div>
@@ -997,7 +997,7 @@ export function CockpitQuoteDropzone({
                   {/* Drive Nomenclature Preview */}
                   <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/50 px-3 py-2 text-[11px] text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
                     <span className="font-semibold">
-                      Fichier déposé Drive (001.2 Devis) :{" "}
+                      Fichier déposé Drive (01.2 Devis) :{" "}
                     </span>
                     <code className="break-all font-mono">
                       {driveFilenamePreview}

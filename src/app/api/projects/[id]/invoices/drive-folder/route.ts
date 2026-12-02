@@ -92,7 +92,7 @@ export async function GET(
         return NextResponse.json({
           source: "drive" as const,
           folderId: folder0013.driveFileId,
-          folderName: folder0013.name || "001.3 Factures",
+          folderName: folder0013.name || "01.3 Factures",
           folderUrl: `https://drive.google.com/drive/folders/${folder0013.driveFileId}`,
           files,
         });

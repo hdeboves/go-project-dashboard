@@ -989,7 +989,7 @@ export function CockpitInvoiceDropzone({
             </button>
           ) : (
             <span className="text-[11px] text-slate-500 dark:text-slate-400">
-              Dossier 001.3 Factures
+              Dossier 01.3 Factures
             </span>
           )}
           <button
@@ -1175,7 +1175,7 @@ export function CockpitInvoiceDropzone({
                       }`}
                     >
                       <FolderOpen className="h-3.5 w-3.5 text-indigo-500" />
-                      Dossier Drive 001.3
+                      Dossier Drive 01.3
                       {driveFolder && (
                         <span className="rounded-full bg-indigo-50 px-1.5 py-0.25 font-mono text-[10px] text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">
                           {driveFolder.files.length}
@@ -1229,7 +1229,7 @@ export function CockpitInvoiceDropzone({
                           type="text"
                           value={driveSearch}
                           onChange={(e) => setDriveSearch(e.target.value)}
-                          placeholder="Filtrer les fichiers du dossier 001.3 Factures…"
+                          placeholder="Filtrer les fichiers du dossier 01.3 Factures…"
                           className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pr-3 pl-8 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:focus:bg-slate-900"
                         />
                       </div>
@@ -1238,7 +1238,7 @@ export function CockpitInvoiceDropzone({
                     <div className="flex-1 overflow-y-auto p-3">
                       {loadingDriveFolder && !driveFolder ? (
                         <p className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
-                          Chargement du dossier Drive 001.3 Factures...
+                          Chargement du dossier Drive 01.3 Factures...
                         </p>
                       ) : filteredDriveFiles.length === 0 ? (
                         <div className="rounded-xl border border-dashed border-slate-200 p-8 text-center dark:border-slate-800">
@@ -1612,7 +1612,7 @@ export function CockpitInvoiceDropzone({
                             <p className="mt-0.5 text-[11px] opacity-90">
                               {vigilanceAttached
                                 ? `Attestation jointe dans Drive : ${vigilanceName ?? "OK"}`
-                                : "Rappel obligatoire : joignez l'attestation de vigilance du prestataire dans les fichiers Google Drive (001.3 Factures)."}
+                                : "Rappel obligatoire : joignez l'attestation de vigilance du prestataire dans les fichiers Google Drive (01.3 Factures)."}
                             </p>
                           </div>
                         </div>
@@ -1932,7 +1932,7 @@ export function CockpitInvoiceDropzone({
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                    {driveFolder?.folderName || "001.3 Factures"} ·{" "}
+                    {driveFolder?.folderName || "01.3 Factures"} ·{" "}
                     {project.client} ({project.codeProjet})
                   </h3>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -2000,7 +2000,7 @@ export function CockpitInvoiceDropzone({
                 <div className="flex-1 overflow-y-auto p-2.5">
                   {loadingDriveFolder && !driveFolder ? (
                     <p className="py-12 text-center text-xs text-slate-500 dark:text-slate-400">
-                      Lecture du dossier Drive 001.3 Factures...
+                      Lecture du dossier Drive 01.3 Factures...
                     </p>
                   ) : filteredDriveFiles.length === 0 ? (
                     <div className="rounded-xl border border-dashed border-slate-200 p-8 text-center dark:border-slate-800">
@@ -2008,7 +2008,7 @@ export function CockpitInvoiceDropzone({
                       <p className="mt-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
                         {driveSearch.trim()
                           ? "Aucun fichier trouvé."
-                          : "Le dossier 001.3 Factures est vide."}
+                          : "Le dossier 01.3 Factures est vide."}
                       </p>
                     </div>
                   ) : (
