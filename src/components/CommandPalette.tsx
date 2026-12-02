@@ -61,14 +61,14 @@ const QUICK_ACTIONS = [
   {
     href: "/",
     label: "Déposer un devis PDF",
-    hint: "Cockpit · synchro Drive 01.2",
+    hint: "Fiche projet · synchro Drive 01.2",
     icon: FileSpreadsheet,
     tone: "text-indigo-600 dark:text-indigo-400",
   },
   {
     href: "/",
     label: "Déposer une facture PDF",
-    hint: "Cockpit · Pennylane & Drive 01.3",
+    hint: "Fiche projet · Pennylane & Drive 01.3",
     icon: Receipt,
     tone: "text-indigo-600 dark:text-indigo-400",
   },
@@ -111,8 +111,8 @@ const NAV_COMMANDS = [
   },
   {
     href: "/",
-    label: "Cockpit Projet",
-    hint: "Vue synthétique & priorités du projet actif",
+    label: "Fiche projet",
+    hint: "Synthèse, brief, livrables, KPIs & priorités",
     icon: Home,
   },
   {

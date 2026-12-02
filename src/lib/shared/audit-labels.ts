@@ -2,6 +2,7 @@ import { formatEur } from "@/lib/shared/format";
 
 const ACTION_LABELS: Record<string, string> = {
   PROJECT_CREATED: "Projet créé",
+  PROJECT_FICHE_UPDATED: "Fiche projet mise à jour",
   PROJECT_ARCHIVED: "Projet archivé",
   PROJECT_UNARCHIVED: "Projet restauré",
   PROJECT_MEMBER_ADDED: "Accès partagé",
@@ -62,6 +63,12 @@ export function formatAuditDetailsFr(
     parsed = raw as Record<string, unknown>;
   } catch {
     return detailsJson;
+  }
+
+  if (action === "PROJECT_FICHE_UPDATED") {
+    return typeof parsed.summary === "string" && parsed.summary.trim()
+      ? parsed.summary.trim()
+      : "Fiche projet mise à jour";
   }
 
   if (action === "USER_ROLE_UPDATED") {

@@ -103,6 +103,7 @@ model Project {
   calendarId                String?
   brandKitJson              String    @default("{}")
   talentsJson               String    @default("[]")
+  ficheJson                 String    @default("{}")
   createdAt                 DateTime  @default(now())
   updatedAt                 DateTime  @updatedAt
 

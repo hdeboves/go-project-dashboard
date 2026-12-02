@@ -29,6 +29,10 @@ import {
   CockpitTaskCreator,
   type CockpitTeamUserOption,
 } from "@/components/cockpit/CockpitTaskModal";
+import {
+  ProjectFicheCard,
+  type SuggestedDeliverableOption,
+} from "@/components/cockpit/ProjectFicheCard";
 import { Studio3DDiorama } from "@/components/cockpit/Studio3DDiorama";
 import { UpcomingTasksCard } from "@/components/cockpit/UpcomingTasksCard";
 import {
@@ -38,6 +42,7 @@ import {
 } from "@/lib/auth/session";
 import { decryptSecret } from "@/lib/crypto";
 import { prisma } from "@/lib/prisma";
+import { parseProjectFiche } from "@/lib/projects/fiche";
 import { formatAuditActionFr } from "@/lib/shared/audit-labels";
 import { startOfParisTodayUtc } from "@/lib/shared/dates";
 import {
@@ -116,7 +121,7 @@ export default async function CommandCenterPage({
     prisma.auditLog.findMany({
       where: activeProject ? { projectId: activeProject.id } : undefined,
       orderBy: { createdAt: "desc" },
-      take: 4,
+      take: 8,
     }),
   ]);
 
@@ -156,6 +161,10 @@ export default async function CommandCenterPage({
   let cockpitPendingInvoices: CockpitInvoiceItem[] = [];
   let cockpitTaskPhases: string[] = [];
   let cockpitTeamUsers: CockpitTeamUserOption[] = [];
+  let derivedStartDate = "";
+  let derivedEndDate = "";
+  let suggestedDeliverables: SuggestedDeliverableOption[] = [];
+  let canEditFiche = true;
 
   if (activeProject) {
     const [
@@ -170,6 +179,10 @@ export default async function CommandCenterPage({
       nextTasks,
       phaseRows,
       teamUserRows,
+      dateBounds,
+      milestoneRows,
+      extDriveNodes,
+      membershipRow,
     ] = await Promise.all([
       prisma.budgetLine.findMany({
         where: { projectId: activeProject.id },
@@ -264,6 +277,42 @@ export default async function CommandCenterPage({
         select: { id: true, name: true, email: true },
         orderBy: { name: "asc" },
       }),
+      prisma.retroTask.aggregate({
+        where: { projectId: activeProject.id },
+        _min: { startDate: true },
+        _max: { endDate: true },
+      }),
+      prisma.retroTask.findMany({
+        where: { projectId: activeProject.id, isMilestone: true },
+        orderBy: [{ endDate: "asc" }, { createdAt: "asc" }],
+        take: 12,
+        select: { tache: true, phase: true, status: true },
+      }),
+      prisma.driveNode.findMany({
+        where: {
+          projectId: activeProject.id,
+          isExtEligible: true,
+          isFolder: true,
+        },
+        orderBy: { code: "asc" },
+        take: 20,
+        select: {
+          code: true,
+          name: true,
+          syncStatus: { select: { validationStatus: true } },
+        },
+      }),
+      currentUser
+        ? prisma.projectMember.findUnique({
+            where: {
+              projectId_userId: {
+                projectId: activeProject.id,
+                userId: currentUser.id,
+              },
+            },
+            select: { role: true },
+          })
+        : Promise.resolve(null),
     ]);
 
     budgetSoldHt = budgetLines.reduce((s, l) => s + l.saleTotalHt, 0);
@@ -295,6 +344,35 @@ export default async function CommandCenterPage({
       .map((r) => r.phase.trim())
       .filter((p) => p.length > 0);
     cockpitTeamUsers = teamUserRows;
+    derivedStartDate = dateBounds._min.startDate
+      ? dateBounds._min.startDate.toISOString().slice(0, 10)
+      : "";
+    derivedEndDate = dateBounds._max.endDate
+      ? dateBounds._max.endDate.toISOString().slice(0, 10)
+      : "";
+    suggestedDeliverables = [
+      ...milestoneRows.map((m) => ({
+        title: m.tache,
+        category: m.phase || "Jalon",
+        validated: m.status === "TERMINE",
+      })),
+      ...extDriveNodes
+        .filter((n) => n.code.split(".").length <= 2)
+        .map((n) => ({
+          title: n.name.replace(/^0?[1-9](?:\.\d+)?\.?\s*/, "").trim() || n.name,
+          category: "Livrable Drive",
+          validated: n.syncStatus?.validationStatus === "VALIDE_CLIENT",
+        })),
+    ];
+    if (
+      currentUser &&
+      currentUser.role !== "ADMIN" &&
+      activeProject.ownerId &&
+      activeProject.ownerId !== currentUser.id &&
+      membershipRow?.role === "VIEWER"
+    ) {
+      canEditFiche = false;
+    }
   }
 
   const budgetPct =
@@ -472,6 +550,30 @@ export default async function CommandCenterPage({
             Terminer la configuration
           </Link>
         </section>
+      )}
+
+      {/* 1B. FICHE PROJET (FORMAT RÉDUIT / FORMAT COMPLET) */}
+      {activeProject && (
+        <ProjectFicheCard
+          key={`fiche-${activeProject.id}`}
+          projectId={activeProject.id}
+          codeProjet={activeProject.codeProjet}
+          budgetSoldHt={budgetSoldHt}
+          initialFiche={parseProjectFiche(activeProject.ficheJson, {
+            clientName: activeProject.client,
+            derivedStartDate,
+            derivedEndDate,
+          })}
+          initialAuditLogs={recentLogs.map((l) => ({
+            id: l.id,
+            actor: l.actor,
+            action: l.action,
+            detailsJson: l.detailsJson,
+            createdAt: l.createdAt.toISOString(),
+          }))}
+          suggestedDeliverables={suggestedDeliverables}
+          canEdit={canEditFiche}
+        />
       )}
 
       {/* 2. EXECUTIVE BENTO KPI STRIP (3 elevated studio metric cards) */}

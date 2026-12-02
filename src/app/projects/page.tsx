@@ -1850,7 +1850,7 @@ export default function ProjectsPage() {
                       onClick={() => void handleOpenProject(p.id, "/")}
                       className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
                     >
-                      Ouvrir le cockpit
+                      Ouvrir la fiche projet
                       <ArrowRight className="h-3.5 w-3.5" />
                     </button>
                   </div>

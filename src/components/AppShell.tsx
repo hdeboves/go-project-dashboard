@@ -40,7 +40,7 @@ import { ToastContainer } from "@/components/ToastContainer";
 import { showToast } from "@/lib/toast";
 
 const NAV_PRIMARY = [
-  { href: "/", label: "Cockpit Projet", icon: Home },
+  { href: "/", label: "Fiche projet", icon: Home },
   { href: "/retroplanning", label: "Tâches & Planning", icon: GanttChartSquare },
   { href: "/budget", label: "Budget", icon: FileSpreadsheet },
   { href: "/drive", label: "Fichiers Drive", icon: FolderGit2 },
@@ -54,7 +54,7 @@ const NAV_CLIENT = [
 ] as const;
 
 const PAGE_TITLES: Record<string, string> = {
-  "/": "Cockpit Projet",
+  "/": "Fiche projet",
   "/projects": "Vue d'ensemble (Tous les projets)",
   "/retroplanning": "Tâches & Planning",
   "/budget": "Budget",
