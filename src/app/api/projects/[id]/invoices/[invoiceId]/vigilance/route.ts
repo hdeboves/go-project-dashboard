@@ -110,28 +110,32 @@ export async function POST(
     const today = getParisTodayIso();
     const targetFilename = `AttestationVigilance_${safeCp}_${safePresta}_${today}${ext}`;
 
-    // Upload directly into Drive folder 001.3 Factures if Google Workspace is connected
+    // Upload directly into Drive folder 001.3 Factures ONLY when the project has Drive provisioned
     let driveFileId: string | null = null;
     let uploadedToDrive = false;
-    try {
-      const { getGoogleGateway } = getServices();
-      const gateway = await getGoogleGateway(id);
-      const folder0013 = await ensureProjectFolderNode(
-        prisma,
-        gateway,
-        id,
-        "001.3"
-      );
-      const uploaded = await gateway.drive.createFile({
-        name: targetFilename,
-        parentId: folder0013.driveFileId,
-        mimeType: fileEntry.type || "application/pdf",
-        body: buf,
-      });
-      driveFileId = uploaded.id;
-      uploadedToDrive = true;
-    } catch {
-      // Google not connected yet — persist durably in PostgreSQL Bytes column until validation
+    if (project.driveInternalRootId) {
+      try {
+        const { getGoogleGateway } = getServices();
+        const gateway = await getGoogleGateway(id);
+        const folder0013 = await ensureProjectFolderNode(
+          prisma,
+          gateway,
+          id,
+          "001.3"
+        );
+        const uploaded = await gateway.drive.createFile({
+          name: targetFilename,
+          parentId: folder0013.driveFileId,
+          mimeType: fileEntry.type || "application/pdf",
+          body: buf,
+        });
+        driveFileId = uploaded.id;
+        uploadedToDrive = true;
+      } catch {
+        // Google not connected yet — persist durably in PostgreSQL Bytes column until validation
+        driveFileId = "DB_STAGED";
+      }
+    } else {
       driveFileId = "DB_STAGED";
     }
 

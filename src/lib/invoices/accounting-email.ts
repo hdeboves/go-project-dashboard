@@ -79,7 +79,7 @@ export function buildAccountingEmailSubject(params: {
  * Exact user-requested body template:
  * Hello,
  *
- * Vous trouverez en pièce jointe la facture de [nom du prestataire] pour le [code projet]
+ * Vous trouverez en pièce jointe la facture de [nom du prestataire] pour le code projet [code projet]
  *
  * Merci
  */
@@ -88,12 +88,17 @@ export function buildAccountingEmailBody(params: {
   vendorName: string;
 }): string {
   const codes = normalizeProjectCodesList(params.projectCodes);
-  const codesLabel = codes.length > 0 ? codes.join(" / ") : "projet";
   const vendor = params.vendorName.trim() || "Prestataire";
+  const projectRef =
+    codes.length > 1
+      ? `les codes projet ${codes.join(" / ")}`
+      : codes.length === 1
+        ? `le code projet ${codes[0]}`
+        : "le code projet";
   return [
     "Hello,",
     "",
-    `Vous trouverez en pièce jointe la facture de ${vendor} pour le ${codesLabel}`,
+    `Vous trouverez en pièce jointe la facture de ${vendor} pour ${projectRef}`,
     "",
     "Merci",
   ].join("\n");

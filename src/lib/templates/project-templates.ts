@@ -717,8 +717,20 @@ export async function seedBlankBudgetForProject(
   return { createdCount: templateLines.length, category };
 }
 
+export const RETRO_PHASE_STAGES = [
+  "1. Cadrage & Kick-off",
+  "2. Pré-production",
+  "3. Production",
+  "4. Recette & Validation",
+  "5. Lancement & Activation",
+  "6. Clôture & Bilan",
+] as const;
+
 /**
  * Seeds blank retroplanning tasks (same tasks, NO dates) for a project.
+ * Supports starting mid-project via `startPhaseIndex` (0..6):
+ * - priorPhasesMode === "MARK_DONE" (default): earlier phases are seeded as TERMINE
+ * - priorPhasesMode === "SKIP": earlier phases are omitted
  */
 export async function seedBlankRetroForProject(
   prisma: PrismaClient,
@@ -727,15 +739,45 @@ export async function seedBlankRetroForProject(
     replaceExisting?: boolean;
     append?: boolean;
     category?: string | null;
+    startPhaseIndex?: number;
+    priorPhasesMode?: "MARK_DONE" | "SKIP";
   } = {}
-): Promise<{ createdCount: number }> {
+): Promise<{ createdCount: number; doneCount: number }> {
   const templateTasks = await getRetroTemplateTasks(prisma, options.category);
 
   const existingCount = await prisma.retroTask.count({
     where: { projectId },
   });
   if (existingCount > 0 && !options.replaceExisting && !options.append) {
-    return { createdCount: 0 };
+    return { createdCount: 0, doneCount: 0 };
+  }
+
+  const startPhaseIndex = Math.max(0, options.startPhaseIndex ?? 0);
+  const priorMode = options.priorPhasesMode ?? "MARK_DONE";
+
+  // Determine ordered phase indices from the template
+  const orderedPhases: string[] = [];
+  for (const t of templateTasks) {
+    if (!orderedPhases.includes(t.phase)) {
+      orderedPhases.push(t.phase);
+    }
+  }
+
+  const tasksWithStatus: Array<{
+    task: BlankRetroTemplateTask;
+    status: "A_FAIRE" | "TERMINE";
+  }> = [];
+
+  for (const t of templateTasks) {
+    const phaseIdx = orderedPhases.indexOf(t.phase);
+    const isPriorPhase = phaseIdx >= 0 && phaseIdx < startPhaseIndex;
+    if (isPriorPhase && priorMode === "SKIP") {
+      continue;
+    }
+    tasksWithStatus.push({
+      task: t,
+      status: isPriorPhase ? "TERMINE" : "A_FAIRE",
+    });
   }
 
   const startRowIndex = options.append && !options.replaceExisting
@@ -746,9 +788,9 @@ export async function seedBlankRetroForProject(
     if (options.replaceExisting && existingCount > 0) {
       await tx.retroTask.deleteMany({ where: { projectId } });
     }
-    if (templateTasks.length > 0) {
+    if (tasksWithStatus.length > 0) {
       await tx.retroTask.createMany({
-        data: templateTasks.map((t, i) => ({
+        data: tasksWithStatus.map(({ task: t, status }, i) => ({
           projectId,
           phase: t.phase,
           etape: t.etape,
@@ -756,7 +798,7 @@ export async function seedBlankRetroForProject(
           owner: null,
           startDate: null,
           endDate: null,
-          status: "A_FAIRE",
+          status,
           sheetRowIndex: startRowIndex + i,
           isMilestone: Boolean(t.isMilestone),
           milestoneType: t.milestoneType ?? null,
@@ -765,5 +807,6 @@ export async function seedBlankRetroForProject(
     }
   });
 
-  return { createdCount: templateTasks.length };
+  const doneCount = tasksWithStatus.filter((x) => x.status === "TERMINE").length;
+  return { createdCount: tasksWithStatus.length, doneCount };
 }

@@ -3,6 +3,7 @@
 import {
   AlertTriangle,
   CalendarClock,
+  CheckCircle2,
   ChevronDown,
   Download,
   ExternalLink,
@@ -96,6 +97,12 @@ export function RetroplanningWorkspace() {
   const [exportingSheet, setExportingSheet] = useState(false);
   const [applyingTemplate, setApplyingTemplate] = useState(false);
   const [dateToolsOpen, setDateToolsOpen] = useState(false);
+  const [calibrateOpen, setCalibrateOpen] = useState(false);
+  const [calibratePhase, setCalibratePhase] = useState("");
+  const [calibratePriorMode, setCalibratePriorMode] = useState<
+    "MARK_DONE" | "DELETE"
+  >("MARK_DONE");
+  const [calibrating, setCalibrating] = useState(false);
   const [anchorDate, setAnchorDate] = useState(() =>
     new Date().toISOString().slice(0, 10)
   );
@@ -405,6 +412,91 @@ export function RetroplanningWorkspace() {
     }
   }
 
+  async function handleCalibratePhase() {
+    if (!projectId || !calibratePhase) return;
+    setCalibrating(true);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/projects/${projectId}/retroplanning`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "CALIBRATE_PHASE",
+          currentPhase: calibratePhase,
+          priorMode: calibratePriorMode,
+        }),
+      });
+      const json = (await res.json()) as {
+        affectedCount?: number;
+        priorPhasesCount?: number;
+        error?: string;
+        code?: string;
+      };
+      if (!res.ok) {
+        handleApiError(res.status, json);
+        return;
+      }
+      const count = json.affectedCount ?? 0;
+      const msg =
+        calibratePriorMode === "DELETE"
+          ? `${count} tâche(s) des phases précédentes supprimée(s).`
+          : `${count} tâche(s) des phases précédentes marquée(s) « Terminé » et repliée(s).`;
+      showToast(msg);
+      setCalibrateOpen(false);
+      await loadAll(false);
+      window.dispatchEvent(new CustomEvent("go:shell-refresh"));
+    } finally {
+      setCalibrating(false);
+    }
+  }
+
+  async function handleCompletePhase(phaseName: string) {
+    if (!projectId) return;
+    setFeedback(null);
+    const res = await fetch(`/api/projects/${projectId}/retroplanning`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "COMPLETE_PHASE", phase: phaseName }),
+    });
+    const json = (await res.json()) as {
+      updatedCount?: number;
+      error?: string;
+      code?: string;
+    };
+    if (!res.ok) {
+      handleApiError(res.status, json);
+      return;
+    }
+    showToast(`Phase « ${phaseName} » marquée terminée (${json.updatedCount ?? 0} tâche(s)).`);
+    await loadAll(false);
+    window.dispatchEvent(new CustomEvent("go:shell-refresh"));
+  }
+
+  async function handleDeletePhase(phaseName: string) {
+    if (!projectId) return;
+    setFeedback(null);
+    const res = await fetch(`/api/projects/${projectId}/retroplanning`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "DELETE_PHASE", phase: phaseName }),
+    });
+    const json = (await res.json()) as {
+      deletedCount?: number;
+      error?: string;
+      code?: string;
+    };
+    if (!res.ok) {
+      handleApiError(res.status, json);
+      return;
+    }
+    showToast(
+      `Phase « ${phaseName} » supprimée (${json.deletedCount ?? 0} tâche(s)).`,
+      "info"
+    );
+    await loadAll(false);
+    window.dispatchEvent(new CustomEvent("go:shell-refresh"));
+  }
+
   async function handleRunVeille() {
     if (!projectId) return;
     setRunningVeille(true);
@@ -541,6 +633,12 @@ export function RetroplanningWorkspace() {
     (p) => p.status === "PENDING"
   ).length;
   const doneCount = tasks.filter((t) => t.status === "TERMINE").length;
+  const orderedPhases: string[] = [];
+  for (const t of tasks) {
+    if (t.phase && !orderedPhases.includes(t.phase)) {
+      orderedPhases.push(t.phase);
+    }
+  }
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -572,6 +670,32 @@ export function RetroplanningWorkspace() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={!projectId || orderedPhases.length === 0}
+            onClick={() => {
+              setCalibrateOpen((v) => {
+                const next = !v;
+                if (next && !calibratePhase && orderedPhases.length > 0) {
+                  setCalibratePhase(
+                    orderedPhases[Math.min(2, orderedPhases.length - 1)]
+                  );
+                }
+                return next;
+              });
+            }}
+            data-testid="calibrate-progress-btn"
+            title="Pour un projet déjà en cours : marquer automatiquement les phases précédentes comme terminées (ou les supprimer)"
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold shadow-2xs transition-colors disabled:opacity-50 ${
+              calibrateOpen
+                ? "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300"
+                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            }`}
+          >
+            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+            Calibrer l&apos;avancement
+          </button>
+
           <button
             type="button"
             disabled={!projectId}
@@ -683,6 +807,81 @@ export function RetroplanningWorkspace() {
           </div>
         </div>
       </div>
+
+      {/* Phase Calibration Bar (for projects already underway or near completion) */}
+      {calibrateOpen && orderedPhases.length > 0 && (
+        <section
+          data-testid="calibrate-progress-panel"
+          className="space-y-3 rounded-2xl border border-emerald-200/80 bg-emerald-50/50 p-4 text-xs dark:border-emerald-500/30 dark:bg-emerald-950/20"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="font-semibold text-slate-900 dark:text-white">
+                Projet déjà en cours ? Positionnez la phase actuelle
+              </p>
+              <p className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-300">
+                Toutes les tâches des phases antérieures seront automatiquement
+                marquées « Terminé » et repliées (ou supprimées).
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex items-center gap-2 font-medium text-slate-700 dark:text-slate-200">
+              <span>Phase actuelle :</span>
+              <select
+                value={calibratePhase}
+                onChange={(e) => setCalibratePhase(e.target.value)}
+                data-testid="calibrate-phase-select"
+                className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+              >
+                {orderedPhases.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+                <option value="__ALL_DONE__">
+                  Projet terminé (marquer toutes les phases)
+                </option>
+              </select>
+            </label>
+
+            <div className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-900">
+              <button
+                type="button"
+                onClick={() => setCalibratePriorMode("MARK_DONE")}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  calibratePriorMode === "MARK_DONE"
+                    ? "bg-emerald-600 text-white"
+                    : "text-slate-600 hover:text-slate-900 dark:text-slate-300"
+                }`}
+              >
+                Marquer « Terminé »
+              </button>
+              <button
+                type="button"
+                onClick={() => setCalibratePriorMode("DELETE")}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  calibratePriorMode === "DELETE"
+                    ? "bg-rose-600 text-white"
+                    : "text-slate-600 hover:text-slate-900 dark:text-slate-300"
+                }`}
+              >
+                Supprimer
+              </button>
+            </div>
+
+            <button
+              type="button"
+              disabled={calibrating || !calibratePhase}
+              onClick={() => void handleCalibratePhase()}
+              data-testid="calibrate-apply-btn"
+              className="rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+            >
+              {calibrating ? "Application..." : "Appliquer"}
+            </button>
+          </div>
+        </section>
+      )}
 
       {/* Quick Date Tools Bar */}
       {dateToolsOpen && (
@@ -925,6 +1124,8 @@ export function RetroplanningWorkspace() {
               onCreateTask={handleCreateTask}
               onUpdateTask={handleUpdateTask}
               onDeleteTask={handleDeleteTask}
+              onCompletePhase={handleCompletePhase}
+              onDeletePhase={handleDeletePhase}
             />
           )}
 

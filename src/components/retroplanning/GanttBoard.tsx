@@ -137,6 +137,8 @@ export function GanttBoard({
   onCreateTask,
   onUpdateTask,
   onDeleteTask,
+  onCompletePhase,
+  onDeletePhase,
 }: {
   viewMode?: "list" | "kanban" | "timeline";
   tasks: RetroTaskView[];
@@ -165,6 +167,8 @@ export function GanttBoard({
     expectedUpdatedAt?: string;
   }) => Promise<boolean>;
   onDeleteTask: (taskId: string) => Promise<void>;
+  onCompletePhase?: (phase: string) => Promise<void>;
+  onDeletePhase?: (phase: string) => Promise<void>;
 }) {
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [topQuickTitle, setTopQuickTitle] = useState("");
@@ -202,9 +206,13 @@ export function GanttBoard({
   const [inlineStartVal, setInlineStartVal] = useState<string>("");
   const [inlineEndVal, setInlineEndVal] = useState<string>("");
 
-  const [collapsedPhases, setCollapsedPhases] = useState<Set<string>>(
-    () => new Set()
+  const [phaseCollapseOverrides, setPhaseCollapseOverrides] = useState<
+    Record<string, boolean>
+  >({});
+  const [confirmDeletePhase, setConfirmDeletePhase] = useState<string | null>(
+    null
   );
+  const [phaseBusy, setPhaseBusy] = useState<string | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
   const [editingTask, setEditingTask] = useState<RetroTaskView | null>(null);
@@ -291,13 +299,18 @@ export function GanttBoard({
     return groups;
   }, [filteredTasks]);
 
-  function togglePhase(phaseName: string) {
-    setCollapsedPhases((prev) => {
-      const next = new Set(prev);
-      if (next.has(phaseName)) next.delete(phaseName);
-      else next.add(phaseName);
-      return next;
-    });
+  function isPhaseCollapsed(phaseName: string, isAllDone: boolean): boolean {
+    if (phaseName in phaseCollapseOverrides) {
+      return phaseCollapseOverrides[phaseName];
+    }
+    return isAllDone;
+  }
+
+  function togglePhase(phaseName: string, currentlyCollapsed: boolean) {
+    setPhaseCollapseOverrides((prev) => ({
+      ...prev,
+      [phaseName]: !currentlyCollapsed,
+    }));
   }
 
   async function handleQuickStatus(task: RetroTaskView, nextStatus: string) {
@@ -791,7 +804,6 @@ export function GanttBoard({
         /* ASANA LIST VIEW (with inline quick-add per phase, inline due date, safe delete) */
         <div className="space-y-5">
           {groupedByPhase.map((group) => {
-            const collapsed = collapsedPhases.has(group.phase);
             const groupDone = group.items.filter(
               (t) => t.status === "TERMINE"
             ).length;
@@ -799,13 +811,16 @@ export function GanttBoard({
               group.items.length > 0
                 ? Math.round((groupDone / group.items.length) * 100)
                 : 0;
+            const isAllDone = group.items.length > 0 && groupPct === 100;
+            const collapsed = isPhaseCollapsed(group.phase, isAllDone);
+            const busy = phaseBusy === group.phase;
 
             return (
               <div key={group.phase}>
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                   <button
                     type="button"
-                    onClick={() => togglePhase(group.phase)}
+                    onClick={() => togglePhase(group.phase, collapsed)}
                     className="flex items-center gap-1.5 text-sm font-bold text-slate-900 hover:text-indigo-600 dark:text-white dark:hover:text-indigo-400"
                   >
                     {collapsed ? (
@@ -813,13 +828,86 @@ export function GanttBoard({
                     ) : (
                       <ChevronDown className="h-4 w-4 text-slate-400" />
                     )}
-                    <span>{group.phase}</span>
-                    <span className="ml-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">
+                    <span className={isAllDone ? "text-slate-500 dark:text-slate-400" : ""}>
+                      {group.phase}
+                    </span>
+                    <span
+                      className={`ml-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                        isAllDone
+                          ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                          : "bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
+                      }`}
+                    >
                       {groupDone}/{group.items.length}
                     </span>
                   </button>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {onCompletePhase && !isAllDone && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          setPhaseBusy(group.phase);
+                          try {
+                            await onCompletePhase(group.phase);
+                            setPhaseCollapseOverrides((prev) => {
+                              const next = { ...prev };
+                              delete next[group.phase];
+                              return next;
+                            });
+                          } finally {
+                            setPhaseBusy(null);
+                          }
+                        }}
+                        title="Marquer toutes les tâches de cette phase comme terminées et la replier"
+                        className="inline-flex items-center gap-1 rounded-lg border border-emerald-200/80 bg-emerald-50/70 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 transition-colors hover:bg-emerald-100 disabled:opacity-50 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300"
+                      >
+                        <Check className="h-3 w-3" />
+                        Terminer la phase
+                      </button>
+                    )}
+
+                    {onDeletePhase &&
+                      (confirmDeletePhase === group.phase ? (
+                        <span className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
+                          Supprimer ?
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={async () => {
+                              setPhaseBusy(group.phase);
+                              try {
+                                await onDeletePhase(group.phase);
+                                setConfirmDeletePhase(null);
+                              } finally {
+                                setPhaseBusy(null);
+                              }
+                            }}
+                            className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white hover:bg-rose-700"
+                          >
+                            Oui
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeletePhase(null)}
+                            className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                          >
+                            Non
+                          </button>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => setConfirmDeletePhase(group.phase)}
+                          title="Supprimer toutes les tâches de cette phase"
+                          className="rounded-lg p-1 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50 dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      ))}
+
                     <div className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                       <div
                         style={{ width: `${groupPct}%` }}

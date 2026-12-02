@@ -199,9 +199,9 @@ export async function POST(
       amountHt,
     });
 
-    // Durable Drive upload into 001.2 Devis (auto-provisions 001.2 if missing; fallback to Postgres pdfData Bytes!)
+    // Durable Drive upload into 001.2 Devis ONLY when the project has a Drive tree provisioned (no-Drive projects stay in Postgres!)
     let driveFileId: string | null = null;
-    if (validatedPdfBuf && uploadedFile) {
+    if (validatedPdfBuf && uploadedFile && project.driveInternalRootId) {
       try {
         const { getGoogleGateway } = getServices();
         const gateway = await getGoogleGateway(id);

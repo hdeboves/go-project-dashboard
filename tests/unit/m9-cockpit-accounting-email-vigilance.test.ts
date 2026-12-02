@@ -7,7 +7,10 @@ import {
 } from "@/lib/auth/roles";
 import {
   appendGmailSignatureToDraftBody,
+  extractGoogleDriveFileIdFromUrl,
   htmlSignatureToPlainText,
+  inlineHtmlSignatureImages,
+  wrapBase64Lines,
 } from "@/lib/google/gmail";
 import {
   buildAccountingCcEntries,
@@ -111,7 +114,7 @@ describe("M9 Cockpit Invoice Dropzone, Vigilance >3k€, Multi-CP, Roles & Accou
         vendorName: "Vertigo Studio",
       })
     ).toBe(
-      "Hello,\n\nVous trouverez en pièce jointe la facture de Vertigo Studio pour le 326027\n\nMerci"
+      "Hello,\n\nVous trouverez en pièce jointe la facture de Vertigo Studio pour le code projet 326027\n\nMerci"
     );
 
     expect(
@@ -120,7 +123,7 @@ describe("M9 Cockpit Invoice Dropzone, Vigilance >3k€, Multi-CP, Roles & Accou
         vendorName: "Vertigo Studio",
       })
     ).toBe(
-      "Hello,\n\nVous trouverez en pièce jointe la facture de Vertigo Studio pour le 326027 / 326018\n\nMerci"
+      "Hello,\n\nVous trouverez en pièce jointe la facture de Vertigo Studio pour les codes projet 326027 / 326018\n\nMerci"
     );
 
     // Gmail user HTML signature appended cleanly to both HTML & plain text parts
@@ -144,6 +147,38 @@ describe("M9 Cockpit Invoice Dropzone, Vigilance >3k€, Multi-CP, Roles & Accou
       signatureHtml: null,
     });
     expect(withoutSig).toEqual({ textBody: "Hello", htmlBody: undefined });
+  });
+
+  it("inlines signature data-URI images as CID parts and extracts Google Drive image IDs cleanly", async () => {
+    const tinyPngB64 =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+    const sigHtml = `<div>Paul<br><img src="data:image/png;base64,${tinyPngB64}" alt="GO"></div>`;
+    const inlined = await inlineHtmlSignatureImages({ html: sigHtml });
+
+    expect(inlined.inlineImages).toHaveLength(1);
+    expect(inlined.inlineImages[0].mimeType).toBe("image/png");
+    expect(inlined.inlineImages[0].content.length).toBeGreaterThan(20);
+    expect(inlined.html).toContain(`src="cid:${inlined.inlineImages[0].cid}"`);
+    expect(inlined.html).not.toContain("data:image/png");
+
+    expect(
+      extractGoogleDriveFileIdFromUrl(
+        "https://docs.google.com/uc?export=download&id=1AbCdEfGhIjKlMnOpQr&revid=xyz"
+      )
+    ).toBe("1AbCdEfGhIjKlMnOpQr");
+    expect(
+      extractGoogleDriveFileIdFromUrl(
+        "https://drive.google.com/file/d/1XyZ9876543210AbCd/view"
+      )
+    ).toBe("1XyZ9876543210AbCd");
+    expect(
+      extractGoogleDriveFileIdFromUrl(
+        "https://lh3.googleusercontent.com/d/1DriveImgId123456=w200"
+      )
+    ).toBe("1DriveImgId123456");
+
+    const wrapped = wrapBase64Lines("A".repeat(160), 76);
+    expect(wrapped.split("\r\n").map((l) => l.length)).toEqual([76, 76, 8]);
   });
 
   it("triggers attestation de vigilance reminder strictly above 3 000 €", () => {

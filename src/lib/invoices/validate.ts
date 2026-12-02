@@ -558,59 +558,69 @@ export async function validateInvoicePipeline(params: {
     });
   }
 
-  // STEP 1: Upload renamed PDF to 001.3 Factures
-  if (!invoice.stepDriveDone || !invoice.driveFileId) {
-    const folder0013 = await ensureProjectFolderNode(
-      prisma,
-      gateway,
-      projectId,
-      "001.3"
-    );
+  // STEP 1: Upload renamed PDF to 001.3 Factures (ONLY if the project has a Drive root; no-Drive projects keep PDF in Postgres!)
+  if (!invoice.stepDriveDone || (!invoice.driveFileId && Boolean(project.driveInternalRootId))) {
+    if (!project.driveInternalRootId) {
+      invoice = await prisma.invoice.update({
+        where: { id: invoice.id },
+        data: {
+          renamedFilename,
+          stepDriveDone: true,
+        },
+      });
+    } else {
+      const folder0013 = await ensureProjectFolderNode(
+        prisma,
+        gateway,
+        projectId,
+        "001.3"
+      );
 
-    const uploaded = await gateway.drive.createFile({
-      name: renamedFilename,
-      parentId: folder0013.driveFileId,
-      mimeType: "application/pdf",
-      body: pdfBuffer,
-    });
+      const uploaded = await gateway.drive.createFile({
+        name: renamedFilename,
+        parentId: folder0013.driveFileId,
+        mimeType: "application/pdf",
+        body: pdfBuffer,
+      });
 
-    invoice = await prisma.invoice.update({
-      where: { id: invoice.id },
-      data: {
-        driveFileId: uploaded.id,
-        renamedFilename,
-        stepDriveDone: true,
-        pdfData: null, // Purge binary blob from Postgres now that Drive holds the durable copy
-      },
-    });
+      invoice = await prisma.invoice.update({
+        where: { id: invoice.id },
+        data: {
+          driveFileId: uploaded.id,
+          renamedFilename,
+          stepDriveDone: true,
+          pdfData: null, // Purge binary blob from Postgres now that Drive holds the durable copy
+        },
+      });
 
-    // If a vigilance attestation was persisted in Postgres prior to Google connection, upload it to Drive 001.3 now
-    if (invoice.vigilancePdfData) {
-      try {
-        const vigBuf = Buffer.from(invoice.vigilancePdfData);
-        const vigFilename =
-          invoice.vigilanceFilename ??
-          `AttestationVigilance_${projectCodes.join("-")}_${invoice.id}.pdf`;
-        const vigUploaded = await gateway.drive.createFile({
-          name: vigFilename,
-          parentId: folder0013.driveFileId,
-          mimeType: "application/pdf",
-          body: vigBuf,
-        });
-        invoice = await prisma.invoice.update({
-          where: { id: invoice.id },
-          data: {
-            vigilanceDriveFileId: vigUploaded.id,
-            vigilancePdfData: null,
-          },
-        });
-        await recordVendorVigilance(prisma, {
-          vendorName,
-          driveFileId: vigUploaded.id,
-          filename: vigFilename,
-        }).catch(() => undefined);
-      } catch {
-        // Non-fatal; vigilancePdfData stays preserved for retry
+      // If a vigilance attestation was persisted in Postgres prior to Google connection, upload it to Drive 001.3 now
+      if (invoice.vigilancePdfData) {
+        try {
+          const vigBuf = Buffer.from(invoice.vigilancePdfData);
+          const vigFilename =
+            invoice.vigilanceFilename ??
+            `AttestationVigilance_${projectCodes.join("-")}_${invoice.id}.pdf`;
+          const vigUploaded = await gateway.drive.createFile({
+            name: vigFilename,
+            parentId: folder0013.driveFileId,
+            mimeType: "application/pdf",
+            body: vigBuf,
+          });
+          invoice = await prisma.invoice.update({
+            where: { id: invoice.id },
+            data: {
+              vigilanceDriveFileId: vigUploaded.id,
+              vigilancePdfData: null,
+            },
+          });
+          await recordVendorVigilance(prisma, {
+            vendorName,
+            driveFileId: vigUploaded.id,
+            filename: vigFilename,
+          }).catch(() => undefined);
+        } catch {
+          // Non-fatal; vigilancePdfData stays preserved for retry
+        }
       }
     }
   }

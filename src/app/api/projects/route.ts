@@ -36,6 +36,9 @@ const CreateProjectSchema = z.object({
   isSandbox: z.boolean().optional(),
   provisionDrive: z.boolean().optional(),
   seedBlankTemplates: z.boolean().optional(),
+  startPhaseIndex: z.number().int().min(0).max(6).optional(),
+  priorPhasesMode: z.enum(["MARK_DONE", "SKIP"]).optional(),
+  skipRetroTasks: z.boolean().optional(),
   activateProject: z.boolean().optional(),
   cloneFromProjectId: z.string().trim().optional(),
   kickoffDate: z.string().trim().optional(),
@@ -525,7 +528,13 @@ export async function POST(req: NextRequest) {
     } else if (shouldSeedBlank) {
       const [budgetSeed, retroSeed] = await Promise.all([
         seedBlankBudgetForProject(prisma, project.id, category),
-        seedBlankRetroForProject(prisma, project.id, { category }),
+        body.skipRetroTasks
+          ? Promise.resolve({ createdCount: 0, doneCount: 0 })
+          : seedBlankRetroForProject(prisma, project.id, {
+              category,
+              startPhaseIndex: body.startPhaseIndex ?? 0,
+              priorPhasesMode: body.priorPhasesMode ?? "MARK_DONE",
+            }),
       ]);
       seededBudgetLines = budgetSeed.createdCount;
       seededRetroTasks = retroSeed.createdCount;

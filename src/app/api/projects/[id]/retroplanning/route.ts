@@ -51,6 +51,22 @@ const ShiftDatesActionSchema = z.object({
   clearDates: z.boolean().optional(),
 });
 
+const CalibratePhaseActionSchema = z.object({
+  action: z.literal("CALIBRATE_PHASE"),
+  currentPhase: z.string().min(1),
+  priorMode: z.enum(["MARK_DONE", "DELETE"]).optional(),
+});
+
+const CompletePhaseActionSchema = z.object({
+  action: z.literal("COMPLETE_PHASE"),
+  phase: z.string().min(1),
+});
+
+const DeletePhaseActionSchema = z.object({
+  action: z.literal("DELETE_PHASE"),
+  phase: z.string().min(1),
+});
+
 const UpdateTaskSchema = z.object({
   id: z.string().min(1),
   phase: z.string().optional(),
@@ -148,6 +164,114 @@ export async function POST(
       return NextResponse.json({
         ok: true,
         createdCount: seeded.createdCount,
+        ...overview,
+      });
+    }
+
+    const calibrateAttempt = CalibratePhaseActionSchema.safeParse(rawBody);
+    if (calibrateAttempt.success) {
+      const priorMode = calibrateAttempt.data.priorMode ?? "MARK_DONE";
+      const tasks = await prisma.retroTask.findMany({
+        where: { projectId: id },
+        orderBy: [{ sheetRowIndex: "asc" }, { createdAt: "asc" }],
+      });
+      const orderedPhases: string[] = [];
+      for (const t of tasks) {
+        if (!orderedPhases.includes(t.phase)) orderedPhases.push(t.phase);
+      }
+
+      const targetPhase = calibrateAttempt.data.currentPhase;
+      let priorPhases: string[];
+      if (targetPhase === "__ALL_DONE__") {
+        priorPhases = orderedPhases;
+      } else {
+        const targetIdx = orderedPhases.indexOf(targetPhase);
+        if (targetIdx === -1) {
+          throw new AppHttpError(
+            400,
+            "PHASE_NOT_FOUND",
+            `Phase introuvable : "${targetPhase}".`
+          );
+        }
+        priorPhases = orderedPhases.slice(0, targetIdx);
+      }
+
+      let affectedCount = 0;
+      if (priorPhases.length > 0) {
+        if (priorMode === "DELETE") {
+          const deleted = await prisma.retroTask.deleteMany({
+            where: { projectId: id, phase: { in: priorPhases } },
+          });
+          affectedCount = deleted.count;
+        } else {
+          const updated = await prisma.retroTask.updateMany({
+            where: {
+              projectId: id,
+              phase: { in: priorPhases },
+              status: { not: "TERMINE" },
+            },
+            data: { status: "TERMINE" },
+          });
+          affectedCount = updated.count;
+        }
+      }
+
+      await prisma.auditLog.create({
+        data: {
+          projectId: id,
+          actor: currentUser?.email ?? "user",
+          action: "RETRO_PHASE_CALIBRATED",
+          targetType: "PROJECT",
+          targetId: id,
+          detailsJson: JSON.stringify({
+            currentPhase: targetPhase,
+            priorMode,
+            priorPhases,
+            affectedCount,
+          }),
+        },
+      });
+
+      const overview = await getRetroplanningOverview(prisma, id);
+      return NextResponse.json({
+        ok: true,
+        priorMode,
+        priorPhasesCount: priorPhases.length,
+        affectedCount,
+        ...overview,
+      });
+    }
+
+    const completePhaseAttempt = CompletePhaseActionSchema.safeParse(rawBody);
+    if (completePhaseAttempt.success) {
+      const updated = await prisma.retroTask.updateMany({
+        where: {
+          projectId: id,
+          phase: completePhaseAttempt.data.phase,
+          status: { not: "TERMINE" },
+        },
+        data: { status: "TERMINE" },
+      });
+      const overview = await getRetroplanningOverview(prisma, id);
+      return NextResponse.json({
+        ok: true,
+        updatedCount: updated.count,
+        ...overview,
+      });
+    }
+
+    const deletePhaseAttempt = DeletePhaseActionSchema.safeParse(rawBody);
+    if (deletePhaseAttempt.success) {
+      const deleted = await prisma.retroTask.deleteMany({
+        where: {
+          projectId: id,
+          phase: deletePhaseAttempt.data.phase,
+        },
+      });
+      const overview = await getRetroplanningOverview(prisma, id);
+      return NextResponse.json({
+        ok: true,
+        deletedCount: deleted.count,
         ...overview,
       });
     }

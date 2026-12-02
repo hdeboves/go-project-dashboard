@@ -26,6 +26,7 @@ import {
   UserPlus,
   Users,
   X,
+  Zap,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -35,6 +36,7 @@ import { ProjectShareModal } from "@/components/ProjectShareModal";
 import {
   PROJECT_CATEGORIES,
   PROJECT_CATEGORY_META,
+  RETRO_PHASE_STAGES,
   normalizeProjectCategory,
   type ProjectCategory,
 } from "@/lib/templates/project-templates";
@@ -197,6 +199,7 @@ export default function ProjectsPage() {
   const [kickoffDate, setKickoffDate] = useState("");
   const [launchDate, setLaunchDate] = useState("");
   const [provisionDrive, setProvisionDrive] = useState(false);
+  const [startPhaseValue, setStartPhaseValue] = useState<string>("0");
 
   const [shareTarget, setShareTarget] = useState<{
     id: string;
@@ -386,6 +389,10 @@ export default function ProjectsPage() {
     setCreating(true);
     setFeedback(null);
     try {
+      const skipRetroTasks = startPhaseValue === "EMPTY";
+      const parsedStartPhase = skipRetroTasks
+        ? 0
+        : Math.max(0, Number.parseInt(startPhaseValue, 10) || 0);
       const res = await fetch("/api/projects", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -395,6 +402,9 @@ export default function ProjectsPage() {
           nomJeu,
           category,
           seedBlankTemplates,
+          startPhaseIndex: parsedStartPhase,
+          priorPhasesMode: "MARK_DONE",
+          skipRetroTasks,
           cloneFromProjectId: cloneFromProjectId || undefined,
           kickoffDate: kickoffDate || undefined,
           launchDate: launchDate || undefined,
@@ -745,7 +755,26 @@ export default function ProjectsPage() {
 
           <button
             type="button"
-            onClick={() => setCreateOpen((v) => !v)}
+            data-testid="create-fast-no-drive-btn"
+            onClick={() => {
+              setProvisionDrive(false);
+              setCreateOpen(true);
+            }}
+            title="Créer un projet léger sans créer de dossiers dans Google Drive — idéal pour suivre uniquement les factures, devis, budget et rétroplanning"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25"
+          >
+            <Zap className="h-3.5 w-3.5" />
+            Projet rapide (sans Drive)
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (!createOpen) {
+                setProvisionDrive(Boolean(shellStatus?.googleConnected));
+              }
+              setCreateOpen((v) => !v);
+            }}
             className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-rose-700"
           >
             {createOpen ? (
@@ -885,14 +914,46 @@ export default function ProjectsPage() {
           onSubmit={handleCreateProject}
           className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-[#111827]"
         >
-          <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-            Créer un nouveau projet
-          </h2>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            Provisionne automatiquement l&apos;architecture complète (61 dossiers
-            Google Drive internes, 8 dossiers client [EXT], Google Sheets Budget
-            &amp; Rétroplanning et modèles Weekly / Reporting).
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+                {provisionDrive
+                  ? "Créer un projet complet (+ Google Drive)"
+                  : "Créer un projet rapide (sans Google Drive)"}
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                {provisionDrive
+                  ? "Provisionne l'architecture complète : 61 dossiers Drive internes, 8 dossiers client [EXT], Google Sheets Budget & Rétroplanning et modèles Weekly / Reporting."
+                  : "Aucun dossier ni fichier créé sur Google Drive — concentrez-vous directement sur les Factures (brouillons Gmail), Devis, Budget et Rétroplanning."}
+              </p>
+            </div>
+            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-900">
+              <button
+                type="button"
+                onClick={() => setProvisionDrive(false)}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  !provisionDrive
+                    ? "bg-emerald-600 text-white shadow-2xs"
+                    : "text-slate-600 hover:text-slate-900 dark:text-slate-300"
+                }`}
+              >
+                <Zap className="h-3.5 w-3.5" />
+                Sans Drive
+              </button>
+              <button
+                type="button"
+                onClick={() => setProvisionDrive(true)}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  provisionDrive
+                    ? "bg-indigo-600 text-white shadow-2xs"
+                    : "text-slate-600 hover:text-slate-900 dark:text-slate-300"
+                }`}
+              >
+                <FolderKanban className="h-3.5 w-3.5" />
+                Complet (+ Drive)
+              </button>
+            </div>
+          </div>
 
           <div className="mt-4 grid gap-4 md:grid-cols-3">
             <div>
@@ -972,8 +1033,31 @@ export default function ProjectsPage() {
             </div>
           </div>
 
-          {/* 30s Wizard: Clone Existing + Optional Auto-Schedule Dates */}
-          <div className="mt-4 grid gap-3 rounded-xl border border-slate-200/80 bg-slate-50/60 p-3.5 md:grid-cols-3 dark:border-slate-800 dark:bg-slate-900/40">
+          {/* 30s Wizard: Project Stage + Clone Existing + Optional Auto-Schedule Dates */}
+          <div className="mt-4 grid gap-3 rounded-xl border border-slate-200/80 bg-slate-50/60 p-3.5 md:grid-cols-4 dark:border-slate-800 dark:bg-slate-900/40">
+            <div>
+              <label className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                Avancement actuel du projet
+              </label>
+              <select
+                value={startPhaseValue}
+                onChange={(e) => setStartPhaseValue(e.target.value)}
+                data-testid="create-project-phase-select"
+                className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+              >
+                {RETRO_PHASE_STAGES.map((stage, idx) => (
+                  <option key={stage} value={String(idx)}>
+                    {idx === 0
+                      ? `Nouveau · ${stage}`
+                      : `Déjà en cours · ${stage}`}
+                  </option>
+                ))}
+                <option value="EMPTY">Planning vierge (0 tâche)</option>
+              </select>
+              <p className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">
+                Les phases précédentes sont marquées « Terminé » et repliées.
+              </p>
+            </div>
             <div>
               <label className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                 Cloner la structure d&apos;un projet (optionnel)
