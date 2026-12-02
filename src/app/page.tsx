@@ -2,16 +2,20 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import {
   ArrowRight,
+  ArrowUpRight,
   CheckCircle2,
   Clock,
   ExternalLink,
   FolderGit2,
   FolderKanban,
   FolderOpen,
+  ListChecks,
   Presentation,
   Receipt,
   Settings,
   Sparkles,
+  TrendingUp,
+  Wallet,
 } from "lucide-react";
 import { ACTIVE_PROJECT_COOKIE } from "@/lib/auth/cookies";
 import {
@@ -378,39 +382,37 @@ export default async function CommandCenterPage({
   const firstName = extractFirstName(currentUser?.name, currentUser?.email);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      {/* 1. CLEAN EXECUTIVE HEADER */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
+    <div className="mx-auto max-w-6xl space-y-7">
+      {/* 1. STUDIO COMMAND HEADER */}
+      <div className="flex flex-wrap items-end justify-between gap-4 pt-1">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-              {firstName ? `Bonjour ${firstName}` : "Bonjour"}
-              {activeProject && (
-                <>
-                  {" · "}
-                  <span className="font-mono text-indigo-600 dark:text-indigo-400">
-                    CP {activeProject.codeProjet}
-                  </span>
-                </>
-              )}
-            </p>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200/80 bg-white/90 px-2.5 py-0.5 text-[11px] font-medium text-zinc-600 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-300">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.8)]" />
+              {firstName ? `Bonjour ${firstName}` : "Cockpit Studio"}
+            </span>
             {activeProject && (
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                  PROJECT_CATEGORY_META[
-                    normalizeProjectCategory(activeProject.category)
-                  ].badgeClass
-                }`}
-              >
-                {
-                  PROJECT_CATEGORY_META[
-                    normalizeProjectCategory(activeProject.category)
-                  ].label
-                }
-              </span>
+              <>
+                <span className="rounded-full border border-indigo-500/25 bg-indigo-500/[0.08] px-2.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-indigo-700 dark:border-indigo-400/25 dark:bg-indigo-400/[0.12] dark:text-indigo-300">
+                  CP {activeProject.codeProjet}
+                </span>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                    PROJECT_CATEGORY_META[
+                      normalizeProjectCategory(activeProject.category)
+                    ].badgeClass
+                  }`}
+                >
+                  {
+                    PROJECT_CATEGORY_META[
+                      normalizeProjectCategory(activeProject.category)
+                    ].label
+                  }
+                </span>
+              </>
             )}
           </div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+          <h1 className="mt-2.5 text-2xl font-extrabold tracking-[-0.03em] text-zinc-950 sm:text-[32px] sm:leading-[1.12] dark:text-white">
             {activeProject
               ? `${activeProject.client} — ${activeProject.nomJeu}`
               : "Bienvenue sur GO L'Intrus"}
@@ -418,17 +420,26 @@ export default async function CommandCenterPage({
         </div>
 
         {activeProject ? (
-          <Link
-            href="/weeklys"
-            className="go-tactile inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700"
-          >
-            <Presentation className="h-4 w-4" />
-            Préparer le Weekly
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/budget"
+              className="go-tactile inline-flex items-center gap-1.5 rounded-xl border border-zinc-200/90 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-700 shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:border-zinc-300 hover:bg-zinc-50 hover:text-zinc-950 dark:border-white/[0.09] dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:border-white/[0.16] dark:hover:bg-white/[0.08] dark:hover:text-white"
+            >
+              <Wallet className="h-3.5 w-3.5 text-zinc-400" />
+              Budget
+            </Link>
+            <Link
+              href="/weeklys"
+              className="go-btn-primary go-tactile inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold"
+            >
+              <Presentation className="h-4 w-4" />
+              Préparer le Weekly
+            </Link>
+          </div>
         ) : (
           <Link
             href="/projects"
-            className="go-tactile inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700"
+            className="go-btn-primary go-tactile inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold"
           >
             <FolderKanban className="h-4 w-4" />
             Créer mon premier projet
@@ -438,9 +449,11 @@ export default async function CommandCenterPage({
 
       {/* Onboarding Banner (disappears once ready) */}
       {!setupComplete && (
-        <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-indigo-200 bg-indigo-50/60 px-5 py-4 dark:border-indigo-500/30 dark:bg-indigo-500/10">
+        <section className="go-card flex flex-wrap items-center justify-between gap-4 rounded-2xl border-indigo-500/25 bg-indigo-50/70 px-5 py-4 dark:border-indigo-400/25 dark:bg-indigo-500/[0.08]">
           <div className="flex items-center gap-3 text-xs text-indigo-950 dark:text-indigo-100">
-            <Settings className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-300">
+              <Settings className="h-4 w-4" />
+            </span>
             <span>
               <strong>Configuration initiale :</strong>{" "}
               {!googleConn
@@ -453,40 +466,61 @@ export default async function CommandCenterPage({
           </div>
           <Link
             href={!googleConn || !geminiConfigured ? "/settings" : "/projects"}
-            className="rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+            className="go-btn-primary go-tactile rounded-xl px-3.5 py-2 text-xs font-semibold"
           >
             Terminer la configuration
           </Link>
         </section>
       )}
 
-      {/* 2. ONE UNIFIED PROJECT HEALTH STRIP (3 crisp numbers, zero card clutter) */}
+      {/* 2. EXECUTIVE BENTO KPI STRIP (3 elevated studio metric cards) */}
       {activeProject && (
-        <section className="grid divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:divide-slate-800 dark:border-slate-800 dark:bg-[#111827] md:grid-cols-3 md:divide-x md:divide-y-0">
+        <section className="grid gap-4 md:grid-cols-3">
           {/* Planning Health */}
           <Link
             href="/retroplanning"
-            className="group block p-5 transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
+            className="go-card go-card-interactive group relative flex flex-col justify-between overflow-hidden rounded-2xl p-6"
           >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                Avancement tâches
-              </span>
-              <span className="font-mono text-xs font-bold tabular-nums text-indigo-600 dark:text-indigo-400">
-                {tasksPct}%
-              </span>
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-2 text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600 dark:bg-indigo-400/15 dark:text-indigo-300">
+                    <ListChecks className="h-3.5 w-3.5" />
+                  </span>
+                  Avancement tâches
+                </span>
+                <span className="rounded-md bg-indigo-500/10 px-2 py-0.5 font-mono text-xs font-bold tabular-nums text-indigo-600 dark:bg-indigo-400/15 dark:text-indigo-300">
+                  {tasksPct}%
+                </span>
+              </div>
+              <div className="mt-4 flex items-baseline gap-2">
+                <p className="font-mono text-[32px] leading-none font-bold tracking-[-0.04em] tabular-nums text-zinc-950 dark:text-white">
+                  {doneTasks}
+                </p>
+                <span className="font-mono text-sm font-medium tabular-nums text-zinc-400 dark:text-zinc-500">
+                  / {totalTasks} terminées
+                </span>
+              </div>
             </div>
-            <p className="mt-1.5 font-mono text-2xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">
-              {doneTasks}{" "}
-              <span className="text-base font-normal text-slate-500 dark:text-slate-400">
-                / {totalTasks}
-              </span>
-            </p>
-            <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-              <div
-                style={{ width: `${tasksPct}%` }}
-                className="h-full rounded-full bg-indigo-600 dark:bg-indigo-500"
-              />
+
+            <div className="mt-5">
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-white/[0.07]">
+                <div
+                  style={{ width: `${tasksPct}%` }}
+                  className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500 transition-[width] duration-300 ease-out-quint"
+                />
+              </div>
+              <div className="mt-3 flex items-center justify-between text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                <span>
+                  {lateTasksCount > 0
+                    ? `${lateTasksCount} en retard`
+                    : "Dans les temps"}
+                </span>
+                <span className="inline-flex items-center gap-0.5 text-zinc-400 transition-colors group-hover:text-indigo-600 dark:text-zinc-500 dark:group-hover:text-indigo-300">
+                  Planning
+                  <ArrowUpRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                </span>
+              </div>
             </div>
           </Link>
 
@@ -494,90 +528,133 @@ export default async function CommandCenterPage({
           <Link
             href="/budget"
             title="Compare vos dépenses réelles validées (Post-Op) au coût prévu avant l'opération (Pre-Op), hors taxes."
-            className="group block p-5 transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
+            className="go-card go-card-interactive group relative flex flex-col justify-between overflow-hidden rounded-2xl p-6"
           >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                Coûts engagés (HT)
-              </span>
-              <span
-                className={`font-mono text-xs font-bold tabular-nums ${
-                  budgetOverrunStrict
-                    ? "text-rose-600 dark:text-rose-400"
-                    : budgetWarning90
-                      ? "text-amber-700 dark:text-amber-400"
-                      : budgetExactSold
-                        ? "text-emerald-700 dark:text-emerald-400"
-                        : "text-sky-600 dark:text-sky-400"
-                }`}
-              >
-                {budgetExactSold ? "100% · Soldé" : `${budgetPct}%`}
-              </span>
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-2 text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-sky-500/10 text-sky-600 dark:bg-sky-400/15 dark:text-sky-300">
+                    <Wallet className="h-3.5 w-3.5" />
+                  </span>
+                  Coûts engagés (HT)
+                </span>
+                <span
+                  className={`rounded-md px-2 py-0.5 font-mono text-xs font-bold tabular-nums ${
+                    budgetOverrunStrict
+                      ? "bg-rose-500/15 text-rose-600 dark:text-rose-300"
+                      : budgetWarning90
+                        ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                        : budgetExactSold
+                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                          : "bg-sky-500/12 text-sky-700 dark:text-sky-300"
+                  }`}
+                >
+                  {budgetExactSold ? "100% · Soldé" : `${budgetPct}%`}
+                </span>
+              </div>
+              <div className="mt-4 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                <p className="whitespace-nowrap font-mono text-[32px] leading-none font-bold tracking-[-0.04em] tabular-nums text-zinc-950 dark:text-white">
+                  {formatEurCompact(budgetPostOpHt)}
+                </p>
+                <span className="whitespace-nowrap font-mono text-xs font-medium tabular-nums text-zinc-400 dark:text-zinc-500">
+                  / {formatEurCompact(budgetPreOpHt)} prévu
+                </span>
+              </div>
             </div>
-            <p className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5 font-mono text-2xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">
-              <span className="whitespace-nowrap">
-                {formatEurCompact(budgetPostOpHt)}
-              </span>
-              <span className="whitespace-nowrap text-sm font-normal text-slate-500 dark:text-slate-400">
-                / {formatEurCompact(budgetPreOpHt)} prévu
-              </span>
-            </p>
-            <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-              <div
-                style={{ width: `${Math.min(100, budgetPct)}%` }}
-                className={`h-full rounded-full ${
-                  budgetOverrunStrict
-                    ? "bg-rose-600"
-                    : budgetWarning90
-                      ? "bg-amber-500"
-                      : budgetExactSold
-                        ? "bg-emerald-500"
-                        : "bg-sky-500"
-                }`}
-              />
+
+            <div className="mt-5">
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-white/[0.07]">
+                <div
+                  style={{ width: `${Math.min(100, budgetPct)}%` }}
+                  className={`h-full rounded-full transition-[width] duration-300 ease-out-quint ${
+                    budgetOverrunStrict
+                      ? "bg-gradient-to-r from-rose-500 to-rose-600"
+                      : budgetWarning90
+                        ? "bg-gradient-to-r from-amber-400 to-amber-500"
+                        : budgetExactSold
+                          ? "bg-gradient-to-r from-emerald-400 to-emerald-500"
+                          : "bg-gradient-to-r from-sky-400 to-indigo-500"
+                  }`}
+                />
+              </div>
+              <div className="mt-3 flex items-center justify-between text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                <span>
+                  {pendingInvoices > 0
+                    ? `${pendingInvoices} facture${pendingInvoices > 1 ? "s" : ""} à valider`
+                    : "Facturation à jour"}
+                </span>
+                <span className="inline-flex items-center gap-0.5 text-zinc-400 transition-colors group-hover:text-indigo-600 dark:text-zinc-500 dark:group-hover:text-indigo-300">
+                  Budget
+                  <ArrowUpRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                </span>
+              </div>
             </div>
           </Link>
 
           {/* Forecast Margin (Atterrissage) */}
           <Link
             href="/budget"
-            className="group block p-5 transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
+            className="go-card go-card-interactive group relative flex flex-col justify-between overflow-hidden rounded-2xl p-6"
           >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                Marge à terminaison
-              </span>
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-2 text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+                  <span
+                    className={`flex h-6 w-6 items-center justify-center rounded-lg ${
+                      marginTone === "emerald"
+                        ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-300"
+                        : marginTone === "amber"
+                          ? "bg-amber-500/12 text-amber-600 dark:text-amber-300"
+                          : marginTone === "rose"
+                            ? "bg-rose-500/12 text-rose-600 dark:text-rose-300"
+                            : "bg-zinc-500/10 text-zinc-500 dark:text-zinc-400"
+                    }`}
+                  >
+                    <TrendingUp className="h-3.5 w-3.5" />
+                  </span>
+                  Marge à terminaison
+                </span>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                    marginTone === "slate"
+                      ? "bg-zinc-100 text-zinc-600 dark:bg-white/[0.07] dark:text-zinc-300"
+                      : marginTone === "emerald"
+                        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                        : marginTone === "amber"
+                          ? "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                          : "bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                  }`}
+                >
+                  {marginBadgeLabel}
+                </span>
+              </div>
+              <p
+                className={`mt-4 font-mono text-[32px] leading-none font-bold tracking-[-0.04em] tabular-nums ${
                   marginTone === "slate"
-                    ? "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                    ? "text-zinc-400 dark:text-zinc-500"
                     : marginTone === "emerald"
-                      ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                      ? "text-emerald-600 dark:text-emerald-400"
                       : marginTone === "amber"
-                        ? "bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
-                        : "bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300"
+                        ? "text-amber-600 dark:text-amber-400"
+                        : "text-rose-600 dark:text-rose-400"
                 }`}
               >
-                {marginBadgeLabel}
-              </span>
+                {hasBudgetData ? `${forecastMarginPct.toFixed(1)}%` : "—"}
+              </p>
             </div>
-            <p
-              className={`mt-1.5 font-mono text-2xl font-bold tracking-tight tabular-nums ${
-                marginTone === "slate"
-                  ? "text-slate-500 dark:text-slate-400"
-                  : marginTone === "emerald"
-                    ? "text-emerald-700 dark:text-emerald-400"
-                    : marginTone === "amber"
-                      ? "text-amber-700 dark:text-amber-400"
-                      : "text-rose-600 dark:text-rose-400"
-              }`}
-            >
-              {hasBudgetData ? `${forecastMarginPct.toFixed(1)}%` : "—"}
-            </p>
-            <p className="mt-2.5 text-xs tabular-nums text-slate-500 dark:text-slate-400">
-              {formatEurCompact(forecastMarginHt)} estimés sur{" "}
-              {formatEurCompact(budgetSoldHt)} vendu
-            </p>
+
+            <div className="mt-5 border-t border-zinc-100 pt-3 dark:border-white/[0.06]">
+              <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                <span className="truncate tabular-nums">
+                  {formatEurCompact(forecastMarginHt)} /{" "}
+                  {formatEurCompact(budgetSoldHt)} vendu
+                </span>
+                <span className="inline-flex shrink-0 items-center gap-0.5 text-zinc-400 transition-colors group-hover:text-indigo-600 dark:text-zinc-500 dark:group-hover:text-indigo-300">
+                  Détails
+                  <ArrowUpRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                </span>
+              </div>
+            </div>
           </Link>
         </section>
       )}
@@ -588,13 +665,20 @@ export default async function CommandCenterPage({
           {/* LEFT (8 cols): Priorities + Upcoming Tasks */}
           <div className="min-w-0 space-y-6 lg:col-span-8">
             {/* Attention / Priorities */}
-            <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-[#111827]">
-              <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                  À traiter en priorité
-                </h2>
+            <section className="go-card rounded-2xl p-5 sm:p-6">
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <h2 className="text-sm font-bold tracking-tight text-zinc-950 dark:text-white">
+                    À traiter en priorité
+                  </h2>
+                  {urgentItems.length > 0 && (
+                    <span className="rounded-md bg-rose-500/15 px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-rose-600 dark:text-rose-300">
+                      {urgentItems.length}
+                    </span>
+                  )}
+                </div>
                 {urgentItems.length === 0 && (
-                  <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     Rien d&apos;urgent
                   </span>
@@ -602,39 +686,52 @@ export default async function CommandCenterPage({
               </div>
 
               {urgentItems.length === 0 ? (
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Aucune facture bloquée, aucune tâche en retard et tous
-                  vos livrables client sont à jour.
-                </p>
+                <div className="flex items-center gap-3 rounded-xl border border-emerald-500/15 bg-emerald-500/[0.04] px-4 py-3 text-xs text-zinc-600 dark:border-emerald-400/15 dark:bg-emerald-500/[0.06] dark:text-zinc-300">
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  <span>
+                    Aucune facture bloquée, aucune tâche en retard et tous vos
+                    livrables client sont à jour.
+                  </span>
+                </div>
               ) : (
-                <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                <div className="space-y-2">
                   {urgentItems.map((item) => {
                     const Icon = item.icon;
                     return (
                       <Link
                         key={item.label}
                         href={item.href}
-                        className="group flex items-center justify-between gap-3 py-3 text-xs first:pt-1 last:pb-1"
+                        className={`group flex items-center justify-between gap-3 rounded-xl border border-zinc-200/70 bg-zinc-50/70 px-3.5 py-3 text-xs transition-all hover:border-zinc-300 hover:bg-white dark:border-white/[0.06] dark:bg-white/[0.025] dark:hover:border-white/[0.12] dark:hover:bg-white/[0.05] ${
+                          item.tone === "rose"
+                            ? "border-l-2 border-l-rose-500"
+                            : item.tone === "amber"
+                              ? "border-l-2 border-l-amber-500"
+                              : item.tone === "violet"
+                                ? "border-l-2 border-l-violet-500"
+                                : "border-l-2 border-l-emerald-500"
+                        }`}
                       >
-                        <span className="flex items-center gap-2.5 font-medium text-slate-800 dark:text-slate-100">
+                        <span className="flex min-w-0 items-center gap-3 font-medium text-zinc-800 dark:text-zinc-100">
                           <span
-                            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
                               item.tone === "rose"
-                                ? "bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400"
+                                ? "bg-rose-500/12 text-rose-600 dark:text-rose-400"
                                 : item.tone === "amber"
-                                  ? "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400"
+                                  ? "bg-amber-500/12 text-amber-700 dark:text-amber-400"
                                   : item.tone === "violet"
-                                    ? "bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-400"
-                                    : "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400"
+                                    ? "bg-violet-500/12 text-violet-600 dark:text-violet-400"
+                                    : "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400"
                             }`}
                           >
-                            <Icon className="h-3.5 w-3.5" />
+                            <Icon className="h-4 w-4" />
                           </span>
-                          <span className="text-[13px]">{item.label}</span>
+                          <span className="truncate text-[13px] font-semibold">
+                            {item.label}
+                          </span>
                         </span>
-                        <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-indigo-600 group-hover:translate-x-0.5 dark:text-indigo-400">
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-semibold text-indigo-600 ring-1 ring-zinc-200/80 transition-all group-hover:bg-indigo-600 group-hover:text-white group-hover:ring-indigo-600 dark:bg-white/[0.06] dark:text-indigo-300 dark:ring-white/[0.08] dark:group-hover:bg-indigo-500 dark:group-hover:text-white">
                           {item.cta}
-                          <ArrowRight className="h-3.5 w-3.5" />
+                          <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
                         </span>
                       </Link>
                     );
@@ -669,13 +766,18 @@ export default async function CommandCenterPage({
             />
           </div>
 
-          {/* RIGHT (4 cols): Quick Actions + Quiet Activity */}
+          {/* RIGHT (4 cols): Studio Quick Dock + Vertical Activity Rail */}
           <div className="min-w-0 space-y-6 lg:col-span-4">
-            <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-[#111827]">
-              <h2 className="mb-3.5 text-sm font-bold text-slate-900 dark:text-white">
-                Accès rapides
-              </h2>
-              <div className="grid grid-cols-2 gap-2.5">
+            <section className="go-card rounded-2xl p-5 sm:p-6">
+              <div className="mb-4 flex items-center justify-between">
+                <h2 className="text-sm font-bold tracking-tight text-zinc-950 dark:text-white">
+                  Accès rapides
+                </h2>
+                <span className="font-mono text-[10px] font-semibold tracking-[0.1em] text-zinc-400 uppercase dark:text-zinc-500">
+                  Studio Dock
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
                 <CockpitInvoiceDropzone
                   key={`dropzone-${activeProject.id}`}
                   project={{
@@ -716,67 +818,73 @@ export default async function CommandCenterPage({
                     target="_blank"
                     rel="noreferrer"
                     data-testid="cockpit-drive-root-btn"
-                    className="group col-span-2 flex items-center justify-between gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3 text-xs font-semibold text-slate-800 transition-all hover:border-indigo-300 hover:bg-indigo-50/50 dark:border-slate-800 dark:bg-slate-800/30 dark:text-slate-100 dark:hover:border-indigo-500/40 dark:hover:bg-indigo-500/10"
+                    className="go-tactile group col-span-2 flex items-center justify-between gap-3 rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-3.5 text-xs font-semibold text-zinc-800 hover:border-indigo-400/50 hover:bg-indigo-50/40 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-zinc-100 dark:hover:border-indigo-400/40 dark:hover:bg-indigo-500/[0.08]"
                   >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 transition-colors group-hover:bg-indigo-600 group-hover:text-white dark:bg-indigo-500/15 dark:text-indigo-400 dark:group-hover:bg-indigo-500 dark:group-hover:text-white">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-zinc-900/5 text-indigo-600 transition-colors group-hover:bg-indigo-600 group-hover:text-white dark:bg-white/[0.07] dark:text-indigo-300 dark:group-hover:bg-indigo-500 dark:group-hover:text-white">
                         <FolderOpen className="h-4 w-4" />
                       </span>
                       <div className="min-w-0">
-                        <p className="text-xs font-bold text-slate-900 dark:text-white">
+                        <p className="text-xs font-bold text-zinc-900 dark:text-white">
                           Racine Drive du projet
                         </p>
-                        <p className="truncate text-[11px] font-normal text-slate-500 dark:text-slate-400">
-                          Ouvrir le dossier Google Drive · CP{" "}
-                          {activeProject.codeProjet}
+                        <p className="truncate font-mono text-[11px] font-normal text-zinc-500 dark:text-zinc-400">
+                          Google Drive · CP {activeProject.codeProjet}
                         </p>
                       </div>
                     </div>
-                    <ExternalLink className="h-4 w-4 shrink-0 text-slate-400 transition-colors group-hover:text-indigo-600 dark:group-hover:text-indigo-400" />
+                    <ExternalLink className="h-4 w-4 shrink-0 text-zinc-400 transition-all group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-indigo-600 dark:group-hover:text-indigo-300" />
                   </a>
                 ) : (
                   <Link
                     href="/drive"
                     data-testid="cockpit-drive-root-btn"
-                    className="group col-span-2 flex items-center justify-between gap-2.5 rounded-xl border border-dashed border-slate-200 bg-slate-50/40 p-3 text-xs font-semibold text-slate-700 transition-all hover:border-indigo-300 hover:bg-indigo-50/40 dark:border-slate-800 dark:bg-slate-800/20 dark:text-slate-200 dark:hover:border-indigo-500/40 dark:hover:bg-indigo-500/10"
+                    className="go-tactile group col-span-2 flex items-center justify-between gap-3 rounded-xl border border-dashed border-zinc-300/80 bg-zinc-50/50 p-3.5 text-xs font-semibold text-zinc-700 hover:border-indigo-400/60 hover:bg-indigo-50/30 dark:border-white/[0.1] dark:bg-white/[0.02] dark:text-zinc-200 dark:hover:border-indigo-400/40 dark:hover:bg-indigo-500/[0.07]"
                   >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-zinc-200/70 text-zinc-500 dark:bg-white/[0.06] dark:text-zinc-400">
                         <FolderOpen className="h-4 w-4" />
                       </span>
                       <div className="min-w-0">
-                        <p className="text-xs font-bold text-slate-900 dark:text-white">
+                        <p className="text-xs font-bold text-zinc-900 dark:text-white">
                           Racine Drive du projet
                         </p>
-                        <p className="truncate text-[11px] font-normal text-slate-500 dark:text-slate-400">
-                          Aucun dossier Drive lié · configurer dans Fichiers Drive
+                        <p className="truncate text-[11px] font-normal text-zinc-500 dark:text-zinc-400">
+                          Aucun dossier Drive lié · configurer
                         </p>
                       </div>
                     </div>
-                    <ArrowRight className="h-4 w-4 shrink-0 text-slate-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400" />
+                    <ArrowRight className="h-4 w-4 shrink-0 text-zinc-400 transition-transform group-hover:translate-x-0.5 group-hover:text-indigo-600 dark:group-hover:text-indigo-300" />
                   </Link>
                 )}
               </div>
             </section>
 
             {recentLogs.length > 0 && (
-              <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-[#111827]">
-                <div className="mb-3 flex items-center gap-2">
-                  <Clock className="h-3.5 w-3.5 text-slate-400" />
-                  <h2 className="text-xs font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400">
-                    Récent
+              <section className="go-card rounded-2xl p-5 sm:p-6">
+                <div className="mb-4 flex items-center gap-2">
+                  <Clock className="h-3.5 w-3.5 text-zinc-400 dark:text-zinc-500" />
+                  <h2 className="font-mono text-[11px] font-semibold tracking-[0.1em] text-zinc-500 uppercase dark:text-zinc-400">
+                    Activité récente
                   </h2>
                 </div>
-                <div className="space-y-2.5">
-                  {recentLogs.map((log) => (
+                <div className="relative space-y-3.5 pl-4 before:absolute before:top-1.5 before:bottom-1.5 before:left-[5px] before:w-px before:bg-zinc-200 dark:before:bg-white/[0.08]">
+                  {recentLogs.map((log, idx) => (
                     <div
                       key={log.id}
-                      className="flex items-baseline justify-between gap-2 text-xs"
+                      className="relative flex items-baseline justify-between gap-2 text-xs"
                     >
-                      <span className="truncate text-slate-700 dark:text-slate-300">
+                      <span
+                        className={`absolute top-1.5 -left-4 h-2.5 w-2.5 rounded-full border-2 border-white dark:border-[#111216] ${
+                          idx === 0
+                            ? "bg-indigo-500 shadow-[0_0_6px_rgba(99,102,241,0.7)]"
+                            : "bg-zinc-300 dark:bg-zinc-600"
+                        }`}
+                      />
+                      <span className="truncate text-zinc-700 dark:text-zinc-300">
                         {formatAuditActionFr(log.action)}
                       </span>
-                      <span className="shrink-0 text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+                      <span className="shrink-0 font-mono text-[11px] tabular-nums text-zinc-400 dark:text-zinc-500">
                         {formatShortDate(log.createdAt)}
                       </span>
                     </div>

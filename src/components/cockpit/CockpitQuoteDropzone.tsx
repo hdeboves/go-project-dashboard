@@ -467,10 +467,10 @@ export function CockpitQuoteDropzone({
             void handleFilesUpload(e.dataTransfer.files);
           }
         }}
-        className={`col-span-2 rounded-xl border-2 border-dashed p-3 transition-all ${
+        className={`col-span-2 rounded-xl border p-3.5 transition-all duration-150 ease-out-quint ${
           dragOver
-            ? "border-emerald-500 bg-emerald-50/80 dark:border-emerald-400 dark:bg-emerald-500/20"
-            : "border-emerald-200/90 bg-emerald-50/25 hover:border-emerald-400 hover:bg-emerald-50/60 dark:border-emerald-500/30 dark:bg-emerald-500/5 dark:hover:border-emerald-400/60 dark:hover:bg-emerald-500/10"
+            ? "border-emerald-500 bg-emerald-500/12 ring-2 ring-emerald-500/25 dark:border-emerald-400 dark:bg-emerald-500/20"
+            : "border-emerald-500/25 bg-gradient-to-br from-emerald-500/[0.06] via-white to-white hover:border-emerald-500/45 hover:shadow-[0_6px_18px_-10px_rgba(16,185,129,0.4)] dark:border-emerald-400/20 dark:from-emerald-500/[0.1] dark:via-[#15171E] dark:to-[#15171E] dark:hover:border-emerald-400/45"
         }`}
       >
         <input
@@ -491,10 +491,10 @@ export function CockpitQuoteDropzone({
           disabled={analyzing}
           onClick={() => fileInputRef.current?.click()}
           data-testid="cockpit-upload-quote-btn"
-          className="flex w-full items-center justify-between gap-2.5 text-left disabled:opacity-60"
+          className="group flex w-full items-center justify-between gap-3 text-left disabled:opacity-60"
         >
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-white shadow-2xs">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_4px_12px_-3px_rgba(16,185,129,0.55)]">
               {analyzing ? (
                 <Upload className="h-4 w-4 animate-bounce" />
               ) : (
@@ -502,16 +502,19 @@ export function CockpitQuoteDropzone({
               )}
             </span>
             <div className="min-w-0">
-              <p className="text-xs font-bold text-slate-900 dark:text-white">
+              <p className="text-xs font-bold text-zinc-950 dark:text-white">
                 {analyzing ? "Analyse devis PDF..." : "Déposer un devis PDF"}
               </p>
-              <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+              <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
                 {analyzeStatus ??
-                  "Glisser-déposer ou cliquer · synchro auto Drive (01.2 Devis)"}
+                  "Synchro auto Drive (01.2 Devis)"}
               </p>
             </div>
           </div>
-          <Upload className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-emerald-500/20 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-700 dark:border-emerald-400/25 dark:text-emerald-300">
+            <Upload className="h-3 w-3" />
+            PDF
+          </span>
         </button>
       </div>
 

@@ -268,23 +268,30 @@ export function UpcomingTasksCard({
   }
 
   return (
-    <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-[#111827]">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-          Prochaines tâches
-        </h2>
-        <div className="flex items-center gap-3">
+    <section className="go-card rounded-2xl p-5 sm:p-6">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <h2 className="text-sm font-bold tracking-tight text-zinc-950 dark:text-white">
+            Prochaines tâches
+          </h2>
+          {tasks.length > 0 && (
+            <span className="rounded-md bg-zinc-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-zinc-600 dark:bg-white/[0.07] dark:text-zinc-300">
+              {tasks.length}
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-2.5">
           <button
             type="button"
             onClick={() => openTaskModal()}
-            className="go-tactile inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25"
+            className="go-tactile inline-flex items-center gap-1 rounded-lg border border-indigo-500/20 bg-indigo-500/[0.08] px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 dark:border-indigo-400/25 dark:bg-indigo-400/[0.12] dark:text-indigo-300 dark:hover:bg-indigo-400/20"
           >
             <Plus className="h-3.5 w-3.5" />
             Nouvelle tâche
           </button>
           <Link
             href="/retroplanning"
-            className="shrink-0 text-xs font-semibold text-indigo-600 hover:text-indigo-700 dark:text-indigo-400"
+            className="shrink-0 text-xs font-semibold text-zinc-500 transition-colors hover:text-indigo-600 dark:text-zinc-400 dark:hover:text-indigo-300"
           >
             Tout voir →
           </Link>
@@ -292,21 +299,21 @@ export function UpcomingTasksCard({
       </div>
 
       {tasks.length === 0 ? (
-        <div className="py-5 text-center">
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+        <div className="rounded-xl border border-dashed border-zinc-200/80 bg-zinc-50/50 py-6 text-center dark:border-white/[0.08] dark:bg-white/[0.02]">
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
             Aucune tâche en cours sur ce projet.
           </p>
           <button
             type="button"
             onClick={() => openTaskModal()}
-            className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+            className="go-btn-primary go-tactile mt-3 inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold"
           >
             <Plus className="h-3.5 w-3.5" />
             Créer une tâche
           </button>
         </div>
       ) : (
-        <div className="divide-y divide-slate-100 dark:divide-slate-800">
+        <div className="divide-y divide-zinc-100 dark:divide-white/[0.06]">
           {tasks.map((task) => {
             const isLate =
               task.endDate !== null && task.endDate.slice(0, 10) < todayIso;
@@ -315,12 +322,12 @@ export function UpcomingTasksCard({
             return (
               <div
                 key={task.id}
-                className={`-mx-2 flex flex-wrap items-center justify-between gap-2 rounded-xl px-2 py-2.5 text-xs transition-[background-color,opacity,transform] duration-150 ease-out-quint ${
+                className={`-mx-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl px-2.5 py-3 text-xs transition-[background-color,opacity,transform] duration-150 ease-out-quint ${
                   isNewlyAdded ? "animate-row-in" : ""
                 } ${
                   isJustCompleted
                     ? "pointer-events-none opacity-40"
-                    : "hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
+                    : "hover:bg-zinc-900/[0.03] dark:hover:bg-white/[0.035]"
                 }`}
               >
                 <div className="flex min-w-0 flex-1 items-start gap-2.5">
@@ -333,10 +340,10 @@ export function UpcomingTasksCard({
                     className="group -m-1.5 mt-0 flex h-8 w-8 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                   >
                     <span
-                      className={`flex h-4 w-4 items-center justify-center rounded-full border transition-[background-color,border-color,color,transform] duration-150 ease-out-quint group-active:scale-[0.88] ${
+                      className={`flex h-4.5 w-4.5 items-center justify-center rounded-full border transition-[background-color,border-color,color,transform] duration-150 ease-out-quint group-active:scale-[0.88] ${
                         isJustCompleted
                           ? "animate-check-pop border-emerald-500 bg-emerald-500 text-white"
-                          : "border-slate-300 text-transparent group-hover:border-emerald-500 group-hover:bg-emerald-50 group-hover:text-emerald-600 dark:border-slate-600 dark:group-hover:border-emerald-400 dark:group-hover:bg-emerald-500/15 dark:group-hover:text-emerald-400"
+                          : "border-zinc-300 text-transparent group-hover:border-emerald-500 group-hover:bg-emerald-500/10 group-hover:text-emerald-600 dark:border-zinc-600 dark:group-hover:border-emerald-400 dark:group-hover:bg-emerald-400/15 dark:group-hover:text-emerald-300"
                       }`}
                     >
                       <Check className="h-3 w-3 stroke-[2.5]" />
@@ -347,15 +354,15 @@ export function UpcomingTasksCard({
                     className="min-w-0 flex-1"
                   >
                     <p
-                      className={`truncate text-[13px] font-semibold transition-colors duration-150 ${
+                      className={`truncate text-[13.5px] font-semibold transition-colors duration-150 ${
                         isJustCompleted
-                          ? "text-slate-400 line-through dark:text-slate-500"
-                          : "text-slate-900 hover:text-indigo-600 dark:text-slate-100 dark:hover:text-indigo-400"
+                          ? "text-zinc-400 line-through dark:text-zinc-500"
+                          : "text-zinc-900 hover:text-indigo-600 dark:text-zinc-100 dark:hover:text-indigo-300"
                       }`}
                     >
                       {task.tache}
                     </p>
-                    <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                    <p className="mt-0.5 truncate text-[11.5px] text-zinc-500 dark:text-zinc-400">
                       {task.phase}
                       {task.owner ? ` · ${task.owner}` : ""}
                     </p>
@@ -363,26 +370,26 @@ export function UpcomingTasksCard({
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   <span
-                    className={`whitespace-nowrap font-mono text-xs font-medium tabular-nums ${
+                    className={`whitespace-nowrap rounded-md px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums ${
                       isLate
-                        ? "text-rose-600 dark:text-rose-400"
-                        : "text-slate-500 dark:text-slate-400"
+                        ? "bg-rose-500/12 font-semibold text-rose-600 dark:text-rose-300"
+                        : "text-zinc-500 dark:text-zinc-400"
                     }`}
                   >
                     {formatShortDate(task.endDate)}
                   </span>
                   {isLate && (
-                    <span className="whitespace-nowrap rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
+                    <span className="whitespace-nowrap rounded-full bg-rose-500/15 px-2 py-0.5 text-[10.5px] font-semibold text-rose-700 dark:text-rose-300">
                       En retard
                     </span>
                   )}
                   <span
-                    className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                    className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${
                       task.status === "EN_ATTENTE_CLIENT"
-                        ? "bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
+                        ? "bg-amber-500/15 text-amber-800 dark:text-amber-300"
                         : task.status === "EN_COURS"
-                          ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
-                          : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                          ? "bg-indigo-500/12 text-indigo-700 dark:text-indigo-300"
+                          : "bg-zinc-100 text-zinc-600 dark:bg-white/[0.07] dark:text-zinc-300"
                     }`}
                   >
                     {TASK_STATUS_LABEL[task.status] ?? task.status}
@@ -394,10 +401,10 @@ export function UpcomingTasksCard({
         </div>
       )}
 
-      {/* Asana-style inline quick task creation */}
+      {/* Linear-style inline quick task composer */}
       <form
         onSubmit={(e) => void handleQuickAdd(e)}
-        className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/90 bg-slate-50/70 px-2.5 py-2 transition-colors focus-within:border-indigo-400 focus-within:bg-white dark:border-slate-700/80 dark:bg-slate-800/40 dark:focus-within:border-indigo-500/60 dark:focus-within:bg-slate-900"
+        className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-zinc-200/90 bg-zinc-50/90 px-3 py-2 transition-all focus-within:border-indigo-400 focus-within:bg-white focus-within:ring-2 focus-within:ring-indigo-500/15 dark:border-white/[0.08] dark:bg-white/[0.03] dark:focus-within:border-indigo-400/60 dark:focus-within:bg-[#171920]"
       >
         <Plus className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
         <input
@@ -407,7 +414,7 @@ export function UpcomingTasksCard({
           placeholder="Ajouter une tâche rapide (Entrée)…"
           aria-label="Ajouter une tâche rapide"
           disabled={addingTask}
-          className="min-w-[160px] flex-1 bg-transparent text-xs text-slate-900 placeholder:text-slate-500 focus:outline-none dark:text-white dark:placeholder:text-slate-400"
+          className="min-w-[160px] flex-1 bg-transparent text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:text-white dark:placeholder:text-zinc-500"
         />
         <div className="flex items-center gap-1.5">
           <input
@@ -417,7 +424,7 @@ export function UpcomingTasksCard({
             aria-label="Échéance rapide (optionnel)"
             title="Échéance (optionnel)"
             disabled={addingTask}
-            className="rounded-lg border border-slate-200 bg-white px-2 py-1 font-mono text-[11px] text-slate-700 focus:border-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/30 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+            className="rounded-lg border border-zinc-200 bg-white px-2 py-1 font-mono text-[11px] text-zinc-700 focus:border-indigo-500 focus-visible:outline-none dark:border-white/[0.09] dark:bg-white/[0.05] dark:text-zinc-200"
           />
           <button
             type="button"
@@ -429,14 +436,14 @@ export function UpcomingTasksCard({
             }
             title="Plus d'options (responsable, phase, statut…)"
             aria-label="Ouvrir les options complètes de la tâche"
-            className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-500 transition-colors hover:border-indigo-300 hover:text-indigo-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:border-indigo-500/50 dark:hover:text-indigo-300"
+            className="go-tactile rounded-lg border border-zinc-200 bg-white p-1.5 text-zinc-500 hover:border-indigo-300 hover:text-indigo-600 dark:border-white/[0.09] dark:bg-white/[0.05] dark:text-zinc-400 dark:hover:border-indigo-400/50 dark:hover:text-indigo-300"
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
           </button>
           <button
             type="submit"
             disabled={addingTask || !quickTitle.trim()}
-            className="rounded-lg bg-indigo-600 px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 disabled:opacity-45"
+            className="go-btn-primary go-tactile rounded-lg px-3 py-1 text-xs font-semibold disabled:opacity-40"
           >
             {addingTask ? "…" : "Ajouter"}
           </button>

@@ -186,13 +186,13 @@ export function NotificationBell() {
         }}
         aria-label="Notifications"
         title="Notifications (CR Krisp & alertes)"
-        className="relative inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200/80 bg-white text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400 dark:hover:text-white"
+        className="go-tactile relative inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200/90 bg-white text-zinc-500 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-zinc-300 hover:bg-zinc-50 hover:text-zinc-900 dark:border-white/[0.09] dark:bg-white/[0.04] dark:text-zinc-400 dark:hover:border-white/[0.16] dark:hover:bg-white/[0.08] dark:hover:text-white"
       >
         <Bell className="h-3.5 w-3.5" />
         {unreadCount > 0 && (
           <span
             data-testid="notification-unread-badge"
-            className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white ring-2 ring-white dark:ring-[#0b0f17]"
+            className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 font-mono text-[10px] font-bold tabular-nums text-white ring-2 ring-white dark:ring-[#09090B]"
           >
             {unreadCount > 9 ? "9+" : unreadCount}
           </span>
@@ -204,7 +204,7 @@ export function NotificationBell() {
           role="dialog"
           aria-label="Centre de notifications"
           data-testid="notification-popover"
-          className="animate-popover-in fixed top-14 right-4 left-4 z-50 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl sm:absolute sm:inset-auto sm:right-0 sm:mt-2 sm:w-96 dark:border-slate-800 dark:bg-[#111827]"
+          className="go-card animate-popover-in fixed top-14 right-4 left-4 z-50 overflow-hidden rounded-2xl sm:absolute sm:inset-auto sm:right-0 sm:mt-2 sm:w-96"
         >
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 dark:border-slate-800">
             <div className="flex items-center gap-1.5">

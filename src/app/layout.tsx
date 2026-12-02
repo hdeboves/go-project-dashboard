@@ -51,7 +51,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body
-        className={`${plusJakarta.variable} ${jetbrainsMono.variable} bg-[#f8fafc] text-slate-900 antialiased dark:bg-[#0b0f17] dark:text-slate-50`}
+        className={`${plusJakarta.variable} ${jetbrainsMono.variable} bg-[#F7F7F9] text-zinc-900 antialiased selection:bg-indigo-500/20 selection:text-indigo-900 dark:bg-[#09090B] dark:text-zinc-50 dark:selection:bg-indigo-500/30 dark:selection:text-indigo-100`}
       >
         <AppShell>{children}</AppShell>
       </body>

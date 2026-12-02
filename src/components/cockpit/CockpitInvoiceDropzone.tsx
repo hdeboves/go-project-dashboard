@@ -930,10 +930,10 @@ export function CockpitInvoiceDropzone({
             void handleFilesUpload(e.dataTransfer.files);
           }
         }}
-        className={`col-span-2 rounded-xl border-2 border-dashed p-3 transition-all ${
+        className={`col-span-2 rounded-xl border p-3.5 transition-all duration-150 ease-out-quint ${
           dragOver
-            ? "border-indigo-500 bg-indigo-50/80 dark:border-indigo-400 dark:bg-indigo-500/20"
-            : "border-indigo-200/90 bg-indigo-50/30 hover:border-indigo-400 hover:bg-indigo-50/60 dark:border-indigo-500/30 dark:bg-indigo-500/5 dark:hover:border-indigo-400/60 dark:hover:bg-indigo-500/10"
+            ? "border-indigo-500 bg-indigo-500/12 ring-2 ring-indigo-500/25 dark:border-indigo-400 dark:bg-indigo-500/20"
+            : "border-indigo-500/25 bg-gradient-to-br from-indigo-500/[0.06] via-white to-white hover:border-indigo-500/45 hover:shadow-[0_6px_18px_-10px_rgba(79,70,229,0.45)] dark:border-indigo-400/20 dark:from-indigo-500/[0.11] dark:via-[#15171E] dark:to-[#15171E] dark:hover:border-indigo-400/45"
         }`}
       >
         <input
@@ -954,10 +954,10 @@ export function CockpitInvoiceDropzone({
           disabled={uploading}
           onClick={() => fileInputRef.current?.click()}
           data-testid="cockpit-upload-invoice-btn"
-          className="flex w-full items-center justify-between gap-2.5 text-left disabled:opacity-60"
+          className="group flex w-full items-center justify-between gap-3 text-left disabled:opacity-60"
         >
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-2xs">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-indigo-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_4px_12px_-3px_rgba(79,70,229,0.6)]">
               {uploading ? (
                 <Upload className="h-4 w-4 animate-bounce" />
               ) : (
@@ -965,41 +965,44 @@ export function CockpitInvoiceDropzone({
               )}
             </span>
             <div className="min-w-0">
-              <p className="text-xs font-bold text-slate-900 dark:text-white">
+              <p className="text-xs font-bold text-zinc-950 dark:text-white">
                 {uploading ? "Analyse PDF en cours..." : "Déposer facture PDF"}
               </p>
-              <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+              <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
                 {uploadStatus ??
-                  "Glisser-déposer ou cliquer · vérif ici sans changer d'écran"}
+                  "Glisser-déposer ou cliquer · vérif ici"}
               </p>
             </div>
           </div>
-          <Upload className="h-4 w-4 shrink-0 text-indigo-500" />
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-indigo-500/20 bg-indigo-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-700 dark:border-indigo-400/25 dark:text-indigo-300">
+            <Upload className="h-3 w-3" />
+            PDF
+          </span>
         </button>
 
-        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5 border-t border-indigo-200/60 pt-2 dark:border-indigo-500/20">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-1.5 border-t border-indigo-500/15 pt-2.5 dark:border-white/[0.07]">
           {pendingList.length > 0 ? (
             <button
               type="button"
               onClick={() => openVerifierFor(pendingList, 0, true)}
-              className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700"
+              className="go-btn-primary go-tactile inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold tabular-nums"
             >
               {pendingList.length} à vérifier
               <ArrowRight className="h-3 w-3" />
             </button>
           ) : (
-            <span className="text-[11px] text-slate-500 dark:text-slate-400">
-              Dossier 01.3 Factures
+            <span className="font-mono text-[10.5px] text-zinc-500 dark:text-zinc-400">
+              01.3 Factures
             </span>
           )}
           <button
             type="button"
             onClick={() => openDriveFolderViewer()}
             data-testid="cockpit-view-invoices-folder-btn"
-            className="inline-flex items-center gap-1 rounded-lg border border-indigo-200/80 bg-white px-2.5 py-1 text-[11px] font-semibold text-indigo-700 transition-colors hover:bg-indigo-50 dark:border-indigo-500/30 dark:bg-slate-900 dark:text-indigo-300 dark:hover:bg-indigo-500/15"
+            className="go-tactile inline-flex items-center gap-1 rounded-lg border border-zinc-200/90 bg-white px-2.5 py-1 text-[11px] font-semibold text-zinc-700 hover:border-indigo-300 hover:text-indigo-700 dark:border-white/[0.09] dark:bg-white/[0.05] dark:text-zinc-200 dark:hover:border-indigo-400/40 dark:hover:text-indigo-300"
           >
             <FolderOpen className="h-3 w-3" />
-            Voir le dossier Drive
+            Dossier Drive
           </button>
         </div>
       </div>

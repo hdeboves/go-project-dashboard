@@ -255,29 +255,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (showAuthGate) {
     return (
       <ShellContext.Provider value={shellContextValue}>
-        <div className="flex min-h-screen flex-col items-center justify-center bg-[#f8fafc] px-4 py-12 text-slate-900 dark:bg-[#0b0f17] dark:text-slate-100">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200/80 bg-white p-8 text-center shadow-lg dark:border-slate-800 dark:bg-[#111827]">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-600 text-base font-extrabold text-white shadow-sm">
+        <div className="go-studio-canvas flex min-h-screen flex-col items-center justify-center px-4 py-12 text-zinc-900 dark:text-zinc-100">
+          <div className="go-card w-full max-w-md rounded-2xl p-8 text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 via-indigo-600 to-violet-600 text-base font-extrabold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_8px_20px_-6px_rgba(79,70,229,0.6)]">
               GL
             </div>
-            <h1 className="mt-4 text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+            <h1 className="mt-4 text-xl font-bold tracking-tight text-zinc-900 dark:text-white">
               GO L&apos;Intrus
             </h1>
-            <p className="mt-1 text-xs font-medium text-indigo-600 dark:text-indigo-400">
-              Pilotage de projets · GamersOrigin &amp; L&apos;Intrus
+            <p className="mt-1 font-mono text-[11px] font-medium tracking-wide text-indigo-600 uppercase dark:text-indigo-400">
+              Studio Ops · GamersOrigin &amp; L&apos;Intrus
             </p>
-            <p className="mt-4 text-sm text-slate-600 dark:text-slate-300">
+            <p className="mt-4 text-sm text-zinc-600 dark:text-zinc-300">
               Connectez-vous avec votre compte Google Workspace pour accéder à
               vos projets, budgets, factures et brouillons Gmail personnels.
             </p>
             <a
               href="/api/auth/google/start"
-              className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-indigo-700"
+              className="go-btn-primary go-tactile mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold"
             >
               <LogIn className="h-4 w-4" />
               Se connecter avec Google Workspace
             </a>
-            <p className="mt-4 text-[11px] text-slate-500 dark:text-slate-400">
+            <p className="mt-4 text-[11px] text-zinc-500 dark:text-zinc-400">
               Accès réservé aux adresses <span className="font-mono">@gamersorigin.com</span> et{" "}
               <span className="font-mono">@lintrus.fr</span>.
             </p>
@@ -290,25 +290,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <ShellContext.Provider value={shellContextValue}>
-    <div className="flex min-h-screen bg-[#f8fafc] text-slate-900 dark:bg-[#0b0f17] dark:text-slate-100">
+    <div className="go-studio-canvas flex min-h-screen text-zinc-900 dark:text-zinc-100">
       {/* Mobile Sidebar Backdrop */}
       {mobileOpen && (
         <div
-          className="animate-backdrop-in fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs lg:hidden"
+          className="animate-backdrop-in fixed inset-0 z-40 bg-black/55 backdrop-blur-xs lg:hidden"
           onClick={() => setMobileOpen(false)}
         />
       )}
 
-      {/* Anchored Workspace Sidebar (Sticky full-height on desktop, collapsible rail) */}
+      {/* Anchored Studio Sidebar (Sticky full-height on desktop, collapsible rail) */}
       <aside
         data-testid="anchored-sidebar"
-        className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-slate-200/80 bg-white transition-[width,transform] duration-200 ease-out-quint dark:border-slate-800/90 dark:bg-[#111827] lg:sticky lg:top-0 lg:h-screen lg:shrink-0 lg:translate-x-0 ${
-          sidebarCollapsed ? "w-64 lg:w-[68px]" : "w-64"
+        className={`go-sidebar-surface fixed inset-y-0 left-0 z-50 flex flex-col transition-[width,transform] duration-200 ease-out-quint lg:sticky lg:top-0 lg:h-screen lg:shrink-0 lg:translate-x-0 ${
+          sidebarCollapsed ? "w-64 lg:w-[68px]" : "w-[260px]"
         } ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}
       >
         {/* Brand + Collapse/Close */}
         <div
-          className={`flex items-center px-3.5 pt-4 pb-3 ${
+          className={`flex items-center px-3.5 pt-4 pb-3.5 ${
             sidebarCollapsed ? "justify-between lg:justify-center" : "justify-between"
           }`}
         >
@@ -316,18 +316,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             href="/"
             onClick={() => setMobileOpen(false)}
             title="GO L'Intrus — Pilotage de projets"
-            className="flex items-center gap-2.5"
+            className="group flex items-center gap-2.5"
           >
-            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-[11px] font-extrabold text-white shadow-2xs">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-indigo-600 to-violet-600 text-[11px] font-extrabold tracking-tight text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_4px_12px_-3px_rgba(79,70,229,0.55)] transition-transform duration-150 group-hover:scale-[1.03]">
               GL
             </div>
-            <span
-              className={`text-sm font-bold tracking-tight text-slate-900 dark:text-white ${
-                sidebarCollapsed ? "lg:hidden" : ""
-              }`}
-            >
-              GO L&apos;Intrus
-            </span>
+            <div className={sidebarCollapsed ? "lg:hidden" : ""}>
+              <span className="block text-[13.5px] leading-none font-bold tracking-tight text-zinc-900 dark:text-white">
+                GO L&apos;Intrus
+              </span>
+              <span className="mt-1 block font-mono text-[9.5px] leading-none font-semibold tracking-[0.14em] text-zinc-500 uppercase dark:text-zinc-400">
+                Studio Ops
+              </span>
+            </div>
           </Link>
 
           <button
@@ -343,7 +344,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 ? "Déplier le menu gauche"
                 : "Réduire le menu gauche"
             }
-            className={`hidden rounded-lg p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200 lg:inline-flex ${
+            className={`hidden rounded-lg p-1.5 text-zinc-400 transition-colors hover:bg-zinc-900/[0.05] hover:text-zinc-700 dark:hover:bg-white/[0.06] dark:hover:text-zinc-200 lg:inline-flex ${
               sidebarCollapsed ? "lg:hidden" : ""
             }`}
           >
@@ -353,7 +354,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <button
             type="button"
             onClick={() => setMobileOpen(false)}
-            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 lg:hidden"
+            className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-900/[0.05] hover:text-zinc-700 dark:hover:bg-white/[0.06] lg:hidden"
             aria-label="Fermer le menu"
           >
             <X className="h-4 w-4" />
@@ -368,7 +369,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               onClick={toggleSidebarCollapsed}
               title="Déplier le menu gauche"
               aria-label="Déplier le menu gauche"
-              className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+              className="rounded-lg p-1.5 text-zinc-400 transition-colors hover:bg-zinc-900/[0.05] hover:text-zinc-700 dark:hover:bg-white/[0.06] dark:hover:text-zinc-200"
             >
               <PanelLeftOpen className="h-4 w-4" />
             </button>
@@ -376,7 +377,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
 
         {/* Global Level: All Projects Overview (ABOVE Project Switcher) */}
-        <div className="space-y-0.5 px-2.5 pb-2">
+        <div className="space-y-0.5 px-2.5 pb-2.5">
           <Link
             href="/projects"
             onClick={() => setMobileOpen(false)}
@@ -386,8 +387,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               sidebarCollapsed ? "justify-between lg:justify-center lg:px-0" : "justify-between"
             } ${
               projectsActive
-                ? "bg-indigo-50 font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
-                : "font-medium text-slate-700 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white"
+                ? "go-nav-active font-semibold"
+                : "font-medium text-zinc-600 hover:bg-zinc-900/[0.04] hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-zinc-100"
             }`}
           >
             <span className="flex items-center gap-2.5">
@@ -395,7 +396,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className={`h-4 w-4 shrink-0 ${
                   projectsActive
                     ? "text-indigo-600 dark:text-indigo-400"
-                    : "text-slate-500 dark:text-slate-400"
+                    : "text-zinc-400 dark:text-zinc-500"
                 }`}
               />
               <span className={sidebarCollapsed ? "lg:hidden" : ""}>
@@ -403,7 +404,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </span>
             </span>
             <span
-              className={`rounded-full bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-400 ${
+              className={`rounded-md bg-zinc-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-zinc-600 dark:bg-white/[0.07] dark:text-zinc-300 ${
                 sidebarCollapsed ? "lg:hidden" : ""
               }`}
             >
@@ -413,12 +414,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
 
         {/* Workspace Project Switcher (separates Global vs Active Project!) */}
-        <div className={`px-3 pb-3 ${sidebarCollapsed ? "lg:hidden" : ""}`}>
-          <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-2 dark:border-slate-800 dark:bg-slate-800/50">
-            <div className="mb-1 flex items-center justify-between px-1">
-              <span className="text-[10px] font-semibold tracking-wider text-slate-500 uppercase dark:text-slate-400">
+        <div className={`px-2.5 pb-3.5 ${sidebarCollapsed ? "lg:hidden" : ""}`}>
+          <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/90 p-2 dark:border-white/[0.07] dark:bg-white/[0.03]">
+            <div className="mb-1.5 flex items-center justify-between px-1">
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold tracking-[0.08em] text-zinc-500 uppercase dark:text-zinc-400">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.75)]" />
                 Projet actif
               </span>
+              {activeProject && (
+                <span className="rounded bg-indigo-500/10 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold tabular-nums text-indigo-600 dark:bg-indigo-400/15 dark:text-indigo-300">
+                  {activeProject.codeProjet}
+                </span>
+              )}
             </div>
             <ProjectSwitcherCombobox
               projects={status?.projects ?? []}
@@ -458,8 +465,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     sidebarCollapsed ? "justify-between lg:justify-center lg:px-0" : "justify-between"
                   } ${
                     active
-                      ? "bg-indigo-50 font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
-                      : "font-medium text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-slate-100"
+                      ? "go-nav-active font-semibold"
+                      : "font-medium text-zinc-600 hover:bg-zinc-900/[0.04] hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-zinc-100"
                   }`}
                 >
                   <span className="flex items-center gap-2.5">
@@ -467,7 +474,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       className={`h-4 w-4 shrink-0 ${
                         active
                           ? "text-indigo-600 dark:text-indigo-400"
-                          : "text-slate-500 group-hover:text-slate-700 dark:text-slate-400 dark:group-hover:text-slate-200"
+                          : "text-zinc-400 group-hover:text-zinc-700 dark:text-zinc-500 dark:group-hover:text-zinc-200"
                       }`}
                     />
                     <span className={sidebarCollapsed ? "lg:hidden" : ""}>
@@ -477,7 +484,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   {showDriftDot && (
                     <span
                       title={`${status?.extDriftCount} dossier(s) modifié(s) à republier dans l'espace client`}
-                      className={`rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300 ${
+                      className={`rounded-md bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-emerald-700 dark:text-emerald-300 ${
                         sidebarCollapsed ? "lg:hidden" : ""
                       }`}
                     >
@@ -487,7 +494,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   {showInvoiceBadge && (
                     <span
                       title={`${status?.pendingInvoicesCount} facture(s) en attente de validation`}
-                      className={`rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-amber-800 dark:bg-amber-500/20 dark:text-amber-300 ${
+                      className={`rounded-md bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-amber-800 dark:text-amber-300 ${
                         sidebarCollapsed ? "lg:hidden" : ""
                       }`}
                     >
@@ -497,7 +504,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   {showLateBadge && (
                     <span
                       title={`${status?.lateTasksCount} tâche(s) en retard`}
-                      className={`rounded-full bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-rose-700 dark:bg-rose-500/20 dark:text-rose-300 ${
+                      className={`rounded-md bg-rose-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-rose-700 dark:text-rose-300 ${
                         sidebarCollapsed ? "lg:hidden" : ""
                       }`}
                     >
@@ -523,7 +530,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           <div>
             <p
-              className={`mb-1 px-2.5 text-[10px] font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400 ${
+              className={`mb-1.5 px-2.5 font-mono text-[10px] font-semibold tracking-[0.1em] text-zinc-400 uppercase dark:text-zinc-500 ${
                 sidebarCollapsed ? "lg:hidden" : ""
               }`}
             >
@@ -545,15 +552,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       sidebarCollapsed ? "lg:justify-center lg:px-0" : ""
                     } ${
                       active
-                        ? "bg-indigo-50 font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
-                        : "font-medium text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-slate-100"
+                        ? "go-nav-active font-semibold"
+                        : "font-medium text-zinc-600 hover:bg-zinc-900/[0.04] hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-zinc-100"
                     }`}
                   >
                     <Icon
                       className={`h-4 w-4 shrink-0 ${
                         active
                           ? "text-indigo-600 dark:text-indigo-400"
-                          : "text-slate-500 group-hover:text-slate-700 dark:text-slate-400 dark:group-hover:text-slate-200"
+                          : "text-zinc-400 group-hover:text-zinc-700 dark:text-zinc-500 dark:group-hover:text-zinc-200"
                       }`}
                     />
                     <span className={sidebarCollapsed ? "lg:hidden" : ""}>
@@ -567,7 +574,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
 
         {/* Quiet Footer */}
-        <div className="space-y-1 border-t border-slate-100 p-2.5 dark:border-slate-800">
+        <div className="space-y-0.5 border-t border-zinc-200/70 p-2.5 dark:border-white/[0.07]">
           <Link
             href="/team"
             title="Annuaire équipe, rôles admin & backups hebdomadaires"
@@ -578,8 +585,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 : "justify-between"
             } ${
               pathname === "/team"
-                ? "bg-indigo-50 font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
-                : "font-medium text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70"
+                ? "go-nav-active font-semibold"
+                : "font-medium text-zinc-600 hover:bg-zinc-900/[0.04] hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-zinc-100"
             }`}
           >
             <span className="flex min-w-0 items-center gap-2.5">
@@ -587,7 +594,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className={`h-4 w-4 shrink-0 ${
                   pathname === "/team"
                     ? "text-indigo-600 dark:text-indigo-400"
-                    : "text-slate-500 dark:text-slate-400"
+                    : "text-zinc-400 dark:text-zinc-500"
                 }`}
               />
               <span className={`truncate ${sidebarCollapsed ? "lg:hidden" : ""}`}>
@@ -606,8 +613,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 : "justify-between"
             } ${
               pathname === "/profile"
-                ? "bg-indigo-50 font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
-                : "font-medium text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70"
+                ? "go-nav-active font-semibold"
+                : "font-medium text-zinc-600 hover:bg-zinc-900/[0.04] hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-zinc-100"
             }`}
           >
             <span className="flex min-w-0 items-center gap-2.5">
@@ -618,7 +625,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   size="xs"
                 />
               ) : (
-                <UserCircle2 className="h-4 w-4 shrink-0 text-slate-400" />
+                <UserCircle2 className="h-4 w-4 shrink-0 text-zinc-400" />
               )}
               <span className={`truncate ${sidebarCollapsed ? "lg:hidden" : ""}`}>
                 {status?.currentUser ? status.currentUser.name : "Profil & Avatar"}
@@ -634,12 +641,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               sidebarCollapsed ? "justify-between lg:justify-center lg:px-0" : "justify-between"
             } ${
               settingsActive
-                ? "bg-slate-100 font-semibold text-slate-900 dark:bg-slate-800 dark:text-white"
-                : "font-medium text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70"
+                ? "go-nav-active font-semibold"
+                : "font-medium text-zinc-600 hover:bg-zinc-900/[0.04] hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-zinc-100"
             }`}
           >
             <span className="flex items-center gap-2.5">
-              <Settings className="h-4 w-4 shrink-0 text-slate-400" />
+              <Settings className="h-4 w-4 shrink-0 text-zinc-400 dark:text-zinc-500" />
               <span className={sidebarCollapsed ? "lg:hidden" : ""}>
                 Paramètres
               </span>
@@ -652,7 +659,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   : "Configuration à terminer"
               }
               className={`h-2 w-2 rounded-full ${
-                allConnected ? "bg-emerald-500" : "bg-rose-500"
+                allConnected
+                  ? "bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.7)]"
+                  : "bg-rose-500"
               } ${sidebarCollapsed ? "lg:absolute lg:top-1.5 lg:right-2" : ""}`}
             />
           </Link>
@@ -660,11 +669,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div
             data-testid="sandbox-mode-badge"
             title="Vos dossiers de production existants sont strictement protégés."
-            className={`mt-1 flex items-center gap-2 px-2.5 pt-1 text-[11px] text-slate-400 dark:text-slate-500 ${
+            className={`mt-1.5 flex items-center gap-2 rounded-lg bg-emerald-500/[0.06] px-2.5 py-1.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-500/[0.08] dark:text-emerald-300/90 ${
               sidebarCollapsed ? "lg:justify-center lg:px-0" : ""
             }`}
           >
-            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-500" />
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
             <span className={`truncate ${sidebarCollapsed ? "lg:hidden" : ""}`}>
               {activeProject?.isSandbox ? "Mode pilote · PROD protégé" : "PROD protégé"}
             </span>
@@ -674,15 +683,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Whisper-Quiet Slim Topbar (Linear style) */}
-        <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/85 px-4 py-2.5 backdrop-blur-md dark:border-slate-800/80 dark:bg-[#0b0f17]/85 sm:px-6 lg:px-8">
+        {/* Frosted Studio Topbar (Linear / Raycast style) */}
+        <header className="go-topbar-surface sticky top-0 z-30 px-4 py-2.5 sm:px-6 lg:px-8">
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
-            {/* Left: Mobile button + Quiet Breadcrumb */}
+            {/* Left: Mobile button + Studio Breadcrumb */}
             <div className="flex min-w-0 items-center gap-2 text-xs">
               <button
                 type="button"
                 onClick={() => setMobileOpen(true)}
-                className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 lg:hidden"
+                className="rounded-lg border border-zinc-200/80 bg-white p-1.5 text-zinc-600 hover:bg-zinc-50 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-300 lg:hidden"
                 aria-label="Ouvrir le menu"
               >
                 <Menu className="h-4 w-4" />
@@ -710,7 +719,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                               void handleProjectChange(e.target.value)
                             }
                             title="Basculer instantanément d'un projet à l'autre"
-                            className="w-full appearance-none truncate rounded-lg border border-slate-200/80 bg-slate-50/90 py-1 pr-6 pl-2.5 text-xs font-semibold text-slate-700 transition-colors hover:border-indigo-300 hover:bg-white focus:border-indigo-500 focus:outline-none disabled:opacity-60 dark:border-slate-700/80 dark:bg-slate-800/80 dark:text-slate-100 dark:hover:border-indigo-500/60 dark:hover:bg-slate-800 dark:focus:bg-slate-900"
+                            className="w-full appearance-none truncate rounded-lg border border-zinc-200/90 bg-white py-1 pr-6 pl-2.5 text-xs font-semibold text-zinc-800 transition-colors hover:border-indigo-300 focus:border-indigo-500 focus:outline-none disabled:opacity-60 dark:border-white/[0.1] dark:bg-white/[0.05] dark:text-zinc-100 dark:hover:border-indigo-400/50"
                           >
                             {(status?.projects ?? []).map((p) => (
                               <option key={p.id} value={p.id}>
@@ -718,14 +727,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                               </option>
                             ))}
                           </select>
-                          <ChevronDown className="pointer-events-none absolute top-1/2 right-1.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-500 dark:text-slate-400" />
+                          <ChevronDown className="pointer-events-none absolute top-1/2 right-1.5 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500 dark:text-zinc-400" />
                         </div>
                         {!sidebarCollapsed && (
                           <Link
                             href="/"
-                            className="hidden max-w-[260px] truncate font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white lg:inline"
+                            className="hidden items-center gap-2 font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white lg:inline-flex"
                           >
-                            {activeProject.client} · {activeProject.nomJeu}
+                            <span className="max-w-[240px] truncate">
+                              {activeProject.client} · {activeProject.nomJeu}
+                            </span>
+                            <span className="rounded bg-zinc-200/70 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-zinc-600 dark:bg-white/[0.07] dark:text-zinc-300">
+                              {activeProject.codeProjet}
+                            </span>
                           </Link>
                         )}
                       </>
@@ -734,36 +748,36 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         <button
                           type="button"
                           onClick={() => setMobileOpen(true)}
-                          className="inline-flex max-w-[130px] items-center gap-1 truncate rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200 sm:hidden"
+                          className="inline-flex max-w-[130px] items-center gap-1 truncate rounded-md bg-zinc-100 px-1.5 py-0.5 text-[11px] font-semibold text-zinc-700 dark:bg-white/[0.08] dark:text-zinc-200 sm:hidden"
                           title={`Projet actif : ${activeProject.client} · ${activeProject.nomJeu}`}
                         >
                           <span className="truncate">{activeProject.client}</span>
                         </button>
                         <Link
                           href="/"
-                          className="hidden max-w-[260px] truncate font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white sm:inline"
+                          className="hidden max-w-[260px] truncate font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white sm:inline"
                         >
                           {activeProject.client} · {activeProject.nomJeu}
                         </Link>
                       </>
                     )}
-                    <span className="hidden text-slate-300 dark:text-slate-700 sm:inline">
+                    <span className="hidden text-zinc-300 dark:text-zinc-700 sm:inline">
                       /
                     </span>
                   </>
                 )}
-              <span className="truncate font-semibold text-slate-800 dark:text-slate-100">
+              <span className="truncate font-semibold text-zinc-900 dark:text-white">
                 {currentPageTitle}
               </span>
             </div>
 
-            {/* Right: Minimal Search + Share + Theme Toggle + Avatar Profile */}
+            {/* Right: Raycast-style Search + Share + Theme Toggle + Avatar Profile */}
             <div className="flex items-center gap-2">
               {activeProject &&
                 status?.activeProjectAccess?.accessRole === "VIEWER" && (
                   <span
                     title="Vous disposez d'un accès en lecture seule sur ce projet"
-                    className="hidden items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300 sm:inline-flex"
+                    className="hidden items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-800 dark:text-amber-300 sm:inline-flex"
                   >
                     <Eye className="h-3 w-3" />
                     Vue seule
@@ -782,7 +796,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     aria-label="Partager ce projet"
                     title="Partager ce projet (vue ou gestion)"
                     data-testid="topbar-share-project-btn"
-                    className="go-tactile inline-flex items-center gap-1.5 rounded-lg border border-slate-200/80 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+                    className="go-tactile inline-flex items-center gap-1.5 rounded-lg border border-zinc-200/90 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-zinc-300 hover:bg-zinc-50 hover:text-zinc-950 dark:border-white/[0.09] dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:border-white/[0.16] dark:hover:bg-white/[0.08] dark:hover:text-white"
                   >
                     <Share2 className="h-3.5 w-3.5" />
                     <span className="hidden sm:inline">Partager</span>
@@ -795,11 +809,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 aria-label="Recherche rapide (Ctrl+K)"
                 data-testid="quick-search-btn"
                 title="Recherche rapide (Ctrl+K)"
-                className="go-tactile inline-flex items-center gap-2 rounded-lg border border-slate-200/80 bg-slate-50/70 px-2.5 py-1 text-xs text-slate-500 hover:border-slate-300 hover:bg-white hover:text-slate-800 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400 dark:hover:text-white"
+                className="go-tactile inline-flex items-center gap-2.5 rounded-lg border border-zinc-200/90 bg-white px-3 py-1.5 text-xs text-zinc-500 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-zinc-300 hover:text-zinc-800 dark:border-white/[0.09] dark:bg-white/[0.04] dark:text-zinc-400 dark:hover:border-white/[0.16] dark:hover:bg-white/[0.08] dark:hover:text-zinc-100"
               >
                 <Search className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Rechercher…</span>
-                <kbd className="hidden rounded bg-white px-1 py-0.5 font-mono text-[10px] text-slate-500 ring-1 ring-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:ring-slate-700 md:inline">
+                <kbd className="hidden rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[10px] font-medium text-zinc-500 ring-1 ring-zinc-200/80 dark:bg-white/[0.07] dark:text-zinc-300 dark:ring-white/[0.08] md:inline">
                   {isMac ? "⌘K" : "Ctrl K"}
                 </kbd>
               </button>
@@ -820,7 +834,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     ? "Passer en mode clair"
                     : "Passer en mode sombre"
                 }
-                className="go-tactile inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200/80 bg-white text-slate-500 hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white dark:focus:bg-slate-800"
+                className="go-tactile inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200/90 bg-white text-zinc-500 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-zinc-300 hover:bg-zinc-50 hover:text-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-white/[0.09] dark:bg-white/[0.04] dark:text-zinc-400 dark:hover:border-white/[0.16] dark:hover:bg-white/[0.08] dark:hover:text-white"
               >
                 {theme === "dark" ? (
                   <Sun className="h-3.5 w-3.5" />
@@ -833,7 +847,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Link
                   href="/settings"
                   data-testid="gemini-status-pill"
-                  className="rounded-lg bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 dark:bg-rose-500/15 dark:text-rose-300"
+                  className="rounded-lg bg-rose-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-500/25 dark:text-rose-300"
                 >
                   Configurer
                 </Link>
@@ -852,7 +866,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     ? `${status.currentUser.name} (${status.currentUser.email})`
                     : "Se connecter & personnaliser mon avatar"
                 }
-                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-white py-0.5 pr-2.5 pl-0.5 text-xs font-medium text-slate-700 transition-colors hover:border-indigo-300 hover:bg-indigo-50/40 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
+                className="go-tactile inline-flex items-center gap-1.5 rounded-full border border-zinc-200/90 bg-white py-0.5 pr-2.5 pl-0.5 text-xs font-medium text-zinc-700 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-indigo-300 dark:border-white/[0.09] dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:border-indigo-400/50"
               >
                 {status?.currentUser ? (
                   <>

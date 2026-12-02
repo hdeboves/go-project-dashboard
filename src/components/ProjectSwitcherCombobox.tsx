@@ -77,7 +77,7 @@ export function ProjectSwitcherCombobox({
           value={activeProjectId ?? ""}
           disabled={disabled || projects.length === 0}
           onChange={(e) => void onSelect(e.target.value)}
-          className="w-full appearance-none truncate rounded-lg bg-white py-1.5 pr-7 pl-2.5 text-xs font-semibold text-slate-900 shadow-2xs ring-1 ring-slate-200/80 transition-colors focus:ring-indigo-500 focus:outline-none disabled:opacity-60 dark:bg-slate-900 dark:text-white dark:ring-slate-700"
+          className="w-full appearance-none truncate rounded-lg bg-white py-1.5 pr-7 pl-2.5 text-xs font-semibold text-zinc-900 shadow-[0_1px_2px_rgba(15,23,42,0.04)] ring-1 ring-zinc-200/90 transition-colors hover:ring-indigo-300 focus:ring-indigo-500 focus:outline-none disabled:opacity-60 dark:bg-[#171920] dark:text-white dark:ring-white/[0.1] dark:hover:ring-indigo-400/50"
         >
           {projects.length === 0 ? (
             <option value="">Aucun projet</option>
@@ -111,21 +111,21 @@ export function ProjectSwitcherCombobox({
             ? `${activeProject.client} — ${activeProject.nomJeu} (${activeProject.codeProjet})`
             : "Sélectionner un projet"
         }
-        className="flex w-full items-center justify-between gap-2 rounded-lg bg-white py-1.5 pr-2 pl-2.5 text-left text-xs font-semibold text-slate-900 shadow-2xs ring-1 ring-slate-200/80 transition-colors hover:ring-indigo-300 focus:ring-indigo-500 focus:outline-none disabled:opacity-60 dark:bg-slate-900 dark:text-white dark:ring-slate-700"
+        className="flex w-full items-center justify-between gap-2 rounded-lg bg-white py-1.5 pr-2 pl-2.5 text-left text-xs font-semibold text-zinc-900 shadow-[0_1px_2px_rgba(15,23,42,0.04)] ring-1 ring-zinc-200/90 transition-colors hover:ring-indigo-300 focus:ring-indigo-500 focus:outline-none disabled:opacity-60 dark:bg-[#171920] dark:text-white dark:ring-white/[0.1] dark:hover:ring-indigo-400/50"
       >
         <span className="truncate">
           {activeProject
             ? `${activeProject.client} — ${activeProject.nomJeu}`
             : "Aucun projet"}
         </span>
-        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-500 dark:text-slate-400" />
+        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-zinc-500 dark:text-zinc-400" />
       </button>
 
       {open && (
         <div
           role="listbox"
           aria-label="Choisir un projet actif"
-          className="absolute right-0 left-0 z-50 mt-1.5 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-[#111827]"
+          className="animate-popover-in absolute right-0 left-0 z-50 mt-1.5 overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-2xl dark:border-white/[0.1] dark:bg-[#14161C]"
         >
           <div className="flex items-center gap-2 border-b border-slate-100 px-2.5 py-2 dark:border-slate-800">
             <Search className="h-3.5 w-3.5 shrink-0 text-slate-500 dark:text-slate-400" />
