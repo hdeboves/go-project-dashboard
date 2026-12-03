@@ -14,6 +14,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useShell } from "@/components/ShellContext";
+import { fetchWithDedup, getTabCache } from "@/lib/client/tab-cache";
 import {
   CascadeRulesPanel,
   type CalendarRuleView,
@@ -105,31 +106,51 @@ export function CalendarWorkspace() {
         setSetupRequiredMsg(null);
       }
 
-      const [res, globalRes] = await Promise.all([
-        fetch(`/api/projects/${targetId}/calendar`, { cache: "no-store" }),
-        fetch("/api/calendar/global", { cache: "no-store" }),
-      ]);
-      if (globalRes.ok) {
-        const gJson = (await globalRes.json()) as { items?: GlobalAgendaItem[] };
-        setGlobalItems(gJson.items ?? []);
-      }
-      const json = (await res.json()) as {
-        calendarId?: string | null;
-        calendarSummary?: string;
-        rules?: CalendarRuleView[];
-        events?: CalendarEventView[];
-        error?: string;
+      const cacheKey = `calendar:${targetId}`;
+      type CalendarBundle = {
+        projectCal: {
+          calendarId?: string | null;
+          calendarSummary?: string;
+          rules?: CalendarRuleView[];
+          events?: CalendarEventView[];
+          error?: string;
+        };
+        globalCal: { items?: GlobalAgendaItem[] } | null;
       };
 
-      if (res.ok) {
-        setCalendarId(json.calendarId ?? null);
-        setCalendarSummary(json.calendarSummary ?? "");
-        setRules(json.rules ?? []);
-        setEvents(json.events ?? []);
-      } else {
+      const cached = getTabCache<CalendarBundle>(cacheKey);
+      if (cached) {
+        if (cached.globalCal?.items) setGlobalItems(cached.globalCal.items);
+        setCalendarId(cached.projectCal.calendarId ?? null);
+        setCalendarSummary(cached.projectCal.calendarSummary ?? "");
+        setRules(cached.projectCal.rules ?? []);
+        setEvents(cached.projectCal.events ?? []);
+        setLoading(false);
+      }
+
+      const fresh = await fetchWithDedup<CalendarBundle>(cacheKey, async () => {
+        const [res, globalRes] = await Promise.all([
+          fetch(`/api/projects/${targetId}/calendar`, { cache: "no-store" }),
+          fetch("/api/calendar/global", { cache: "no-store" }),
+        ]);
+        const globalCal = globalRes.ok
+          ? ((await globalRes.json()) as { items?: GlobalAgendaItem[] })
+          : null;
+        if (!res.ok) return null;
+        const projectCal = (await res.json()) as CalendarBundle["projectCal"];
+        return { projectCal, globalCal };
+      });
+
+      if (fresh) {
+        if (fresh.globalCal?.items) setGlobalItems(fresh.globalCal.items);
+        setCalendarId(fresh.projectCal.calendarId ?? null);
+        setCalendarSummary(fresh.projectCal.calendarSummary ?? "");
+        setRules(fresh.projectCal.rules ?? []);
+        setEvents(fresh.projectCal.events ?? []);
+      } else if (!cached) {
         setFeedback({
           type: "error",
-          text: json.error ?? "Impossible de charger l'agenda.",
+          text: "Impossible de charger l'agenda.",
         });
       }
     } finally {

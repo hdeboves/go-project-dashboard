@@ -143,11 +143,20 @@ export default async function CommandCenterPage({
 }: {
   searchParams: Promise<{ projectId?: string }>;
 }) {
-  const sp = await searchParams;
-  const [cookieStore, currentUser] = await Promise.all([
-    cookies(),
-    getCurrentUser(prisma),
-  ]);
+  const [sp, cookieStore, currentUser, googleConn, geminiRow] =
+    await Promise.all([
+      searchParams,
+      cookies(),
+      getCurrentUser(prisma),
+      prisma.googleConnection.findFirst({
+        orderBy: { updatedAt: "desc" },
+        select: { id: true },
+      }),
+      prisma.appSetting.findUnique({
+        where: { key: "GEMINI_API_KEY" },
+        select: { valueEnc: true },
+      }),
+    ]);
   const cookieProjectId = cookieStore.get(ACTIVE_PROJECT_COOKIE)?.value ?? null;
 
   const projects = await prisma.project.findMany({
@@ -163,16 +172,6 @@ export default async function CommandCenterPage({
   const activeProject =
     projects.find((p) => p.id === targetId) ?? projects[0] ?? null;
 
-  const [googleConn, geminiRow, recentLogs] = await Promise.all([
-    prisma.googleConnection.findFirst({ orderBy: { updatedAt: "desc" } }),
-    prisma.appSetting.findUnique({ where: { key: "GEMINI_API_KEY" } }),
-    prisma.auditLog.findMany({
-      where: activeProject ? { projectId: activeProject.id } : undefined,
-      orderBy: { createdAt: "desc" },
-      take: 8,
-    }),
-  ]);
-
   let hasDbGemini = false;
   if (geminiRow?.valueEnc) {
     try {
@@ -186,6 +185,14 @@ export default async function CommandCenterPage({
   const setupComplete =
     Boolean(googleConn) && geminiConfigured && Boolean(activeProject);
 
+  let recentLogs: Array<{
+    id: string;
+    actor: string;
+    action: string;
+    targetType: string;
+    detailsJson: string;
+    createdAt: Date;
+  }> = [];
   let budgetSoldHt = 0;
   let budgetPreOpHt = 0;
   let budgetPostOpHt = 0;
@@ -206,22 +213,32 @@ export default async function CommandCenterPage({
   let canEditFiche = true;
 
   if (activeProject) {
+    const parisTodayUtc = startOfParisTodayUtc();
     const [
+      auditRows,
       budgetLines,
       pendingInvoiceRows,
       quoteRows,
       drift,
       proposals,
-      tasksCount,
-      tasksDoneCount,
-      tasksLateCount,
-      phaseRows,
+      retroTaskRows,
       teamUserRows,
-      dateBounds,
-      milestoneRows,
       extDriveNodes,
       membershipRow,
     ] = await Promise.all([
+      prisma.auditLog.findMany({
+        where: { projectId: activeProject.id },
+        orderBy: { createdAt: "desc" },
+        take: 8,
+        select: {
+          id: true,
+          actor: true,
+          action: true,
+          targetType: true,
+          detailsJson: true,
+          createdAt: true,
+        },
+      }),
       prisma.budgetLine.findMany({
         where: { projectId: activeProject.id },
         orderBy: [{ sheetRowIndex: "asc" }, { createdAt: "asc" }],
@@ -278,37 +295,21 @@ export default async function CommandCenterPage({
       prisma.retroProposal.count({
         where: { projectId: activeProject.id, status: "PENDING" },
       }),
-      prisma.retroTask.count({ where: { projectId: activeProject.id } }),
-      prisma.retroTask.count({
-        where: { projectId: activeProject.id, status: "TERMINE" },
-      }),
-      prisma.retroTask.count({
-        where: {
-          projectId: activeProject.id,
-          status: { not: "TERMINE" },
-          endDate: { lt: startOfParisTodayUtc() },
-        },
-      }),
       prisma.retroTask.findMany({
         where: { projectId: activeProject.id },
-        select: { phase: true },
-        distinct: ["phase"],
         orderBy: [{ sheetRowIndex: "asc" }, { createdAt: "asc" }],
+        select: {
+          phase: true,
+          tache: true,
+          startDate: true,
+          endDate: true,
+          status: true,
+          isMilestone: true,
+        },
       }),
       prisma.user.findMany({
         select: { id: true, name: true, email: true },
         orderBy: { name: "asc" },
-      }),
-      prisma.retroTask.aggregate({
-        where: { projectId: activeProject.id },
-        _min: { startDate: true },
-        _max: { endDate: true },
-      }),
-      prisma.retroTask.findMany({
-        where: { projectId: activeProject.id, isMilestone: true },
-        orderBy: [{ endDate: "asc" }, { createdAt: "asc" }],
-        take: 12,
-        select: { tache: true, phase: true, status: true },
       }),
       prisma.driveNode.findMany({
         where: {
@@ -337,6 +338,7 @@ export default async function CommandCenterPage({
         : Promise.resolve(null),
     ]);
 
+    recentLogs = auditRows;
     budgetSoldHt = budgetLines.reduce((s, l) => s + l.saleTotalHt, 0);
     budgetPreOpHt = budgetLines.reduce((s, l) => s + l.preOpTotalHt, 0);
     budgetPostOpHt = budgetLines.reduce((s, l) => s + l.postOpTotalHt, 0);
@@ -354,21 +356,58 @@ export default async function CommandCenterPage({
     cockpitPendingInvoices = pendingInvoiceRows;
     extDrift = drift;
     retroProposals = proposals;
-    totalTasks = tasksCount;
-    doneTasks = tasksDoneCount;
-    lateTasksCount = tasksLateCount;
-    cockpitTaskPhases = phaseRows
-      .map((r) => r.phase.trim())
-      .filter((p) => p.length > 0);
+
+    totalTasks = retroTaskRows.length;
+    const seenPhases = new Set<string>();
+    const orderedPhases: string[] = [];
+    let minStart: Date | null = null;
+    let maxEnd: Date | null = null;
+    const milestones: Array<{
+      tache: string;
+      phase: string;
+      status: string;
+      endDate: Date | null;
+    }> = [];
+
+    for (const t of retroTaskRows) {
+      if (t.status === "TERMINE") {
+        doneTasks += 1;
+      } else if (t.endDate && t.endDate < parisTodayUtc) {
+        lateTasksCount += 1;
+      }
+      const trimmedPhase = t.phase.trim();
+      if (trimmedPhase && !seenPhases.has(trimmedPhase)) {
+        seenPhases.add(trimmedPhase);
+        orderedPhases.push(trimmedPhase);
+      }
+      if (t.startDate && (!minStart || t.startDate < minStart)) {
+        minStart = t.startDate;
+      }
+      if (t.endDate && (!maxEnd || t.endDate > maxEnd)) {
+        maxEnd = t.endDate;
+      }
+      if (t.isMilestone) {
+        milestones.push({
+          tache: t.tache,
+          phase: t.phase,
+          status: t.status,
+          endDate: t.endDate,
+        });
+      }
+    }
+
+    milestones.sort((a, b) => {
+      const am = a.endDate ? a.endDate.getTime() : Number.POSITIVE_INFINITY;
+      const bm = b.endDate ? b.endDate.getTime() : Number.POSITIVE_INFINITY;
+      return am - bm;
+    });
+
+    cockpitTaskPhases = orderedPhases;
     cockpitTeamUsers = teamUserRows;
-    derivedStartDate = dateBounds._min.startDate
-      ? dateBounds._min.startDate.toISOString().slice(0, 10)
-      : "";
-    derivedEndDate = dateBounds._max.endDate
-      ? dateBounds._max.endDate.toISOString().slice(0, 10)
-      : "";
+    derivedStartDate = minStart ? minStart.toISOString().slice(0, 10) : "";
+    derivedEndDate = maxEnd ? maxEnd.toISOString().slice(0, 10) : "";
     suggestedDeliverables = [
-      ...milestoneRows.map((m) => ({
+      ...milestones.slice(0, 12).map((m) => ({
         title: m.tache,
         category: m.phase || "Jalon",
         validated: m.status === "TERMINE",

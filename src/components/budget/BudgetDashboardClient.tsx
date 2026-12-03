@@ -37,6 +37,7 @@ import {
   normalizeProjectCategory,
   type ProjectCategory,
 } from "@/lib/templates/project-templates";
+import { fetchWithDedup, getTabCache } from "@/lib/client/tab-cache";
 import { showToast } from "@/lib/toast";
 
 const PROD_BUDGET_SHEET_ID = "1QUSOShHJmAlch3kP5F0RIf5txwyQ7Y6wf20A0jgCtMw";
@@ -135,15 +136,45 @@ export function BudgetDashboardClient() {
       setOverrunsOnly(false);
     }
 
-    try {
-      const [budgetRes, invoicesRes, quotesRes] = await Promise.all([
-        fetch(`/api/projects/${projectId}/budget`, { cache: "no-store" }),
-        fetch(`/api/projects/${projectId}/invoices`, { cache: "no-store" }),
-        fetch(`/api/projects/${projectId}/quotes`, { cache: "no-store" }),
-      ]);
+    const cacheKey = `budget:${projectId}`;
+    type BudgetTabBundle = {
+      budget: BudgetDataDto;
+      invoices: InvoiceDto[];
+      quotes: QuoteDto[];
+    };
 
-      if (budgetRes.ok) {
+    const cached = getTabCache<BudgetTabBundle>(cacheKey);
+    if (cached) {
+      setBudget(cached.budget);
+      setInvoices(cached.invoices);
+      setQuotes(cached.quotes);
+      setLoading(false);
+    }
+
+    try {
+      const fresh = await fetchWithDedup<BudgetTabBundle>(cacheKey, async () => {
+        const [budgetRes, invoicesRes, quotesRes] = await Promise.all([
+          fetch(`/api/projects/${projectId}/budget`, { cache: "no-store" }),
+          fetch(`/api/projects/${projectId}/invoices`, { cache: "no-store" }),
+          fetch(`/api/projects/${projectId}/quotes`, { cache: "no-store" }),
+        ]);
+        if (!budgetRes.ok) return null;
         const bData = (await budgetRes.json()) as BudgetDataDto;
+        const iData = invoicesRes.ok
+          ? ((await invoicesRes.json()) as { invoices?: InvoiceDto[] })
+          : { invoices: [] };
+        const qData = quotesRes.ok
+          ? ((await quotesRes.json()) as { quotes?: QuoteDto[] })
+          : { quotes: [] };
+        return {
+          budget: bData,
+          invoices: iData.invoices ?? [],
+          quotes: qData.quotes ?? [],
+        };
+      });
+
+      if (fresh) {
+        const bData = fresh.budget;
         setBudget(bData);
         if (bData.warnings && bData.warnings.length > 0) {
           setWarnings(bData.warnings);
@@ -161,16 +192,8 @@ export function BudgetDashboardClient() {
           autoOpenedBlankTableRef.current = projectId;
           setActiveTab("table");
         }
-      }
-
-      if (invoicesRes.ok) {
-        const iData = (await invoicesRes.json()) as { invoices: InvoiceDto[] };
-        setInvoices(iData.invoices ?? []);
-      }
-
-      if (quotesRes.ok) {
-        const qData = (await quotesRes.json()) as { quotes: QuoteDto[] };
-        setQuotes(qData.quotes ?? []);
+        setInvoices(fresh.invoices);
+        setQuotes(fresh.quotes);
       }
     } finally {
       setLoading(false);

@@ -36,6 +36,11 @@ import {
 } from "@/components/retroplanning/VeilleProposalPanel";
 import { RetroTemplateEditor } from "@/components/templates/RetroTemplateEditor";
 import { WorkspaceSmartChip } from "@/components/workspace/WorkspaceSmartChip";
+import {
+  fetchWithDedup,
+  getTabCache,
+  setTabCache,
+} from "@/lib/client/tab-cache";
 import { showToast } from "@/lib/toast";
 
 type AsanaTab = "list" | "kanban" | "timeline" | "ai" | "history" | "template";
@@ -124,67 +129,111 @@ export function RetroplanningWorkspace() {
     text: string;
   } | null>(null);
 
+  const activeShellProjectId = shellStatus?.activeProjectId ?? null;
+  const activeShellGoogleConnected = shellStatus?.googleConnected ?? true;
+  const resolvedTargetId = queryProjectId || activeShellProjectId || null;
+
   const loadAll = useCallback(
     async (syncFromSheet = false) => {
-      if (!hasLoadedOnceRef.current) {
-        setLoading(true);
+      if (shellLoading && !queryProjectId && !activeShellProjectId) {
+        return;
       }
-      try {
-        if (shellLoading && !queryProjectId && !shellStatus) {
-          return;
-        }
 
-        const targetId = queryProjectId || shellStatus?.activeProjectId || null;
-        if (!targetId) {
-          setProjectId(null);
-          setRetroSheetId(null);
-          setTasks([]);
-          setProposals([]);
-          setSnapshots([]);
-          return;
-        }
+      const targetId = resolvedTargetId;
+      if (!targetId) {
+        setProjectId(null);
+        setRetroSheetId(null);
+        setTasks([]);
+        setProposals([]);
+        setSnapshots([]);
+        setLoading(false);
+        return;
+      }
 
-        setProjectId(targetId);
-        const proj = shellStatus?.projects.find((p) => p.id === targetId);
+      setProjectId(targetId);
+      const proj = shellStatus?.projects.find((p) => p.id === targetId);
+      if (proj) {
         setProjectLabel(
-          proj
-            ? `${proj.client} — ${proj.nomJeu} (CP ${proj.codeProjet})`
-            : `Projet actif`
+          `${proj.client} — ${proj.nomJeu} (CP ${proj.codeProjet})`
         );
-        setRetroSheetId(proj?.retroplanningSheetId ?? null);
+        setRetroSheetId(proj.retroplanningSheetId ?? null);
+      }
 
-        if (shellStatus && !shellStatus.googleConnected) {
-          setSetupRequiredMsg(
-            "Connectez Google Workspace dans Paramètres pour synchroniser le planning avec Google Sheets."
-          );
+      if (shellStatus && !activeShellGoogleConnected) {
+        setSetupRequiredMsg(
+          "Connectez Google Workspace dans Paramètres pour synchroniser le planning avec Google Sheets."
+        );
+      } else {
+        setSetupRequiredMsg(null);
+      }
+
+      const cacheKey = `retro:${targetId}`;
+      type RetroPayload = {
+        tasks?: RetroTaskView[];
+        proposals?: RetroProposalView[];
+        snapshots?: RetroSnapshotView[];
+        project?: { retroplanningSheetId?: string | null };
+        error?: string;
+        code?: string;
+      };
+
+      // Stale-while-revalidate: hydrate in 0ms from in-memory tab cache if present
+      if (!syncFromSheet) {
+        const cached = getTabCache<RetroPayload>(cacheKey);
+        if (cached && cached.tasks) {
+          setRetroSheetId(cached.project?.retroplanningSheetId ?? null);
+          setTasks(cached.tasks);
+          setProposals(cached.proposals ?? []);
+          setSnapshots(cached.snapshots ?? []);
+          hasLoadedOnceRef.current = true;
+          setLoading(false);
+        } else if (!hasLoadedOnceRef.current) {
+          setLoading(true);
+        }
+      }
+
+      try {
+        let json: RetroPayload | null = null;
+        let status = 200;
+
+        if (!syncFromSheet) {
+          json = await fetchWithDedup<RetroPayload>(cacheKey, async () => {
+            const res = await fetch(
+              `/api/projects/${targetId}/retroplanning`,
+              { cache: "no-store" }
+            );
+            status = res.status;
+            const body = (await res.json()) as RetroPayload;
+            return res.ok ? body : null;
+          });
         } else {
-          setSetupRequiredMsg(null);
+          const res = await fetch(
+            `/api/projects/${targetId}/retroplanning?syncFromSheet=1`,
+            { cache: "no-store" }
+          );
+          status = res.status;
+          const body = (await res.json()) as RetroPayload;
+          if (res.ok) {
+            setTabCache(cacheKey, body);
+            json = body;
+          } else {
+            json = body;
+          }
         }
 
-        const res = await fetch(
-          `/api/projects/${targetId}/retroplanning${syncFromSheet ? "?syncFromSheet=1" : ""}`,
-          { cache: "no-store" }
-        );
-        const json = (await res.json()) as {
-          tasks?: RetroTaskView[];
-          proposals?: RetroProposalView[];
-          snapshots?: RetroSnapshotView[];
-          project?: { retroplanningSheetId?: string | null };
-          error?: string;
-          code?: string;
-        };
-
-        if (res.status === 412) {
+        if (status === 412) {
           setSetupRequiredMsg(
-            json.error ?? "Connectez Google Workspace dans Paramètres."
+            json?.error ?? "Connectez Google Workspace dans Paramètres."
           );
           return;
         }
-        if (!res.ok) {
-          setFeedback({
-            type: "error",
-            text: json.error ?? "Impossible de charger le planning.",
-          });
+        if (!json) {
+          if (!hasLoadedOnceRef.current) {
+            setFeedback({
+              type: "error",
+              text: "Impossible de charger le planning.",
+            });
+          }
           return;
         }
 
@@ -197,13 +246,18 @@ export function RetroplanningWorkspace() {
           showToast("Planning synchronisé depuis Google Sheets.");
         }
       } finally {
-        if (!(shellLoading && !queryProjectId && !shellStatus)) {
-          setLoading(false);
-        }
+        setLoading(false);
         setSyncingSheet(false);
       }
     },
-    [queryProjectId, shellLoading, shellStatus]
+    [
+      queryProjectId,
+      shellLoading,
+      activeShellProjectId,
+      activeShellGoogleConnected,
+      resolvedTargetId,
+      shellStatus,
+    ]
   );
 
   useEffect(() => {
@@ -451,9 +505,16 @@ export function RetroplanningWorkspace() {
     }
     if (json.task) {
       const saved = json.task;
-      setTasks((prev) =>
-        prev.map((t) => (t.id === saved.id ? saved : t))
-      );
+      setTasks((prev) => {
+        const next = prev.map((t) => (t.id === saved.id ? saved : t));
+        setTabCache(`retro:${projectId}`, {
+          tasks: next,
+          proposals,
+          snapshots,
+          project: { retroplanningSheetId: retroSheetId },
+        });
+        return next;
+      });
     }
     return true;
   }

@@ -33,6 +33,7 @@ import {
   Textarea,
 } from "@/components/ui";
 import { WorkspaceSmartChip } from "@/components/workspace/WorkspaceSmartChip";
+import { fetchWithDedup, getTabCache } from "@/lib/client/tab-cache";
 import { showToast } from "@/lib/toast";
 
 interface ActionItemView {
@@ -172,26 +173,62 @@ export function MeetingsWorkspace() {
   }
 
   const loadData = useCallback(async () => {
-    setLoading(true);
+    if (!projectId) {
+      setMeetings([]);
+      setLoading(false);
+      return;
+    }
+
+    const cacheKey = `meetings:${projectId}`;
+    type MeetingsBundle = {
+      meetingsPayload: {
+        crFolder: { url: string } | null;
+        meetings: MeetingNoteView[];
+      };
+      krispConfig: KrispConfigView | null;
+    };
+
+    const cached = getTabCache<MeetingsBundle>(cacheKey);
+    if (cached) {
+      if (cached.krispConfig) setKrispConfig(cached.krispConfig);
+      setCrFolderUrl(cached.meetingsPayload.crFolder?.url ?? null);
+      setMeetings(cached.meetingsPayload.meetings);
+      setSelectedId((prev) => {
+        if (
+          queryMeetingId &&
+          cached.meetingsPayload.meetings.some((m) => m.id === queryMeetingId)
+        ) {
+          return queryMeetingId;
+        }
+        return prev && cached.meetingsPayload.meetings.some((m) => m.id === prev)
+          ? prev
+          : (cached.meetingsPayload.meetings[0]?.id ?? null);
+      });
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+
     try {
-      const cfgRes = await fetch("/api/integrations/krisp/config", {
-        cache: "no-store",
-      });
-      if (cfgRes.ok) {
-        setKrispConfig((await cfgRes.json()) as KrispConfigView);
-      }
-      if (!projectId) {
-        setMeetings([]);
-        return;
-      }
-      const meetRes = await fetch(`/api/projects/${projectId}/meetings`, {
-        cache: "no-store",
-      });
-      if (meetRes.ok) {
-        const json = (await meetRes.json()) as {
+      const fresh = await fetchWithDedup<MeetingsBundle>(cacheKey, async () => {
+        const [cfgRes, meetRes] = await Promise.all([
+          fetch("/api/integrations/krisp/config", { cache: "no-store" }),
+          fetch(`/api/projects/${projectId}/meetings`, { cache: "no-store" }),
+        ]);
+        const krispConfig = cfgRes.ok
+          ? ((await cfgRes.json()) as KrispConfigView)
+          : null;
+        if (!meetRes.ok) return null;
+        const meetingsPayload = (await meetRes.json()) as {
           crFolder: { url: string } | null;
           meetings: MeetingNoteView[];
         };
+        return { meetingsPayload, krispConfig };
+      });
+
+      if (fresh) {
+        if (fresh.krispConfig) setKrispConfig(fresh.krispConfig);
+        const json = fresh.meetingsPayload;
         setCrFolderUrl(json.crFolder?.url ?? null);
         setMeetings(json.meetings);
         setSelectedId((prev) => {

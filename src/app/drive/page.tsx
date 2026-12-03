@@ -29,6 +29,11 @@ import {
   Tabs,
 } from "@/components/ui";
 import { WorkspaceSmartChip } from "@/components/workspace/WorkspaceSmartChip";
+import {
+  fetchWithDedup,
+  getTabCache,
+  setTabCache,
+} from "@/lib/client/tab-cache";
 import { showToast } from "@/lib/toast";
 
 interface DriveNodeRow {
@@ -140,17 +145,61 @@ export default function DrivePage() {
         setLoading(false);
         return;
       }
-      setLoading(true);
+
+      const cacheKey = `drive:${projectId}`;
+      type DrivePayload = {
+        nodes: DriveNodeRow[];
+        driftCount: number;
+        error?: string;
+      };
+
+      const cached = !refresh ? getTabCache<DrivePayload>(cacheKey) : null;
+      if (cached) {
+        setNodes(cached.nodes);
+        setDriftCount(cached.driftCount);
+        setSelectedNodeId((prev) => {
+          if (prev && cached.nodes.some((n) => n.id === prev)) return prev;
+          const preferred =
+            cached.nodes.find((n) => !n.code.startsWith("EXT.") && n.code === "002.3") ??
+            cached.nodes.find((n) => !n.code.startsWith("EXT.") && n.code === "001.3") ??
+            cached.nodes.find((n) => !n.code.startsWith("EXT."));
+          return preferred?.id ?? null;
+        });
+        setLoading(false);
+      } else {
+        setLoading(true);
+      }
+
       try {
-        const res = await fetch(
-          `/api/projects/${projectId}/drive${refresh ? "?refresh=1" : ""}`,
-          { cache: "no-store" }
-        );
-        if (res.ok) {
-          const json = (await res.json()) as {
-            nodes: DriveNodeRow[];
-            driftCount: number;
-          };
+        let json: DrivePayload | null = null;
+        if (!refresh) {
+          json = await fetchWithDedup<DrivePayload>(cacheKey, async () => {
+            const res = await fetch(`/api/projects/${projectId}/drive`, {
+              cache: "no-store",
+            });
+            if (!res.ok) return null;
+            return (await res.json()) as DrivePayload;
+          });
+        } else {
+          const res = await fetch(`/api/projects/${projectId}/drive?refresh=1`, {
+            cache: "no-store",
+          });
+          if (res.ok) {
+            json = (await res.json()) as DrivePayload;
+            setTabCache(cacheKey, json);
+          } else {
+            const err = (await res.json().catch(() => ({}))) as {
+              error?: string;
+            };
+            setFeedback({
+              type: "error",
+              text: err.error ?? "Impossible de charger les dossiers Drive.",
+            });
+            return;
+          }
+        }
+
+        if (json) {
           setNodes(json.nodes);
           setDriftCount(json.driftCount);
           setSelectedNodeId((prev) => {
@@ -161,11 +210,10 @@ export default function DrivePage() {
               json.nodes.find((n) => !n.code.startsWith("EXT."));
             return preferred?.id ?? null;
           });
-        } else {
-          const err = (await res.json().catch(() => ({}))) as { error?: string };
+        } else if (!cached) {
           setFeedback({
             type: "error",
-            text: err.error ?? "Impossible de charger les dossiers Drive.",
+            text: "Impossible de charger les dossiers Drive.",
           });
         }
       } finally {

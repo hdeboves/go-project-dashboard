@@ -46,6 +46,7 @@ import {
 import { ToastContainer } from "@/components/ToastContainer";
 import { SkeletonCard } from "@/components/ui";
 import { WorkspaceQuickBar, WorkspaceSidePanel } from "@/components/workspace";
+import { prefetchTabData } from "@/lib/client/tab-cache";
 import { showToast } from "@/lib/toast";
 
 const NAV_PILOTAGE = [
@@ -388,7 +389,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch
                 title={item.label}
+                onMouseEnter={() =>
+                  prefetchTabData(item.href, status?.activeProjectId ?? null)
+                }
+                onFocus={() =>
+                  prefetchTabData(item.href, status?.activeProjectId ?? null)
+                }
                 onClick={() => setMobileOpen(false)}
                 className={`group relative flex items-center rounded-xl px-2.5 py-2 text-[13px] transition-colors ${
                   sidebarCollapsed
