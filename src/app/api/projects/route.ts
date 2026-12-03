@@ -18,6 +18,7 @@ import {
 } from "@/lib/google/sandbox-guard";
 import { normalizeCp } from "@/lib/isolation/cp-guard";
 import { prisma } from "@/lib/prisma";
+import { parseProjectFiche } from "@/lib/projects/fiche";
 import { provisionCompleteProjectWorkspace } from "@/lib/projects/provision-workspace";
 import { startOfParisTodayUtc } from "@/lib/shared/dates";
 import {
@@ -316,6 +317,44 @@ export async function GET(req: NextRequest) {
 
       const lastMeeting = p.meetingNotes[0] ?? null;
 
+      let maxTaskEndIso = "";
+      for (const t of p.retroTasks) {
+        if (t.endDate) {
+          const iso = new Date(t.endDate).toISOString().slice(0, 10);
+          if (!maxTaskEndIso || iso > maxTaskEndIso) {
+            maxTaskEndIso = iso;
+          }
+        }
+      }
+      const parsedFiche = parseProjectFiche(p.ficheJson, {
+        clientName: p.client,
+        derivedEndDate: maxTaskEndIso,
+      });
+      const ficheSummary = {
+        bannerTheme: parsedFiche.bannerTheme ?? "indigo",
+        clients: parsedFiche.clients.map((c) => ({
+          id: c.id,
+          name: c.name,
+          role: c.role,
+        })),
+        startDate: parsedFiche.startDate,
+        endDate: parsedFiche.endDate,
+        brief: parsedFiche.brief.trim(),
+        kpisTotal: parsedFiche.kpis.length,
+        kpisAchieved: parsedFiche.kpis.filter((k) => k.achieved).length,
+        kpiPreview: parsedFiche.kpis
+          .slice(0, 2)
+          .map((k) => (k.target ? `${k.target} ${k.label}` : k.label))
+          .join(" · "),
+        deliverablesTotal: parsedFiche.deliverables.length,
+        deliverablesValidated: parsedFiche.deliverables.filter(
+          (d) => d.validated
+        ).length,
+        risks: parsedFiche.risks.trim(),
+        opportunities: parsedFiche.opportunities.trim(),
+        stickyNotesCount: (parsedFiche.stickyNotes ?? []).length,
+      };
+
       const myMembership = currentUser
         ? p.members.find((m) => m.userId === currentUser.id)
         : undefined;
@@ -357,6 +396,7 @@ export async function GET(req: NextRequest) {
         pendingInvoicesCount,
         health,
         healthReasons,
+        ficheSummary,
         budget: {
           totalSoldHt,
           totalPreOpHt,
