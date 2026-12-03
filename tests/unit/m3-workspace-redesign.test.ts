@@ -6,27 +6,22 @@ import { toCents } from "@/lib/budget/calculator";
 const ROOT = path.resolve(__dirname, "../..");
 
 describe("M3 Redesign: Cockpit, Drive Explorer & Meetings Google Docs", () => {
-  it("Cockpit (src/app/page.tsx) features Hero Banner, top Quick Actions, Montant vendu HT, Date de fin, no Workspace clutter, and R4 cent precision", () => {
+  it("Cockpit (src/app/page.tsx) integrates KPIs into Fiche Projet, places Quick Actions panel on the right, keeps executive recap in Hero Banner, and preserves R4 cent precision", () => {
     const pageSource = fs.readFileSync(
       path.join(ROOT, "src/app/page.tsx"),
       "utf8"
     );
     expect(pageSource).toContain("ProjectHeroBanner");
+    expect(pageSource).toContain("<ProjectFicheCard");
     expect(pageSource).toContain('data-testid="cockpit-quick-actions"');
-    expect(pageSource).toContain('data-testid="cockpit-sold-budget-kpi"');
-    expect(pageSource).toContain('data-testid="cockpit-end-date-kpi"');
-    expect(pageSource).toContain("Montant vendu (HT)");
-    expect(pageSource).toContain("Date de fin");
 
-    // Hugo's ergonomic ordering: Hero Banner -> Quick Actions -> KPIs -> Fiche Projet
+    // Layout: Hero Banner -> Main 2-col grid (Fiche Projet left, Quick Actions side panel right)
     const heroIdx = pageSource.indexOf("<ProjectHeroBanner");
-    const quickIdx = pageSource.indexOf('data-testid="cockpit-quick-actions"');
-    const kpiIdx = pageSource.indexOf('data-testid="cockpit-sold-budget-kpi"');
     const ficheIdx = pageSource.indexOf("<ProjectFicheCard");
+    const quickIdx = pageSource.indexOf('data-testid="cockpit-quick-actions"');
     expect(heroIdx).toBeGreaterThan(-1);
-    expect(quickIdx).toBeGreaterThan(heroIdx);
-    expect(kpiIdx).toBeGreaterThan(quickIdx);
-    expect(ficheIdx).toBeGreaterThan(kpiIdx);
+    expect(ficheIdx).toBeGreaterThan(heroIdx);
+    expect(quickIdx).toBeGreaterThan(ficheIdx);
 
     // Explicitly removed clutter from Fiche Projet
     expect(pageSource).not.toContain("CockpitWorkspaceHub");
@@ -81,6 +76,10 @@ describe("M3 Redesign: Cockpit, Drive Explorer & Meetings Google Docs", () => {
       "utf8"
     );
     expect(bannerSource).toContain('data-testid="project-hero-banner"');
+    expect(bannerSource).toContain('data-testid="banner-key-recap"');
+    expect(bannerSource).toContain("Montant vendu");
+    expect(bannerSource).toContain("Date de fin");
+    expect(bannerSource).toContain("Avancement");
     expect(bannerSource).toContain("normalizeBannerImageUrl");
     expect(bannerSource).not.toContain("text-[10px]");
 
@@ -88,6 +87,12 @@ describe("M3 Redesign: Cockpit, Drive Explorer & Meetings Google Docs", () => {
       path.join(ROOT, "src/components/cockpit/ProjectFicheCard.tsx"),
       "utf8"
     );
+    expect(ficheSource).toContain('data-testid="cockpit-sold-budget-kpi"');
+    expect(ficheSource).toContain('data-testid="cockpit-end-date-kpi"');
+    expect(ficheSource).toContain('data-testid="cockpit-tasks-kpi"');
+    expect(ficheSource).toContain("Montant vendu (HT)");
+    expect(ficheSource).toContain("Date de fin");
+    expect(ficheSource).toContain("Avancement tâches");
     expect(ficheSource).toContain("Infos & Brief");
     expect(ficheSource).toContain("Livrables & KPIs");
     expect(ficheSource).not.toContain("text-[10px]");

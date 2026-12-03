@@ -2,9 +2,11 @@
 
 import {
   AlertTriangle,
+  ArrowUpRight,
   BookOpenCheck,
   Building2,
   Calendar,
+  CalendarClock,
   Check,
   ClipboardList,
   ExternalLink,
@@ -12,6 +14,7 @@ import {
   Globe,
   History,
   Lightbulb,
+  ListChecks,
   PackageCheck,
   Pencil,
   Plus,
@@ -19,8 +22,10 @@ import {
   Sparkles,
   Target,
   Trash2,
+  Wallet,
   X,
 } from "lucide-react";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   CLIENT_ROLE_LABELS,
@@ -52,13 +57,39 @@ export interface SuggestedDeliverableOption {
   validated?: boolean;
 }
 
+export interface ProjectFicheMetrics {
+  budgetSoldHt: number;
+  budgetStatusLabel: string;
+  budgetStatusTone: "indigo" | "emerald" | "amber" | "rose";
+  pendingInvoices: number;
+  startDateLabel: string;
+  endDateLabel: string;
+  countdownLabel: string;
+  countdownTone: "indigo" | "amber" | "rose" | "emerald" | "slate";
+  timeProgressPct: number;
+  hasDates: boolean;
+  doneTasks: number;
+  totalTasks: number;
+  tasksPct: number;
+  lateTasksCount: number;
+}
+
 interface ProjectFicheCardProps {
   projectId: string;
   codeProjet: string;
+  metrics: ProjectFicheMetrics;
   initialFiche: ProjectFicheData;
   initialAuditLogs: FicheAuditItem[];
   suggestedDeliverables: SuggestedDeliverableOption[];
   canEdit: boolean;
+}
+
+function formatEurCompact(val: number): string {
+  const rounded = Math.round(Number.isFinite(val) ? val : 0);
+  const formatted = rounded
+    .toString()
+    .replace(/\B(?=(\d{3})+(?!\d))/g, "\u00A0");
+  return `${formatted}\u00A0€`;
 }
 
 type EditTab = "infos" | "deliverables" | "risks" | "history";
@@ -93,6 +124,7 @@ function uid(prefix: string): string {
 export function ProjectFicheCard({
   projectId,
   codeProjet,
+  metrics,
   initialFiche,
   initialAuditLogs,
   suggestedDeliverables,
@@ -434,6 +466,159 @@ export function ProjectFicheCard({
       {/* CLEAN READABLE SUMMARY MODE (default) */}
       {!expanded && (
         <div className="space-y-5 p-5 sm:p-6">
+          {/* 0. 3 INDICATEURS ESSENTIELS INTÉGRÉS DANS LA FICHE PROJET */}
+          <div className="grid gap-3 sm:grid-cols-3">
+            {/* Montant vendu (HT) */}
+            <Link
+              href="/budget"
+              data-testid="cockpit-sold-budget-kpi"
+              className="group flex flex-col justify-between rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-4 transition-colors hover:border-indigo-300 hover:bg-white dark:border-white/[0.07] dark:bg-white/[0.025] dark:hover:border-indigo-400/40 dark:hover:bg-white/[0.05]"
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+                    <Wallet className="h-3.5 w-3.5 text-indigo-500" />
+                    Montant vendu (HT)
+                  </span>
+                  <span
+                    data-testid="cockpit-budget-status-pill"
+                    className={`rounded-md px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
+                      metrics.budgetStatusTone === "rose"
+                        ? "bg-rose-500/15 text-rose-600 dark:text-rose-300"
+                        : metrics.budgetStatusTone === "amber"
+                          ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                          : metrics.budgetStatusTone === "emerald"
+                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                            : "bg-indigo-500/10 text-indigo-700 dark:bg-indigo-400/15 dark:text-indigo-300"
+                    }`}
+                  >
+                    {metrics.budgetStatusLabel}
+                  </span>
+                </div>
+                <p className="mt-3 font-mono text-2xl leading-none font-bold tracking-tight tabular-nums text-zinc-950 dark:text-white">
+                  {metrics.budgetSoldHt > 0
+                    ? formatEurCompact(metrics.budgetSoldHt)
+                    : "—"}
+                </p>
+              </div>
+              <div className="mt-3 flex items-center justify-between border-t border-zinc-200/60 pt-2.5 text-[11px] text-zinc-500 dark:border-white/[0.06] dark:text-zinc-400">
+                <span className="truncate">
+                  {metrics.pendingInvoices > 0
+                    ? `${metrics.pendingInvoices} facture${metrics.pendingInvoices > 1 ? "s" : ""} à valider`
+                    : "Facturation à jour"}
+                </span>
+                <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-zinc-400 transition-colors group-hover:text-indigo-600 dark:group-hover:text-indigo-300" />
+              </div>
+            </Link>
+
+            {/* Date de fin */}
+            <Link
+              href="/retroplanning"
+              data-testid="cockpit-end-date-kpi"
+              className="group flex flex-col justify-between rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-4 transition-colors hover:border-indigo-300 hover:bg-white dark:border-white/[0.07] dark:bg-white/[0.025] dark:hover:border-indigo-400/40 dark:hover:bg-white/[0.05]"
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+                    <CalendarClock className="h-3.5 w-3.5 text-sky-500" />
+                    Date de fin
+                  </span>
+                  <span
+                    className={`rounded-md px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
+                      metrics.countdownTone === "rose"
+                        ? "bg-rose-500/15 text-rose-600 dark:text-rose-300"
+                        : metrics.countdownTone === "amber"
+                          ? "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                          : metrics.countdownTone === "emerald"
+                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                            : metrics.countdownTone === "indigo"
+                              ? "bg-indigo-500/10 text-indigo-700 dark:bg-indigo-400/15 dark:text-indigo-300"
+                              : "bg-zinc-200/70 text-zinc-600 dark:bg-white/[0.08] dark:text-zinc-300"
+                    }`}
+                  >
+                    {metrics.countdownLabel}
+                  </span>
+                </div>
+                <p className="mt-3 font-mono text-xl leading-none font-bold tracking-tight tabular-nums text-zinc-950 dark:text-white">
+                  {metrics.endDateLabel}
+                </p>
+              </div>
+              <div className="mt-3">
+                {metrics.hasDates && (
+                  <div className="mb-2 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200/70 dark:bg-white/[0.08]">
+                    <div
+                      style={{ width: `${metrics.timeProgressPct}%` }}
+                      className={`h-full rounded-full ${
+                        metrics.countdownTone === "rose"
+                          ? "bg-rose-500"
+                          : metrics.countdownTone === "amber"
+                            ? "bg-amber-500"
+                            : metrics.countdownTone === "emerald"
+                              ? "bg-emerald-500"
+                              : "bg-indigo-500"
+                      }`}
+                    />
+                  </div>
+                )}
+                <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
+                  <span className="truncate tabular-nums">
+                    Début : {metrics.startDateLabel}
+                  </span>
+                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-zinc-400 transition-colors group-hover:text-indigo-600 dark:group-hover:text-indigo-300" />
+                </div>
+              </div>
+            </Link>
+
+            {/* Avancement des tâches */}
+            <Link
+              href="/retroplanning"
+              data-testid="cockpit-tasks-kpi"
+              className="group flex flex-col justify-between rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-4 transition-colors hover:border-indigo-300 hover:bg-white dark:border-white/[0.07] dark:bg-white/[0.025] dark:hover:border-indigo-400/40 dark:hover:bg-white/[0.05]"
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+                    <ListChecks className="h-3.5 w-3.5 text-emerald-500" />
+                    Avancement tâches
+                  </span>
+                  <span className="rounded-md bg-indigo-500/10 px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums text-indigo-700 dark:bg-indigo-400/15 dark:text-indigo-300">
+                    {metrics.tasksPct}%
+                  </span>
+                </div>
+                <div className="mt-3 flex items-baseline gap-1.5">
+                  <p className="font-mono text-2xl leading-none font-bold tracking-tight tabular-nums text-zinc-950 dark:text-white">
+                    {metrics.doneTasks}
+                  </p>
+                  <span className="font-mono text-xs font-medium tabular-nums text-zinc-400 dark:text-zinc-500">
+                    / {metrics.totalTasks} terminées
+                  </span>
+                </div>
+              </div>
+              <div className="mt-3">
+                <div className="mb-2 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200/70 dark:bg-white/[0.08]">
+                  <div
+                    style={{ width: `${metrics.tasksPct}%` }}
+                    className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500"
+                  />
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
+                  <span
+                    className={
+                      metrics.lateTasksCount > 0
+                        ? "font-semibold text-rose-600 dark:text-rose-400"
+                        : ""
+                    }
+                  >
+                    {metrics.lateTasksCount > 0
+                      ? `${metrics.lateTasksCount} en retard`
+                      : "Dans les temps"}
+                  </span>
+                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-zinc-400 transition-colors group-hover:text-indigo-600 dark:group-hover:text-indigo-300" />
+                </div>
+              </div>
+            </Link>
+          </div>
+
           {/* 1. Clients & Intermédiaires */}
           <div className="space-y-2">
             <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
