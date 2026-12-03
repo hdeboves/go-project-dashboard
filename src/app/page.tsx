@@ -29,6 +29,7 @@ import {
   CockpitTaskCreator,
   type CockpitTeamUserOption,
 } from "@/components/cockpit/CockpitTaskModal";
+import { CockpitWorkspaceHub } from "@/components/cockpit/CockpitWorkspaceHub";
 import {
   ProjectFicheCard,
   type SuggestedDeliverableOption,
@@ -40,6 +41,7 @@ import {
   buildVisibleProjectsWhere,
   getCurrentUser,
 } from "@/lib/auth/session";
+import { toCents } from "@/lib/budget/calculator";
 import { decryptSecret } from "@/lib/crypto";
 import { prisma } from "@/lib/prisma";
 import { parseProjectFiche } from "@/lib/projects/fiche";
@@ -161,6 +163,7 @@ export default async function CommandCenterPage({
   let cockpitPendingInvoices: CockpitInvoiceItem[] = [];
   let cockpitTaskPhases: string[] = [];
   let cockpitTeamUsers: CockpitTeamUserOption[] = [];
+  let meetingsCount = 0;
   let derivedStartDate = "";
   let derivedEndDate = "";
   let suggestedDeliverables: SuggestedDeliverableOption[] = [];
@@ -183,6 +186,7 @@ export default async function CommandCenterPage({
       milestoneRows,
       extDriveNodes,
       membershipRow,
+      projectMeetingsCount,
     ] = await Promise.all([
       prisma.budgetLine.findMany({
         where: { projectId: activeProject.id },
@@ -313,6 +317,7 @@ export default async function CommandCenterPage({
             select: { role: true },
           })
         : Promise.resolve(null),
+      prisma.meetingNote.count({ where: { projectId: activeProject.id } }),
     ]);
 
     budgetSoldHt = budgetLines.reduce((s, l) => s + l.saleTotalHt, 0);
@@ -344,6 +349,7 @@ export default async function CommandCenterPage({
       .map((r) => r.phase.trim())
       .filter((p) => p.length > 0);
     cockpitTeamUsers = teamUserRows;
+    meetingsCount = projectMeetingsCount;
     derivedStartDate = dateBounds._min.startDate
       ? dateBounds._min.startDate.toISOString().slice(0, 10)
       : "";
@@ -375,17 +381,25 @@ export default async function CommandCenterPage({
     }
   }
 
-  const budgetPct =
-    budgetPreOpHt > 0
-      ? Math.round((budgetPostOpHt / budgetPreOpHt) * 100)
-      : 0;
-  const budgetExactSold =
-    budgetPreOpHt > 0 &&
-    Math.round(budgetPostOpHt * 100) === Math.round(budgetPreOpHt * 100);
+  const preOpCents = toCents(budgetPreOpHt);
+  const postOpCents = toCents(budgetPostOpHt);
+  const rawBudgetPct =
+    preOpCents > 0 ? Math.round((postOpCents / preOpCents) * 100) : 0;
+  const budgetExactSold = preOpCents > 0 && postOpCents === preOpCents;
   const budgetOverrunStrict =
-    Math.round(budgetPostOpHt * 100) > Math.round(budgetPreOpHt * 100);
+    preOpCents > 0 ? postOpCents > preOpCents : postOpCents > 0;
   const budgetWarning90 =
-    !budgetOverrunStrict && !budgetExactSold && budgetPct >= 90;
+    preOpCents > 0 &&
+    !budgetOverrunStrict &&
+    !budgetExactSold &&
+    postOpCents * 10 >= preOpCents * 9;
+  const budgetPct = budgetOverrunStrict
+    ? Math.max(101, rawBudgetPct)
+    : budgetExactSold
+      ? 100
+      : budgetWarning90
+        ? Math.min(99, Math.max(90, rawBudgetPct))
+        : Math.min(89, Math.max(0, rawBudgetPct));
   const forecastMarginHt = budgetSoldHt - forecastCostHt;
   const forecastMarginPct =
     budgetSoldHt > 0
@@ -642,6 +656,7 @@ export default async function CommandCenterPage({
                   Coûts engagés (HT)
                 </span>
                 <span
+                  data-testid="cockpit-budget-status-pill"
                   className={`rounded-md px-2 py-0.5 font-mono text-xs font-bold tabular-nums ${
                     budgetOverrunStrict
                       ? "bg-rose-500/15 text-rose-600 dark:text-rose-300"
@@ -652,7 +667,13 @@ export default async function CommandCenterPage({
                           : "bg-sky-500/12 text-sky-700 dark:text-sky-300"
                   }`}
                 >
-                  {budgetExactSold ? "100% · Soldé" : `${budgetPct}%`}
+                  {budgetExactSold
+                    ? "Soldé 100 %"
+                    : budgetOverrunStrict
+                      ? `Dépassement (${budgetPct}%)`
+                      : budgetWarning90
+                        ? `Vigilance ${budgetPct}%`
+                        : `${budgetPct}%`}
                 </span>
               </div>
               <div className="mt-4 flex flex-wrap items-baseline gap-x-2 gap-y-1">
@@ -762,7 +783,23 @@ export default async function CommandCenterPage({
         </section>
       )}
 
-      {/* 2B. INTERACTIVE 3D STUDIO DIORAMA */}
+      {/* 2A. SUITE GOOGLE WORKSPACE CONNECTÉE (Smart Chips contextuels au-dessus de la ligne de flottaison) */}
+      {activeProject && (
+        <CockpitWorkspaceHub
+          projectCode={activeProject.codeProjet}
+          driveInternalRootId={activeProject.driveInternalRootId}
+          driveExternalRootId={activeProject.driveExternalRootId}
+          budgetSheetId={activeProject.budgetSheetId}
+          retroplanningSheetId={activeProject.retroplanningSheetId}
+          weeklyTemplateSlidesId={activeProject.weeklyTemplateSlidesId}
+          calendarId={activeProject.calendarId}
+          pendingInvoices={pendingInvoices}
+          extDrift={extDrift}
+          meetingsCount={meetingsCount}
+        />
+      )}
+
+      {/* 2B. INTERACTIVE 3D STUDIO DIORAMA (replié par défaut pour privilégier les priorités) */}
       {activeProject && (
         <Studio3DDiorama
           projectName={`${activeProject.client} — ${activeProject.nomJeu}`}
@@ -893,7 +930,7 @@ export default async function CommandCenterPage({
                 <h2 className="text-sm font-bold tracking-tight text-zinc-950 dark:text-white">
                   Accès rapides
                 </h2>
-                <span className="font-mono text-[10px] font-semibold tracking-[0.1em] text-zinc-400 uppercase dark:text-zinc-500">
+                <span className="font-mono text-[11px] font-semibold tracking-[0.08em] text-[var(--go-muted)] uppercase">
                   Studio Dock
                 </span>
               </div>

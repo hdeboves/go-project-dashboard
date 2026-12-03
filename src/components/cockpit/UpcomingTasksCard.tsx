@@ -379,12 +379,12 @@ export function UpcomingTasksCard({
                     {formatShortDate(task.endDate)}
                   </span>
                   {isLate && (
-                    <span className="whitespace-nowrap rounded-full bg-rose-500/15 px-2 py-0.5 text-[10.5px] font-semibold text-rose-700 dark:text-rose-300">
+                    <span className="whitespace-nowrap rounded-full bg-rose-500/15 px-2 py-0.5 text-[11px] font-semibold text-rose-700 dark:text-rose-300">
                       En retard
                     </span>
                   )}
                   <span
-                    className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${
+                    className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                       task.status === "EN_ATTENTE_CLIENT"
                         ? "bg-amber-500/15 text-amber-800 dark:text-amber-300"
                         : task.status === "EN_COURS"

@@ -2,16 +2,33 @@
 
 import {
   AlertTriangle,
-  CheckCircle2,
   ExternalLink,
+  Eye,
   FileDown,
+  FileText,
   Folder,
+  FolderOpen,
   Lock,
   RefreshCw,
   Search,
+  ShieldCheck,
+  Upload,
   UploadCloud,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useShell } from "@/components/ShellContext";
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  Input,
+  Modal,
+  PdfPreviewModal,
+  Skeleton,
+  Tabs,
+} from "@/components/ui";
+import { WorkspaceSmartChip } from "@/components/workspace/WorkspaceSmartChip";
 import { showToast } from "@/lib/toast";
 
 interface DriveNodeRow {
@@ -37,24 +54,36 @@ interface DriveNodeRow {
   } | null;
 }
 
-interface ShellInfo {
-  activeProjectId: string | null;
-  activeProject: {
-    id: string;
-    codeProjet: string;
-    client: string;
-    nomJeu: string;
-  } | null;
+interface DriveFolderFile {
+  id: string;
+  name: string;
+  mimeType: string;
+  nodeCode: string;
+  folderId: string;
+  webViewLink: string | null;
+  previewUrl: string | null;
+  modifiedTime?: string | null;
+  isRetroplanningLocked: boolean;
+  isProdImmutable: boolean;
 }
 
-const CATEGORY_FILTERS = [
-  { prefix: "ALL", label: "Tous" },
-  { prefix: "001", label: "01. Budget" },
-  { prefix: "002", label: "02. Pilotage" },
-  { prefix: "003", label: "03. Présentations" },
-  { prefix: "004", label: "04. Production" },
-  { prefix: "005", label: "05. Admin" },
-  { prefix: "006", label: "06. Reporting" },
+interface DocPreviewPayload {
+  documentId: string;
+  title: string;
+  paragraphs: string[];
+  previewText: string;
+  wordCount: number;
+  webViewLink: string | null;
+}
+
+const CATEGORY_TABS = [
+  { id: "ALL", label: "Tous" },
+  { id: "001", label: "01. Budget" },
+  { id: "002", label: "02. Pilotage" },
+  { id: "003", label: "03. Présentations" },
+  { id: "004", label: "04. Production" },
+  { id: "005", label: "05. Admin" },
+  { id: "006", label: "06. Reporting" },
 ];
 
 function formatDisplayDriveCode(code: string): string {
@@ -62,8 +91,13 @@ function formatDisplayDriveCode(code: string): string {
 }
 
 export default function DrivePage() {
-  const [projectId, setProjectId] = useState<string | null>(null);
-  const [projectLabel, setProjectLabel] = useState<string>("");
+  const { status: shellStatus, refreshShell } = useShell();
+  const activeProject = shellStatus?.activeProject ?? null;
+  const projectId = activeProject?.id ?? null;
+  const projectLabel = activeProject
+    ? `${activeProject.client} — ${activeProject.nomJeu} (CP ${activeProject.codeProjet})`
+    : "";
+
   const [nodes, setNodes] = useState<DriveNodeRow[]>([]);
   const [driftCount, setDriftCount] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -73,6 +107,23 @@ export default function DrivePage() {
     "ALL" | "VALIDE_CLIENT" | "DRIFT" | "SHARED"
   >("ALL");
   const [searchQuery, setSearchQuery] = useState("");
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+
+  // Selected folder live files (Zone 2)
+  const [folderFiles, setFolderFiles] = useState<DriveFolderFile[]>([]);
+  const [filesLoading, setFilesLoading] = useState(false);
+  const [uploadingFile, setUploadingFile] = useState(false);
+  const uploadInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Inline Previews
+  const [pdfPreview, setPdfPreview] = useState<{
+    title: string;
+    previewUrl: string;
+    driveUrl?: string | null;
+  } | null>(null);
+  const [docPreview, setDocPreview] = useState<DocPreviewPayload | null>(null);
+  const [docPreviewLoading, setDocPreviewLoading] = useState(false);
+
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [exportConfirmChecked, setExportConfirmChecked] = useState(false);
   const [exportingOnce, setExportingOnce] = useState(false);
@@ -81,71 +132,20 @@ export default function DrivePage() {
     text: string;
   } | null>(null);
 
-  const loadDriveTree = useCallback(async (refresh = false) => {
-    setLoading(true);
-    try {
-      const shellRes = await fetch("/api/shell/status", { cache: "no-store" });
-      if (!shellRes.ok) return;
-      const shell = (await shellRes.json()) as ShellInfo;
-      if (!shell.activeProjectId || !shell.activeProject) {
-        setProjectId(null);
+  const loadDriveTree = useCallback(
+    async (refresh = false) => {
+      if (!projectId) {
         setNodes([]);
+        setDriftCount(0);
+        setLoading(false);
         return;
       }
-      setProjectId(shell.activeProjectId);
-      setProjectLabel(
-        `${shell.activeProject.client} — ${shell.activeProject.nomJeu} (CP ${shell.activeProject.codeProjet})`
-      );
-
-      const res = await fetch(
-        `/api/projects/${shell.activeProjectId}/drive${refresh ? "?refresh=1" : ""}`,
-        { cache: "no-store" }
-      );
-      if (res.ok) {
-        const json = (await res.json()) as {
-          nodes: DriveNodeRow[];
-          driftCount: number;
-        };
-        setNodes(json.nodes);
-        setDriftCount(json.driftCount);
-      } else {
-        const err = (await res.json()) as { error?: string };
-        setFeedback({
-          type: "error",
-          text: err.error ?? "Impossible de charger les dossiers Drive.",
-        });
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    const run = async () => {
+      setLoading(true);
       try {
-        const shellRes = await fetch("/api/shell/status", { cache: "no-store" });
-        if (!shellRes.ok || !active) return;
-        const shell = (await shellRes.json()) as ShellInfo;
-        if (!shell.activeProjectId || !shell.activeProject) {
-          if (active) {
-            setProjectId(null);
-            setNodes([]);
-          }
-          return;
-        }
-        if (active) {
-          setProjectId(shell.activeProjectId);
-          setProjectLabel(
-            `${shell.activeProject.client} — ${shell.activeProject.nomJeu} (CP ${shell.activeProject.codeProjet})`
-          );
-        }
-
         const res = await fetch(
-          `/api/projects/${shell.activeProjectId}/drive`,
+          `/api/projects/${projectId}/drive${refresh ? "?refresh=1" : ""}`,
           { cache: "no-store" }
         );
-        if (!active) return;
         if (res.ok) {
           const json = (await res.json()) as {
             nodes: DriveNodeRow[];
@@ -153,27 +153,152 @@ export default function DrivePage() {
           };
           setNodes(json.nodes);
           setDriftCount(json.driftCount);
+          setSelectedNodeId((prev) => {
+            if (prev && json.nodes.some((n) => n.id === prev)) return prev;
+            const preferred =
+              json.nodes.find((n) => !n.code.startsWith("EXT.") && n.code === "002.3") ??
+              json.nodes.find((n) => !n.code.startsWith("EXT.") && n.code === "001.3") ??
+              json.nodes.find((n) => !n.code.startsWith("EXT."));
+            return preferred?.id ?? null;
+          });
         } else {
-          const err = (await res.json()) as { error?: string };
+          const err = (await res.json().catch(() => ({}))) as { error?: string };
           setFeedback({
             type: "error",
             text: err.error ?? "Impossible de charger les dossiers Drive.",
           });
         }
       } finally {
-        if (active) setLoading(false);
+        setLoading(false);
       }
+    },
+    [projectId]
+  );
+
+  useEffect(() => {
+    let active = true;
+    const init = async () => {
+      await Promise.resolve();
+      if (active) await loadDriveTree(false);
     };
-    void run();
-    const handler = () => {
-      void loadDriveTree(false);
-    };
-    window.addEventListener("go:shell-refresh", handler);
+    void init();
     return () => {
       active = false;
-      window.removeEventListener("go:shell-refresh", handler);
     };
   }, [loadDriveTree]);
+
+  const internalNodes = useMemo(
+    () => nodes.filter((n) => !n.code.startsWith("EXT.")),
+    [nodes]
+  );
+  const extNodes = useMemo(
+    () => nodes.filter((n) => n.code.startsWith("EXT.")),
+    [nodes]
+  );
+
+  const selectedNode = useMemo(
+    () =>
+      internalNodes.find((n) => n.id === selectedNodeId) ??
+      internalNodes[0] ??
+      null,
+    [internalNodes, selectedNodeId]
+  );
+
+  const loadSelectedFolderFiles = useCallback(
+    async (pid: string, nodeCode: string) => {
+      setFilesLoading(true);
+      try {
+        const res = await fetch(
+          `/api/projects/${pid}/drive/files?nodeCode=${encodeURIComponent(nodeCode)}`,
+          { cache: "no-store" }
+        );
+        if (res.ok) {
+          const json = (await res.json()) as { files?: DriveFolderFile[] };
+          setFolderFiles(json.files ?? []);
+        } else {
+          setFolderFiles([]);
+        }
+      } catch {
+        setFolderFiles([]);
+      } finally {
+        setFilesLoading(false);
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    let active = true;
+    const pid = projectId;
+    const code = selectedNode?.code ?? null;
+    const init = async () => {
+      await Promise.resolve();
+      if (!active) return;
+      if (!pid || !code) {
+        setFolderFiles([]);
+        return;
+      }
+      await loadSelectedFolderFiles(pid, code);
+    };
+    void init();
+    return () => {
+      active = false;
+    };
+  }, [projectId, selectedNode?.code, loadSelectedFolderFiles]);
+
+  async function handleUploadToSelectedNode(file: File) {
+    if (!projectId || !selectedNode) return;
+    setUploadingFile(true);
+    setFeedback(null);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("nodeCode", selectedNode.code);
+      const res = await fetch(`/api/projects/${projectId}/drive/files`, {
+        method: "POST",
+        body: formData,
+      });
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        const msg = json.error ?? "Impossible de déposer ce fichier dans Drive.";
+        setFeedback({ type: "error", text: msg });
+        showToast(msg, "error");
+        return;
+      }
+      showToast(`Fichier « ${file.name} » déposé dans ${formatDisplayDriveCode(selectedNode.code)}.`);
+      await loadSelectedFolderFiles(projectId, selectedNode.code);
+      await loadDriveTree(false);
+    } finally {
+      setUploadingFile(false);
+    }
+  }
+
+  async function handleOpenDocPreview(docId: string, title: string) {
+    if (!projectId) return;
+    setDocPreviewLoading(true);
+    setDocPreview({
+      documentId: docId,
+      title,
+      paragraphs: [],
+      previewText: "",
+      wordCount: 0,
+      webViewLink: null,
+    });
+    try {
+      const res = await fetch(
+        `/api/projects/${projectId}/docs?documentId=${encodeURIComponent(docId)}`,
+        { cache: "no-store" }
+      );
+      if (res.ok) {
+        const json = (await res.json()) as { preview?: DocPreviewPayload };
+        if (json.preview) {
+          setDocPreview(json.preview);
+        }
+      }
+    } finally {
+      setDocPreviewLoading(false);
+    }
+  }
 
   async function handleStatusChange(
     nodeId: string,
@@ -195,7 +320,7 @@ export default function DrivePage() {
     } else {
       showToast("Statut du dossier mis à jour.");
       await loadDriveTree(false);
-      window.dispatchEvent(new CustomEvent("go:shell-refresh"));
+      await refreshShell();
     }
   }
 
@@ -223,7 +348,7 @@ export default function DrivePage() {
         setFeedback({ type: "success", text: msg });
         showToast(msg);
         await loadDriveTree(false);
-        window.dispatchEvent(new CustomEvent("go:shell-refresh"));
+        await refreshShell();
       }
     } finally {
       setSyncing(false);
@@ -266,15 +391,6 @@ export default function DrivePage() {
     }
   }
 
-  const internalNodes = useMemo(
-    () => nodes.filter((n) => !n.code.startsWith("EXT.")),
-    [nodes]
-  );
-  const extNodes = useMemo(
-    () => nodes.filter((n) => n.code.startsWith("EXT.")),
-    [nodes]
-  );
-
   const publishableCount = useMemo(
     () =>
       internalNodes.filter(
@@ -316,77 +432,99 @@ export default function DrivePage() {
   }, [internalNodes, activeCategory, statusFilter, searchQuery]);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      {/* Calm Header with inline 02.1 Lock Pill */}
+    <div className="mx-auto max-w-[1600px] space-y-6">
+      {/* Header with explicit R4 guards (VERROU 02.1 + PROD IMMUABLE) */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-bold tracking-tight text-[var(--go-text)]">
               Fichiers Drive
             </h1>
-            <span
+            <Badge
+              tone="neutral"
               data-testid="retroplanning-lock-banner"
-              title="Votre rétroplanning de travail (02.1) reste toujours privé côté agence. Utilisez « Export PDF planning » pour partager une version figée au client."
-              className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200/80 bg-indigo-50/70 px-2.5 py-0.5 text-[11px] font-medium text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300"
+              icon={<Lock className="h-3 w-3" aria-hidden="true" />}
+              title="Votre rétroplanning actif (02.1) n'est jamais synchronisé en continu vers [EXT]. Utilisez Export PDF planning pour une copie figée."
             >
-              <Lock className="h-3 w-3" />
-              Planning interne (02.1) · PDF manuel
-            </span>
+              VERROU 02.1 · Jamais synchro [EXT]
+            </Badge>
+            <Badge
+              tone="success"
+              icon={<ShieldCheck className="h-3 w-3" aria-hidden="true" />}
+            >
+              PROD IMMUABLE
+            </Badge>
             {driftCount > 0 && (
               <button
                 type="button"
                 onClick={() =>
                   setStatusFilter((prev) => (prev === "DRIFT" ? "ALL" : "DRIFT"))
                 }
-                className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-amber-800 hover:bg-amber-100 dark:bg-amber-500/15 dark:text-amber-300"
+                className="inline-flex min-h-11 items-center gap-1 rounded-full bg-[var(--go-warning-container)] px-3 py-1 text-[11px] font-semibold tabular-nums text-[var(--go-warning)] hover:brightness-95 sm:min-h-7"
               >
-                <AlertTriangle className="h-3 w-3" />
+                <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                 {driftCount} à republier
               </button>
             )}
           </div>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-sm text-[var(--go-muted)]">
             {projectLabel || "Sélectionnez un projet dans la barre latérale."}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
+          {activeProject?.driveInternalRootId && (
+            <WorkspaceSmartChip
+              app="drive"
+              label="Drive [INT]"
+              status="Ouvrir"
+              tone="success"
+              href={`https://drive.google.com/drive/folders/${activeProject.driveInternalRootId}`}
+            />
+          )}
+
+          <Button
+            variant="secondary"
+            size="md"
             disabled={!projectId || loading}
             onClick={() => void loadDriveTree(true)}
-            className="go-tactile inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-800 dark:bg-[#111827] dark:text-slate-200 dark:hover:bg-slate-800/70"
+            icon={
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+                aria-hidden="true"
+              />
+            }
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
             Actualiser
-          </button>
+          </Button>
 
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="md"
             disabled={!projectId}
             onClick={() => setExportModalOpen(true)}
             data-testid="open-export-once-modal-btn"
-            className="go-tactile inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-800 dark:bg-[#111827] dark:text-slate-200 dark:hover:bg-slate-800/70"
+            icon={<FileDown className="h-3.5 w-3.5 text-[var(--go-primary)]" aria-hidden="true" />}
           >
-            <FileDown className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
             Export PDF planning
-          </button>
+          </Button>
 
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="md"
             disabled={!projectId || syncing}
+            loading={syncing}
             onClick={() => void handleSyncExt()}
             data-testid="sync-ext-btn"
             title="Copie uniquement les dossiers marqués « Validé client » vers le Drive client (aucun e-mail envoyé, budget et planning toujours privés)."
-            className="go-tactile inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold tabular-nums text-white shadow-xs hover:bg-indigo-700 disabled:opacity-50"
+            icon={<UploadCloud className="h-4 w-4" aria-hidden="true" />}
           >
-            <UploadCloud className="h-4 w-4" />
             {syncing
               ? "Publication..."
               : publishableCount > 0
                 ? `Publier vers le client (${publishableCount})`
                 : "Publier vers le client"}
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -394,73 +532,63 @@ export default function DrivePage() {
         <div
           role="status"
           data-testid="drive-feedback"
-          className={`rounded-2xl border px-4 py-3 text-xs ${
+          className={`rounded-2xl border px-4 py-3 text-xs font-medium ${
             feedback.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300"
-              : "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200"
+              ? "border-emerald-500/30 bg-[var(--go-success-container)] text-[var(--go-success)]"
+              : "border-rose-500/30 bg-[var(--go-danger-container)] text-[var(--go-danger)]"
           }`}
         >
           {feedback.text}
         </div>
       )}
 
-      {/* 2-Column Finder-Style Explorer */}
+      {/* 3-ZONE GOOGLE DRIVE SPLIT EXPLORER */}
       <div className="grid gap-6 lg:grid-cols-12">
-        <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] lg:col-span-8 dark:border-slate-800 dark:bg-[#111827]">
-          <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4 pb-3">
-            <div>
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
-                Arborescence interne{" "}
-                <span className="font-normal tabular-nums text-slate-500 dark:text-slate-400">
-                  ({filteredInternalNodes.length})
-                </span>
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Passez un livrable en « Validé client » puis cliquez sur Publier.
-              </p>
+        {/* ZONE 1 (Left/Center 5 cols): 01..06 Internal Tree */}
+        <Card padding="none" className="min-w-0 overflow-hidden lg:col-span-5">
+          <div className="space-y-3 border-b border-[var(--go-border)] px-4 pt-4 pb-3 sm:px-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-[var(--go-text)]">
+                  Arborescence interne{" "}
+                  <span className="font-mono font-normal tabular-nums text-[var(--go-muted)]">
+                    ({filteredInternalNodes.length})
+                  </span>
+                </h2>
+                <p className="text-xs text-[var(--go-muted)]">
+                  Cliquez sur un dossier pour voir ses fichiers et son statut.
+                </p>
+              </div>
             </div>
 
-            <div className="relative w-full sm:w-52">
-              <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-              <input
+            <div className="relative">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[var(--go-muted)]"
+                aria-hidden="true"
+              />
+              <Input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Filtrer un dossier..."
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-1.5 pr-3 pl-8 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white focus:outline-none dark:border-slate-800 dark:bg-slate-800/60 dark:text-white dark:focus:bg-slate-900"
+                placeholder="Filtrer un dossier (01..06)..."
+                aria-label="Filtrer un dossier"
+                className="pl-8"
               />
             </div>
-          </div>
 
-          {/* Sleek Underline Category Tabs + Actionable Status Filter */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 dark:border-slate-800/80">
-            <div className="flex items-center gap-1 overflow-x-auto">
-              {CATEGORY_FILTERS.map((cat) => {
-                const active = activeCategory === cat.prefix;
-                return (
-                  <button
-                    key={cat.prefix}
-                    type="button"
-                    onClick={() => setActiveCategory(cat.prefix)}
-                    className={`relative shrink-0 px-3 py-2 text-xs font-medium transition-colors ${
-                      active
-                        ? "text-indigo-700 dark:text-indigo-300"
-                        : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
-                    }`}
-                  >
-                    {cat.label}
-                    {active && (
-                      <span className="absolute right-1.5 bottom-0 left-1.5 h-0.5 rounded-full bg-indigo-600 dark:bg-indigo-400" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+            <Tabs
+              variant="underline"
+              ariaLabel="Catégories Drive"
+              value={activeCategory}
+              onChange={setActiveCategory}
+              items={CATEGORY_TABS}
+              className="overflow-x-auto pb-0"
+            />
 
-            <div className="flex items-center gap-1 py-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
-                  { id: "ALL", label: "Tous statuts" },
+                  { id: "ALL", label: "Tous" },
                   { id: "VALIDE_CLIENT", label: "Validés" },
                   { id: "DRIFT", label: "À republier" },
                   { id: "SHARED", label: "Partagés" },
@@ -470,10 +598,10 @@ export default function DrivePage() {
                   key={st.id}
                   type="button"
                   onClick={() => setStatusFilter(st.id)}
-                  className={`rounded-lg px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                  className={`min-h-11 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors sm:min-h-7 ${
                     statusFilter === st.id
-                      ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300"
-                      : "text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+                      ? "bg-[var(--go-primary-container)] text-[var(--go-primary-on-container)]"
+                      : "text-[var(--go-muted)] hover:bg-[var(--go-surface-subtle)] hover:text-[var(--go-text)]"
                   }`}
                 >
                   {st.label}
@@ -483,135 +611,116 @@ export default function DrivePage() {
           </div>
 
           {loading ? (
-            <p className="py-12 text-center text-sm text-slate-500 dark:text-slate-400">
-              Chargement des dossiers...
-            </p>
+            <div className="space-y-2.5 p-4">
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-full" />
+            </div>
           ) : filteredInternalNodes.length === 0 ? (
-            <p className="py-12 text-center text-sm text-slate-500 dark:text-slate-400">
-              Aucun dossier trouvé.
-            </p>
+            <EmptyState
+              compact
+              icon={<FolderOpen className="h-5 w-5" aria-hidden="true" />}
+              title="Aucun dossier correspondant"
+              description="Ajustez vos filtres ou actualisez la synchronisation Drive."
+            />
           ) : (
-            <div className="max-h-[540px] divide-y divide-slate-100/80 overflow-y-auto dark:divide-slate-800/60">
+            <div className="max-h-[580px] divide-y divide-[var(--go-border)] overflow-y-auto">
               {filteredInternalNodes.map((node) => {
-                const isInternalOnly =
-                  node.policy.syncMode === "INTERNAL_ONLY";
+                const isInternalOnly = node.policy.syncMode === "INTERNAL_ONLY";
                 const isRetroLocked = node.isRetroplanningLocked;
                 const depth = Math.max(0, node.code.split(".").length - 1);
                 const isRoot = depth === 0;
+                const isSelected = selectedNode?.id === node.id;
 
                 return (
                   <div
                     key={node.id}
                     data-testid={`drive-node-${node.code}`}
-                    className={`flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs transition-colors sm:flex-nowrap sm:px-5 ${
-                      isRoot
-                        ? "bg-slate-100/70 dark:bg-slate-800/90"
-                        : "hover:bg-slate-50/70 dark:hover:bg-slate-800/50"
+                    onClick={() => setSelectedNodeId(node.id)}
+                    className={`flex cursor-pointer flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs transition-colors sm:flex-nowrap ${
+                      isSelected
+                        ? "bg-[var(--go-primary-container)]/70"
+                        : isRoot
+                          ? "bg-[var(--go-surface-subtle)]/70"
+                          : "hover:bg-[var(--go-surface-subtle)]/50"
                     }`}
                   >
                     <div
-                      className={`flex min-w-0 flex-1 items-center gap-2.5 ${
+                      className={`flex min-w-0 flex-1 items-center gap-2 ${
                         depth === 1
-                          ? "border-l-2 border-slate-200/80 pl-5 dark:border-slate-700/80"
+                          ? "border-l-2 border-[var(--go-border-strong)] pl-4"
                           : depth >= 2
-                            ? "border-l-2 border-slate-200/60 pl-10 dark:border-slate-800"
+                            ? "border-l-2 border-[var(--go-border)] pl-8"
                             : ""
                       }`}
                     >
                       <Folder
                         className={`h-4 w-4 shrink-0 ${
                           isRetroLocked
-                            ? "text-indigo-500"
+                            ? "text-[var(--go-muted)]"
                             : node.extMirrorFileId
-                              ? "text-emerald-500"
+                              ? "text-[var(--go-success)]"
                               : isInternalOnly
-                                ? "text-slate-400"
-                                : "text-indigo-400"
+                                ? "text-[var(--go-muted)]"
+                                : "text-[var(--go-primary)]"
                         }`}
+                        aria-hidden="true"
                       />
-                      <span className="shrink-0 font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+                      <span className="shrink-0 font-mono text-[11px] tabular-nums text-[var(--go-muted)]">
                         {formatDisplayDriveCode(node.code)}
                       </span>
                       <span
                         title={node.name}
                         className={`truncate ${
-                          isRoot
-                            ? "font-semibold text-slate-900 dark:text-white"
-                            : "font-medium text-slate-700 dark:text-slate-200"
+                          isRoot || isSelected
+                            ? "font-semibold text-[var(--go-text)]"
+                            : "font-medium text-[var(--go-text-secondary)]"
                         }`}
                       >
                         {node.name}
                       </span>
-                      {node.policy.extMirrorCode && (
-                        <span className="hidden shrink-0 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-500 sm:inline dark:bg-slate-800 dark:text-slate-400">
-                          → {node.policy.extMirrorCode}
-                        </span>
-                      )}
-                      {node.driveFileId && (
-                        <a
-                          href={
-                            node.isFolder
-                              ? `https://drive.google.com/drive/folders/${node.driveFileId}`
-                              : `https://drive.google.com/file/d/${node.driveFileId}/view`
-                          }
-                          target="_blank"
-                          rel="noreferrer"
-                          title="Ouvrir dans Google Drive"
-                          className="shrink-0 rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-slate-800 dark:hover:text-indigo-400"
-                        >
-                          <ExternalLink className="h-3 w-3" />
-                        </a>
-                      )}
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:flex-nowrap">
+                    <div
+                      className="flex shrink-0 items-center gap-1.5"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       {isRetroLocked ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">
-                          <Lock className="h-3 w-3" />
-                          Interne (PDF manuel)
-                        </span>
+                        <Badge
+                          tone="neutral"
+                          icon={<Lock className="h-3 w-3" aria-hidden="true" />}
+                        >
+                          VERROU 02.1
+                        </Badge>
                       ) : isInternalOnly ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-                          <Lock className="h-3 w-3" />
-                          Privé agence
-                        </span>
+                        <Badge
+                          tone="neutral"
+                          icon={<Lock className="h-3 w-3" aria-hidden="true" />}
+                        >
+                          Privé
+                        </Badge>
                       ) : (
-                        <>
-                          {node.syncStatus?.driftDetected && (
-                            <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
-                              À republier
-                            </span>
-                          )}
-                          {node.extMirrorFileId && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
-                              <CheckCircle2 className="h-3 w-3" />
-                              Partagé
-                            </span>
-                          )}
-                          <select
-                            aria-label={`Statut de validation ${node.name}`}
-                            value={
-                              node.syncStatus?.validationStatus ??
-                              "BROUILLON_INTERNE"
-                            }
-                            onChange={(e) =>
-                              void handleStatusChange(
-                                node.id,
-                                e.target.value as
-                                  | "BROUILLON_INTERNE"
-                                  | "EN_REVUE"
-                                  | "VALIDE_CLIENT"
-                              )
-                            }
-                            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 focus:border-indigo-400 focus:outline-none dark:border-slate-700 dark:bg-[#111827] dark:text-slate-200"
-                          >
-                            <option value="BROUILLON_INTERNE">
-                              Brouillon interne
-                            </option>
-                            <option value="EN_REVUE">En relecture</option>
-                            <option value="VALIDE_CLIENT">Validé client</option>
-                          </select>
-                        </>
+                        <select
+                          aria-label={`Statut de validation ${node.name}`}
+                          value={
+                            node.syncStatus?.validationStatus ??
+                            "BROUILLON_INTERNE"
+                          }
+                          onChange={(e) =>
+                            void handleStatusChange(
+                              node.id,
+                              e.target.value as
+                                | "BROUILLON_INTERNE"
+                                | "EN_REVUE"
+                                | "VALIDE_CLIENT"
+                            )
+                          }
+                          className="min-h-11 rounded-lg border border-[var(--go-border-strong)] bg-[var(--go-surface)] px-2 py-1 text-[11px] font-medium text-[var(--go-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--go-primary)] sm:min-h-7"
+                        >
+                          <option value="BROUILLON_INTERNE">Brouillon</option>
+                          <option value="EN_REVUE">En relecture</option>
+                          <option value="VALIDE_CLIENT">Validé client</option>
+                        </select>
                       )}
                     </div>
                   </div>
@@ -619,23 +728,231 @@ export default function DrivePage() {
               })}
             </div>
           )}
-        </section>
+        </Card>
 
-        <aside className="self-start rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] lg:sticky lg:top-16 lg:col-span-4 dark:border-slate-800 dark:bg-[#111827]">
-          <div className="border-b border-slate-100 pb-3.5 dark:border-slate-800/80">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
-              Espace client{" "}
-              <span className="font-normal tabular-nums text-slate-500 dark:text-slate-400">
-                ({extNodes.length})
-              </span>
-            </h2>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Dossiers visibles par le client. Budget, contrats et planning
-              actif sont automatiquement masqués.
+        {/* ZONE 2 (Center 4 cols): Selected Folder Files, Direct Upload & Inline Preview */}
+        <Card padding="md" className="min-w-0 space-y-4 lg:col-span-4">
+          {selectedNode ? (
+            <>
+              <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[var(--go-border)] pb-3">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge tone="primary" className="font-mono">
+                      {formatDisplayDriveCode(selectedNode.code)}
+                    </Badge>
+                    {selectedNode.isRetroplanningLocked && (
+                      <Badge
+                        tone="neutral"
+                        icon={<Lock className="h-3 w-3" aria-hidden="true" />}
+                      >
+                        VERROU 02.1
+                      </Badge>
+                    )}
+                    {selectedNode.syncStatus?.driftDetected && (
+                      <Badge tone="warning">À republier</Badge>
+                    )}
+                    {selectedNode.extMirrorFileId && (
+                      <Badge tone="success">Partagé [EXT]</Badge>
+                    )}
+                  </div>
+                  <h2 className="mt-1.5 truncate text-sm font-bold text-[var(--go-text)]">
+                    {selectedNode.name}
+                  </h2>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {selectedNode.driveFileId && (
+                    <a
+                      href={
+                        selectedNode.isFolder
+                          ? `https://drive.google.com/drive/folders/${selectedNode.driveFileId}`
+                          : `https://drive.google.com/file/d/${selectedNode.driveFileId}/view`
+                      }
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-[var(--go-border-strong)] bg-[var(--go-surface)] px-2.5 py-1 text-xs font-semibold text-[var(--go-text)] hover:bg-[var(--go-surface-subtle)] sm:min-h-8"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                      Drive
+                    </a>
+                  )}
+                  <input
+                    ref={uploadInputRef}
+                    type="file"
+                    className="sr-only"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) void handleUploadToSelectedNode(file);
+                      e.target.value = "";
+                    }}
+                  />
+                  <Button
+                    variant="tonal"
+                    size="sm"
+                    disabled={!projectId || !selectedNode.driveFileId || uploadingFile}
+                    loading={uploadingFile}
+                    onClick={() => uploadInputRef.current?.click()}
+                    icon={<Upload className="h-3.5 w-3.5" aria-hidden="true" />}
+                  >
+                    Déposer
+                  </Button>
+                </div>
+              </div>
+
+              {selectedNode.policy.extMirrorCode && (
+                <div className="rounded-xl border border-[var(--go-border)] bg-[var(--go-surface-subtle)] px-3 py-2 text-xs text-[var(--go-text-secondary)]">
+                  Miroir client cible :{" "}
+                  <code className="font-mono font-semibold text-[var(--go-text)]">
+                    {selectedNode.policy.extMirrorCode}
+                  </code>
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <p className="text-[11px] font-bold tracking-wider text-[var(--go-muted)] uppercase">
+                    Fichiers du dossier ({folderFiles.length})
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      projectId &&
+                      void loadSelectedFolderFiles(projectId, selectedNode.code)
+                    }
+                    className="min-h-11 px-2 text-[11px] font-semibold text-[var(--go-primary)] hover:underline sm:min-h-6"
+                  >
+                    Recharger
+                  </button>
+                </div>
+
+                {filesLoading ? (
+                  <div className="space-y-2">
+                    <Skeleton className="h-12 w-full" />
+                    <Skeleton className="h-12 w-full" />
+                  </div>
+                ) : folderFiles.length === 0 ? (
+                  <EmptyState
+                    compact
+                    icon={<FileText className="h-5 w-5" aria-hidden="true" />}
+                    title="Dossier vide ou non synchronisé"
+                    description="Déposez un fichier directement ici ou ouvrez le dossier dans Google Drive."
+                  />
+                ) : (
+                  <div className="max-h-[420px] space-y-2 overflow-y-auto">
+                    {folderFiles.map((file) => {
+                      const isPdf = file.mimeType.includes("pdf");
+                      const isDoc =
+                        file.mimeType ===
+                        "application/vnd.google-apps.document";
+                      return (
+                        <div
+                          key={file.id}
+                          className="flex items-center justify-between gap-2 rounded-xl border border-[var(--go-border)] bg-[var(--go-surface)] p-2.5"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-semibold text-[var(--go-text)]">
+                              {file.name}
+                            </p>
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                              {file.isProdImmutable && (
+                                <Badge tone="success">PROD IMMUABLE</Badge>
+                              )}
+                              {file.isRetroplanningLocked && (
+                                <Badge tone="neutral">VERROU 02.1</Badge>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            {isPdf && file.previewUrl && (
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={() =>
+                                  setPdfPreview({
+                                    title: file.name,
+                                    previewUrl: file.previewUrl!,
+                                    driveUrl: file.webViewLink,
+                                  })
+                                }
+                                icon={<Eye className="h-3.5 w-3.5" aria-hidden="true" />}
+                              >
+                                PDF
+                              </Button>
+                            )}
+                            {isDoc && (
+                              <Button
+                                variant="tonal"
+                                size="sm"
+                                onClick={() =>
+                                  void handleOpenDocPreview(file.id, file.name)
+                                }
+                                icon={<Eye className="h-3.5 w-3.5" aria-hidden="true" />}
+                              >
+                                Lire
+                              </Button>
+                            )}
+                            {file.webViewLink && (
+                              <a
+                                href={file.webViewLink}
+                                target="_blank"
+                                rel="noreferrer"
+                                aria-label={`Ouvrir ${file.name} dans Drive`}
+                                className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--go-border-strong)] bg-[var(--go-surface)] text-[var(--go-muted)] hover:text-[var(--go-text)] sm:h-8 sm:w-8"
+                              >
+                                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </>
+          ) : (
+            <EmptyState
+              compact
+              icon={<Folder className="h-5 w-5" aria-hidden="true" />}
+              title="Sélectionnez un dossier"
+              description="Choisissez un nœud de l'arborescence interne à gauche pour inspecter ses fichiers."
+            />
+          )}
+        </Card>
+
+        {/* ZONE 3 (Right 3 cols): Client Space [EXT] Mirror Tree */}
+        <Card
+          padding="md"
+          className="min-w-0 self-start lg:sticky lg:top-16 lg:col-span-3"
+        >
+          <div className="border-b border-[var(--go-border)] pb-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-[var(--go-text)]">
+                Espace client [EXT]{" "}
+                <span className="font-mono font-normal tabular-nums text-[var(--go-muted)]">
+                  ({extNodes.length})
+                </span>
+              </h2>
+              {activeProject?.driveExternalRootId && (
+                <a
+                  href={`https://drive.google.com/drive/folders/${activeProject.driveExternalRootId}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label="Ouvrir l'espace client EXT dans Google Drive"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--go-border-strong)] text-[var(--go-muted)] hover:text-[var(--go-primary)] sm:h-7 sm:w-7"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                </a>
+              )}
+            </div>
+            <p className="mt-1 text-xs text-[var(--go-muted)]">
+              Dossiers visibles par le client. Budget, contrats et planning 02.1
+              sont automatiquement exclus.
             </p>
           </div>
 
-          <div className="mt-3.5 divide-y divide-slate-100 dark:divide-slate-800/70">
+          <div className="mt-3 max-h-[480px] divide-y divide-[var(--go-border)] overflow-y-auto">
             {extNodes.map((ext) => {
               const extDepth = Math.max(0, ext.code.split(".").length - 2);
               return (
@@ -646,110 +963,177 @@ export default function DrivePage() {
                   <div
                     className={`flex min-w-0 items-center gap-2 ${
                       extDepth > 0
-                        ? "border-l-2 border-emerald-200/80 pl-4 dark:border-emerald-500/30"
+                        ? "border-l-2 border-emerald-500/40 pl-3"
                         : ""
                     }`}
                   >
-                    <Folder className="h-4 w-4 shrink-0 text-emerald-500" />
-                    <span className="shrink-0 font-mono text-[10px] text-slate-400">
+                    <Folder
+                      className="h-4 w-4 shrink-0 text-[var(--go-success)]"
+                      aria-hidden="true"
+                    />
+                    <span className="shrink-0 font-mono text-[11px] tabular-nums text-[var(--go-muted)]">
                       {ext.code}
                     </span>
                     <span
                       title={ext.name}
                       className={`truncate ${
                         extDepth === 0
-                          ? "font-semibold text-slate-900 dark:text-white"
-                          : "font-medium text-slate-700 dark:text-slate-200"
+                          ? "font-semibold text-[var(--go-text)]"
+                          : "font-medium text-[var(--go-text-secondary)]"
                       }`}
                     >
                       {ext.name}
                     </span>
                   </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    {ext.driveFileId && (
-                      <a
-                        href={`https://drive.google.com/drive/folders/${ext.driveFileId}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        title="Ouvrir dans Google Drive"
-                        className="rounded p-1 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400"
-                      >
-                        <ExternalLink className="h-3 w-3" />
-                      </a>
-                    )}
-                  </div>
+                  {ext.driveFileId && (
+                    <a
+                      href={`https://drive.google.com/drive/folders/${ext.driveFileId}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={`Ouvrir ${ext.name} dans Google Drive`}
+                      className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[var(--go-muted)] hover:text-[var(--go-primary)] sm:h-7 sm:w-7"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                    </a>
+                  )}
                 </div>
               );
             })}
           </div>
-        </aside>
+        </Card>
       </div>
 
-      {/* Light PDF Export Modal */}
-      {exportModalOpen && (
-        <div
-          onClick={() => {
-            setExportModalOpen(false);
-            setExportConfirmChecked(false);
-          }}
-          className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs"
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Exporter un PDF du rétroplanning"
-            onClick={(e) => e.stopPropagation()}
-            className="animate-dialog-in w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-[#111827]"
-          >
-            <div className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400">
-              <FileDown className="h-5 w-5" />
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                Exporter un PDF du rétroplanning
-              </h3>
+      {/* PDF Inline Preview Modal */}
+      {pdfPreview && (
+        <PdfPreviewModal
+          open={Boolean(pdfPreview)}
+          title={pdfPreview.title}
+          previewUrl={pdfPreview.previewUrl}
+          driveUrl={pdfPreview.driveUrl}
+          onClose={() => setPdfPreview(null)}
+        />
+      )}
+
+      {/* Google Doc Summary Preview Modal */}
+      <Modal
+        open={Boolean(docPreview)}
+        onClose={() => setDocPreview(null)}
+        ariaLabel={docPreview?.title ?? "Aperçu Google Doc"}
+        maxWidthClass="max-w-2xl"
+      >
+        {docPreview && (
+          <div className="space-y-4 p-5 sm:p-6">
+            <div className="flex items-start justify-between gap-3 border-b border-[var(--go-border)] pb-3">
+              <div className="min-w-0">
+                <Badge tone="primary">Google Docs</Badge>
+                <h3 className="mt-1.5 truncate text-base font-bold text-[var(--go-text)]">
+                  {docPreview.title}
+                </h3>
+                {docPreview.wordCount > 0 && (
+                  <p className="go-tabular mt-0.5 font-mono text-xs tabular-nums text-[var(--go-muted)]">
+                    {docPreview.wordCount} mots
+                  </p>
+                )}
+              </div>
+              {docPreview.webViewLink && (
+                <a
+                  href={docPreview.webViewLink}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-[var(--go-primary)] px-3 py-1.5 text-xs font-semibold text-white hover:brightness-110 sm:min-h-8"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                  Ouvrir Docs
+                </a>
+              )}
             </div>
-            <p className="mt-2.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-              Un PDF figé daté sera déposé dans le dossier client{" "}
-              <strong>Rétroplanning & CR</strong>. Le planning actif ne sera pas
-              synchronisé automatiquement par la suite.
-            </p>
 
-            <label className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-700 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-200">
-              <input
-                type="checkbox"
-                checked={exportConfirmChecked}
-                onChange={(e) => setExportConfirmChecked(e.target.checked)}
-                data-testid="confirm-manual-export-checkbox"
-                className="mt-0.5 h-4 w-4 accent-indigo-600"
-              />
-              <span>
-                Je confirme vouloir partager cet instantané PDF au client.
-              </span>
-            </label>
+            {docPreviewLoading ? (
+              <div className="space-y-2">
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-5/6" />
+                <Skeleton className="h-4 w-4/6" />
+              </div>
+            ) : docPreview.paragraphs.length > 0 ? (
+              <div className="max-h-72 space-y-2.5 overflow-y-auto rounded-xl border border-[var(--go-border)] bg-[var(--go-surface-subtle)] p-4 text-xs leading-relaxed text-[var(--go-text-secondary)]">
+                {docPreview.paragraphs.map((p, idx) => (
+                  <p key={idx}>{p}</p>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-[var(--go-muted)]">
+                {docPreview.previewText ||
+                  "Document Google Docs prêt à consulter dans Drive."}
+              </p>
+            )}
 
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setExportModalOpen(false);
-                  setExportConfirmChecked(false);
-                }}
-                className="go-tactile rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-[#111827] dark:text-slate-300 dark:hover:bg-slate-800/70"
-              >
-                Annuler
-              </button>
-              <button
-                type="button"
-                disabled={!exportConfirmChecked || exportingOnce}
-                onClick={() => void handleExportOnce()}
-                data-testid="confirm-export-once-btn"
-                className="go-tactile rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
-              >
-                {exportingOnce ? "Export..." : "Exporter le PDF"}
-              </button>
+            <div className="flex justify-end">
+              <Button variant="secondary" onClick={() => setDocPreview(null)}>
+                Fermer
+              </Button>
             </div>
           </div>
+        )}
+      </Modal>
+
+      {/* Export-Once 02.1 Modal (using shared accessible Modal!) */}
+      <Modal
+        open={exportModalOpen}
+        onClose={() => {
+          setExportModalOpen(false);
+          setExportConfirmChecked(false);
+        }}
+        ariaLabel="Exporter un PDF du rétroplanning"
+        maxWidthClass="max-w-md"
+      >
+        <div className="p-6">
+          <div className="flex items-center gap-2 text-[var(--go-primary)]">
+            <FileDown className="h-5 w-5" aria-hidden="true" />
+            <h3 className="text-base font-bold text-[var(--go-text)]">
+              Exporter un PDF du rétroplanning
+            </h3>
+          </div>
+          <p className="mt-2.5 text-xs leading-relaxed text-[var(--go-text-secondary)]">
+            Un PDF figé daté sera déposé dans le dossier client{" "}
+            <strong>Rétroplanning &amp; CR</strong>. Le planning actif (02.1) ne
+            sera jamais synchronisé en continu vers l&apos;espace client.
+          </p>
+
+          <label className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-xl border border-[var(--go-border)] bg-[var(--go-surface-subtle)] p-3.5 text-xs text-[var(--go-text)]">
+            <input
+              type="checkbox"
+              checked={exportConfirmChecked}
+              onChange={(e) => setExportConfirmChecked(e.target.checked)}
+              data-testid="confirm-manual-export-checkbox"
+              className="mt-0.5 h-4 w-4 accent-indigo-600"
+            />
+            <span>
+              Je confirme vouloir partager cet instantané PDF au client.
+            </span>
+          </label>
+
+          <div className="mt-5 flex justify-end gap-2">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setExportModalOpen(false);
+                setExportConfirmChecked(false);
+              }}
+            >
+              Annuler
+            </Button>
+            <Button
+              variant="primary"
+              disabled={!exportConfirmChecked || exportingOnce}
+              loading={exportingOnce}
+              onClick={() => void handleExportOnce()}
+              data-testid="confirm-export-once-btn"
+            >
+              {exportingOnce ? "Export..." : "Exporter le PDF"}
+            </Button>
+          </div>
         </div>
-      )}
+      </Modal>
     </div>
   );
 }

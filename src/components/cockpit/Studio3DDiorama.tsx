@@ -128,7 +128,9 @@ export function Studio3DDiorama({
   tasks,
 }: Studio3DDioramaProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [collapsed, setCollapsed] = useState(false);
+  // Compact/collapsed by default on Google Project Hub so priorities & tasks stay above the fold
+  const [collapsed, setCollapsed] = useState(true);
+  void codeProjet;
   const [yaw, setYaw] = useState(0);
   const yawRef = useRef(0);
   const draggingRef = useRef(false);
@@ -1042,7 +1044,7 @@ export function Studio3DDiorama({
               Studio 3D en direct · {projectName}
             </h2>
           </div>
-          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-500/12 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-500/12 px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 shadow-[0_0_5px_rgba(16,185,129,0.8)]" />
             {rosterNames.length} en prod · {doneTasks}/{totalTasks}
           </span>
@@ -1108,7 +1110,7 @@ export function Studio3DDiorama({
             aria-label={`Espace de travail 3D illustrant la production du projet ${projectName}`}
             className="h-[230px] w-full cursor-grab active:cursor-grabbing sm:h-[255px]"
           />
-          <p className="pointer-events-none absolute right-3 bottom-2 rounded-md bg-white/75 px-2 py-0.5 font-mono text-[10px] text-zinc-500 backdrop-blur-xs dark:bg-black/45 dark:text-zinc-400">
+          <p className="pointer-events-none absolute right-3 bottom-2 rounded-md bg-white/80 px-2 py-0.5 font-mono text-[11px] text-slate-600 backdrop-blur-xs dark:bg-black/50 dark:text-slate-300">
             Glisser pour pivoter · Cliquer pour encourager l&apos;équipe
           </p>
         </div>

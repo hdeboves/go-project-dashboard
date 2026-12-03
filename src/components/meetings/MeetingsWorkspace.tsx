@@ -5,12 +5,13 @@ import {
   Clock,
   Copy,
   ExternalLink,
+  Eye,
   FileText,
   FolderOpen,
   ListChecks,
   Mic,
   Plus,
-  RefreshCw,
+  Presentation,
   Search,
   Settings2,
   Sparkles,
@@ -18,9 +19,20 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useShell } from "@/components/ShellContext";
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  Input,
+  Modal,
+  Skeleton,
+  Textarea,
+} from "@/components/ui";
+import { WorkspaceSmartChip } from "@/components/workspace/WorkspaceSmartChip";
 import { showToast } from "@/lib/toast";
 
 interface ActionItemView {
@@ -61,24 +73,27 @@ interface KrispConfigView {
   };
 }
 
-interface ShellInfo {
-  activeProjectId: string | null;
-  activeProject: {
-    id: string;
-    codeProjet: string;
-    client: string;
-    nomJeu: string;
-  } | null;
+interface DocPreviewData {
+  documentId: string;
+  title: string;
+  paragraphs: string[];
+  previewText: string;
+  wordCount: number;
+  webViewLink: string | null;
 }
 
 export function MeetingsWorkspace() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const queryMeetingId = searchParams.get("meetingId");
-  const { status: shellStatus } = useShell();
+  const { status: shellStatus, refreshShell } = useShell();
   const isSandbox = Boolean(shellStatus?.sandboxMode);
+  const activeProject = shellStatus?.activeProject ?? null;
+  const projectId = activeProject?.id ?? null;
+  const projectLabel = activeProject
+    ? `${activeProject.client} — ${activeProject.nomJeu} (CP ${activeProject.codeProjet})`
+    : "";
 
-  const [projectId, setProjectId] = useState<string | null>(null);
-  const [projectLabel, setProjectLabel] = useState("");
   const [crFolderUrl, setCrFolderUrl] = useState<string | null>(null);
   const [meetings, setMeetings] = useState<MeetingNoteView[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(queryMeetingId);
@@ -97,7 +112,12 @@ export function MeetingsWorkspace() {
   const [simulating, setSimulating] = useState(false);
   const [importing, setImporting] = useState(false);
   const [creatingTasks, setCreatingTasks] = useState(false);
+  const [creatingDoc, setCreatingDoc] = useState(false);
   const [showTranscript, setShowTranscript] = useState(false);
+
+  // Google Doc inline preview Modal
+  const [docPreview, setDocPreview] = useState<DocPreviewData | null>(null);
+  const [docPreviewLoading, setDocPreviewLoading] = useState(false);
 
   // Import form state
   const [rawPaste, setRawPaste] = useState("");
@@ -154,29 +174,19 @@ export function MeetingsWorkspace() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [shellRes, cfgRes] = await Promise.all([
-        fetch("/api/shell/status", { cache: "no-store" }),
-        fetch("/api/integrations/krisp/config", { cache: "no-store" }),
-      ]);
+      const cfgRes = await fetch("/api/integrations/krisp/config", {
+        cache: "no-store",
+      });
       if (cfgRes.ok) {
         setKrispConfig((await cfgRes.json()) as KrispConfigView);
       }
-      if (!shellRes.ok) return;
-      const shell = (await shellRes.json()) as ShellInfo;
-      if (!shell.activeProjectId || !shell.activeProject) {
-        setProjectId(null);
+      if (!projectId) {
         setMeetings([]);
         return;
       }
-      setProjectId(shell.activeProjectId);
-      setProjectLabel(
-        `${shell.activeProject.client} — ${shell.activeProject.nomJeu} (CP ${shell.activeProject.codeProjet})`
-      );
-
-      const meetRes = await fetch(
-        `/api/projects/${shell.activeProjectId}/meetings`,
-        { cache: "no-store" }
-      );
+      const meetRes = await fetch(`/api/projects/${projectId}/meetings`, {
+        cache: "no-store",
+      });
       if (meetRes.ok) {
         const json = (await meetRes.json()) as {
           crFolder: { url: string } | null;
@@ -185,7 +195,10 @@ export function MeetingsWorkspace() {
         setCrFolderUrl(json.crFolder?.url ?? null);
         setMeetings(json.meetings);
         setSelectedId((prev) => {
-          if (queryMeetingId && json.meetings.some((m) => m.id === queryMeetingId)) {
+          if (
+            queryMeetingId &&
+            json.meetings.some((m) => m.id === queryMeetingId)
+          ) {
             return queryMeetingId;
           }
           return prev && json.meetings.some((m) => m.id === prev)
@@ -196,7 +209,7 @@ export function MeetingsWorkspace() {
     } finally {
       setLoading(false);
     }
-  }, [queryMeetingId]);
+  }, [projectId, queryMeetingId]);
 
   useEffect(() => {
     let active = true;
@@ -205,11 +218,8 @@ export function MeetingsWorkspace() {
       if (active) await loadData();
     };
     void init();
-    const onRefresh = () => void loadData();
-    window.addEventListener("go:shell-refresh", onRefresh);
     return () => {
       active = false;
-      window.removeEventListener("go:shell-refresh", onRefresh);
     };
   }, [loadData]);
 
@@ -247,7 +257,7 @@ export function MeetingsWorkspace() {
       );
       await loadData();
       if (json.meeting?.id) setSelectedId(json.meeting.id);
-      window.dispatchEvent(new CustomEvent("go:shell-refresh"));
+      await refreshShell();
     } finally {
       setSimulating(false);
     }
@@ -302,10 +312,89 @@ export function MeetingsWorkspace() {
       setImportOpen(false);
       await loadData();
       if (json.meeting?.id) setSelectedId(json.meeting.id);
-      window.dispatchEvent(new CustomEvent("go:shell-refresh"));
+      await refreshShell();
     } finally {
       setImporting(false);
     }
+  }
+
+  async function handlePreviewGoogleDoc(meeting: MeetingNoteView) {
+    if (!projectId || !meeting.driveFileId) return;
+    setDocPreviewLoading(true);
+    setDocPreview({
+      documentId: meeting.driveFileId,
+      title: meeting.driveFileName || meeting.title,
+      paragraphs: [],
+      previewText: "",
+      wordCount: 0,
+      webViewLink: meeting.driveWebViewLink,
+    });
+    try {
+      const res = await fetch(
+        `/api/projects/${projectId}/docs?documentId=${encodeURIComponent(meeting.driveFileId)}`,
+        { cache: "no-store" }
+      );
+      if (res.ok) {
+        const json = (await res.json()) as { preview?: DocPreviewData };
+        if (json.preview) {
+          setDocPreview(json.preview);
+        }
+      }
+    } finally {
+      setDocPreviewLoading(false);
+    }
+  }
+
+  async function handleCreateDocIn023(meeting: MeetingNoteView) {
+    if (!projectId) return;
+    setCreatingDoc(true);
+    try {
+      const paragraphs = [
+        `Date : ${new Date(meeting.meetingDate).toLocaleDateString("fr-FR")}`,
+        meeting.participants.length > 0
+          ? `Participants : ${meeting.participants.join(", ")}`
+          : "",
+        `Résumé : ${meeting.summary}`,
+        meeting.keyDecisions.length > 0
+          ? `Décisions clés :\n${meeting.keyDecisions.map((d) => `• ${d}`).join("\n")}`
+          : "",
+        meeting.actionItems.length > 0
+          ? `Actions :\n${meeting.actionItems.map((a) => `• ${a.text}${a.owner ? ` (${a.owner})` : ""}`).join("\n")}`
+          : "",
+      ].filter(Boolean);
+
+      const res = await fetch(`/api/projects/${projectId}/docs`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "create",
+          folderCode: "002.3",
+          title: `CR - ${meeting.title}`,
+          paragraphs,
+        }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        document?: { documentId: string; title: string; webViewLink?: string };
+        error?: string;
+      };
+      if (!res.ok || !json.document) {
+        showToast(
+          json.error ?? "Impossible de créer le Google Doc dans 02.3.",
+          "error"
+        );
+        return;
+      }
+      showToast(`Google Doc créé dans 02.3 : « ${json.document.title} »`);
+      await loadData();
+      await refreshShell();
+    } finally {
+      setCreatingDoc(false);
+    }
+  }
+
+  function handleSendToWeekly(meeting: MeetingNoteView) {
+    showToast(`Préparation du Weekly depuis « ${meeting.title} »...`);
+    router.push(`/weeklys?fromMeetingId=${encodeURIComponent(meeting.id)}`);
   }
 
   function getSelectedActionIndices(meeting: MeetingNoteView): number[] {
@@ -313,7 +402,6 @@ export function MeetingsWorkspace() {
     if (meeting.id in checkedActions) {
       return checkedActions[meeting.id].filter((i) => !alreadyConverted.has(i));
     }
-    // Pre-select internal agency actions not yet converted, leave Client actions unchecked
     return meeting.actionItems
       .map((item, idx) =>
         alreadyConverted.has(idx) ||
@@ -372,7 +460,7 @@ export function MeetingsWorkspace() {
       showToast(
         `${json.createdCount ?? 0} tâche(s) ajoutée(s) au rétroplanning !`
       );
-      window.dispatchEvent(new CustomEvent("go:shell-refresh"));
+      await refreshShell();
     } finally {
       setCreatingTasks(false);
     }
@@ -396,72 +484,83 @@ export function MeetingsWorkspace() {
     null;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      {/* Calm Header */}
+    <div className="mx-auto max-w-7xl space-y-6">
+      {/* Header (Indigo Primary CTA, Workspace Smart Chip 02.3) */}
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
+        <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+            <h1 className="text-2xl font-bold tracking-tight text-[var(--go-text)]">
               Comptes rendus Krisp
             </h1>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
-              <Mic className="h-3 w-3" />
-              Auto-classement Drive 02.3 + notif
-            </span>
+            <Badge
+              tone="success"
+              icon={<Mic className="h-3 w-3" aria-hidden="true" />}
+            >
+              Auto-classement Drive 02.3 + Google Docs
+            </Badge>
           </div>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-sm text-[var(--go-muted)]">
             {projectLabel || "Sélectionnez un projet dans la barre latérale."}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {crFolderUrl && (
-            <a
+            <WorkspaceSmartChip
+              app="docs"
+              label="Dossier 02.3"
+              status="Drive Docs"
+              tone="success"
               href={crFolderUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-[#111827] dark:text-slate-200 dark:hover:bg-slate-800/70"
-            >
-              <FolderOpen className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
-              Dossier 02.3
-              <ExternalLink className="h-3 w-3 text-slate-400" />
-            </a>
+              meta={{
+                title: "02.3 Comptes Rendus (Google Docs)",
+                description:
+                  "Tous les CR Krisp convertis en Google Docs sont archivés automatiquement ici.",
+              }}
+            />
           )}
 
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="md"
             onClick={() => setSetupOpen((v) => !v)}
             data-testid="krisp-setup-toggle"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-[#111827] dark:text-slate-200 dark:hover:bg-slate-800/70"
+            icon={<Settings2 className="h-3.5 w-3.5" aria-hidden="true" />}
           >
-            <Settings2 className="h-3.5 w-3.5 text-slate-500" />
             Relier Krisp
-          </button>
+          </Button>
 
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="md"
             disabled={!projectId}
             onClick={() => setImportOpen((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-rose-700 disabled:opacity-50"
+            icon={
+              importOpen ? (
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              )
+            }
           >
-            {importOpen ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
             Importer un CR
-          </button>
+          </Button>
         </div>
       </div>
 
       {/* Collapsible Krisp Webhook Setup Guide */}
       {setupOpen && krispConfig && (
-        <section
+        <Card
+          padding="md"
           data-testid="krisp-setup-panel"
-          className="rounded-2xl border border-indigo-200/80 bg-white p-5 shadow-xs dark:border-indigo-500/30 dark:bg-[#111827]"
+          className="border-indigo-500/25"
         >
           <div className="flex items-start justify-between gap-4">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+              <h2 className="text-sm font-bold text-[var(--go-text)]">
                 Connecter Krisp en automatique (Webhook / Zapier / Make)
               </h2>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              <p className="mt-0.5 text-xs text-[var(--go-muted)]">
                 Dès qu&apos;une réunion se termine sur Krisp, le résumé est
                 converti en Google Doc dans <strong>02.3 Comptes Rendus</strong>{" "}
                 et déclenche une notification dans la cloche.
@@ -470,244 +569,234 @@ export function MeetingsWorkspace() {
             <button
               type="button"
               onClick={() => setSetupOpen(false)}
-              className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+              aria-label="Fermer la configuration Krisp"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-[var(--go-muted)] hover:bg-[var(--go-surface-subtle)] sm:h-7 sm:w-7"
             >
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
 
           <div className="mt-4 grid gap-4 md:grid-cols-2">
-            <div className="min-w-0 overflow-hidden rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/40">
-              <p className="text-[11px] font-semibold text-slate-500 uppercase">
+            <div className="min-w-0 overflow-hidden rounded-xl border border-[var(--go-border)] bg-[var(--go-surface-subtle)] p-3.5">
+              <p className="text-[11px] font-bold tracking-wider text-[var(--go-muted)] uppercase">
                 1. URL Webhook (prête à coller dans Krisp / Zapier / Make)
               </p>
               <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
-                <code className="min-w-0 flex-1 truncate rounded-lg bg-white px-2.5 py-1.5 font-mono text-[11px] text-slate-800 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-700">
+                <code className="min-w-0 flex-1 truncate rounded-lg border border-[var(--go-border)] bg-[var(--go-surface)] px-2.5 py-1.5 font-mono text-[11px] text-[var(--go-text)]">
                   {krispConfig.webhookUrlWithSecret}
                 </code>
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="sm"
                   onClick={() =>
                     void handleCopy(
                       krispConfig.webhookUrlWithSecret,
                       "Lien Webhook Krisp"
                     )
                   }
-                  className="inline-flex shrink-0 items-center justify-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-800 dark:bg-indigo-600"
+                  icon={<Copy className="h-3 w-3" aria-hidden="true" />}
                 >
-                  <Copy className="h-3 w-3" />
                   Copier
-                </button>
+                </Button>
               </div>
             </div>
 
-            <div className="min-w-0 overflow-hidden rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/40">
-              <p className="text-[11px] font-semibold text-slate-500 uppercase">
-                2. Routage automatique & test rapide
+            <div className="min-w-0 overflow-hidden rounded-xl border border-[var(--go-border)] bg-[var(--go-surface-subtle)] p-3.5">
+              <p className="text-[11px] font-bold tracking-wider text-[var(--go-muted)] uppercase">
+                2. Routage automatique &amp; test rapide
               </p>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+              <p className="mt-1.5 text-xs leading-relaxed text-[var(--go-text-secondary)]">
                 Mentionnez le <strong>client</strong>, le <strong>jeu</strong> ou
                 le <strong>CP</strong> dans le titre Krisp : le Google Doc est
                 rangé dans <code className="font-mono">02.3</code> et notifié.
               </p>
-              <button
-                type="button"
+              <Button
+                variant="primary"
+                size="sm"
                 disabled={!projectId || simulating}
+                loading={simulating}
                 onClick={() => void handleSimulateKrisp()}
                 data-testid="krisp-simulate-btn"
-                className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                className="mt-2.5"
+                icon={<Sparkles className="h-3.5 w-3.5" aria-hidden="true" />}
               >
-                <Sparkles className="h-3.5 w-3.5" />
                 {simulating
                   ? "Réception en cours..."
                   : "Simuler une réception Krisp"}
-              </button>
+              </Button>
             </div>
           </div>
-        </section>
+        </Card>
       )}
 
       {/* Manual Import Form */}
       {importOpen && (
-        <form
-          onSubmit={handleManualImport}
-          className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-[#111827]"
-        >
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
-              Importer un compte rendu Krisp dans Drive (02.3)
-            </h2>
-            <button
-              type="button"
-              onClick={() => setImportOpen(false)}
-              className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-
-          <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/40 p-3 dark:border-indigo-500/30 dark:bg-indigo-500/10">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="text-[11px] font-bold text-indigo-800 dark:text-indigo-200">
-                Import express (1 clic) : collez vos notes brutes Krisp
-              </label>
+        <Card padding="md">
+          <form onSubmit={handleManualImport} className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-bold text-[var(--go-text)]">
+                Importer un compte rendu Krisp dans Drive (02.3)
+              </h2>
               <button
                 type="button"
-                disabled={!rawPaste.trim()}
-                onClick={handleSmartParsePaste}
-                className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-40"
+                onClick={() => setImportOpen(false)}
+                aria-label="Fermer l'import manuel"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-[var(--go-muted)] hover:bg-[var(--go-surface-subtle)] sm:h-7 sm:w-7"
               >
-                <Sparkles className="h-3 w-3" />
-                Analyser &amp; pré-remplir
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
-            <textarea
-              rows={2}
-              value={rawPaste}
-              onChange={(e) => setRawPaste(e.target.value)}
-              placeholder="Collez ici tout le bloc Krisp (Titre, Résumé, Décisions, Actions)…"
-              className="mt-2 w-full rounded-lg border border-indigo-200/80 bg-white px-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-            />
-          </div>
 
-          <div className="grid gap-3 md:grid-cols-2">
-            <input
-              type="text"
+            <div className="rounded-xl border border-indigo-500/25 bg-[var(--go-primary-container)]/40 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-[11px] font-bold text-[var(--go-primary-on-container)]">
+                  Import express (1 clic) : collez vos notes brutes Krisp
+                </label>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  disabled={!rawPaste.trim()}
+                  onClick={handleSmartParsePaste}
+                  icon={<Sparkles className="h-3 w-3" aria-hidden="true" />}
+                >
+                  Analyser &amp; pré-remplir
+                </Button>
+              </div>
+              <Textarea
+                rows={2}
+                value={rawPaste}
+                onChange={(e) => setRawPaste(e.target.value)}
+                placeholder="Collez ici tout le bloc Krisp (Titre, Résumé, Décisions, Actions)…"
+                className="mt-2"
+              />
+            </div>
+
+            <div className="grid gap-3 md:grid-cols-2">
+              <Input
+                type="text"
+                required
+                value={formTitle}
+                onChange={(e) => setFormTitle(e.target.value)}
+                placeholder="Titre de la réunion (ex : Point Créa Semaine 48)"
+              />
+              <Input
+                type="text"
+                value={formParticipants}
+                onChange={(e) => setFormParticipants(e.target.value)}
+                placeholder="Participants séparés par virgule (ex : Hugo, Paul, Client)"
+              />
+            </div>
+
+            <Textarea
               required
-              value={formTitle}
-              onChange={(e) => setFormTitle(e.target.value)}
-              placeholder="Titre de la réunion (ex : Point Créa Semaine 48)"
-              className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2 text-xs text-slate-900 focus:border-indigo-400 focus:bg-white focus:outline-none dark:border-slate-800 dark:bg-slate-800/60 dark:text-white"
-            />
-            <input
-              type="text"
-              value={formParticipants}
-              onChange={(e) => setFormParticipants(e.target.value)}
-              placeholder="Participants séparés par virgule (ex : Hugo, Paul, Client)"
-              className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2 text-xs text-slate-900 focus:border-indigo-400 focus:bg-white focus:outline-none dark:border-slate-800 dark:bg-slate-800/60 dark:text-white"
-            />
-          </div>
-
-          <textarea
-            required
-            rows={3}
-            value={formSummary}
-            onChange={(e) => setFormSummary(e.target.value)}
-            placeholder="Collez ici le résumé Krisp..."
-            className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2 text-xs text-slate-900 focus:border-indigo-400 focus:bg-white focus:outline-none dark:border-slate-800 dark:bg-slate-800/60 dark:text-white"
-          />
-
-          <div className="grid gap-3 md:grid-cols-2">
-            <textarea
               rows={3}
-              value={formDecisions}
-              onChange={(e) => setFormDecisions(e.target.value)}
-              placeholder="Décisions clés (1 par ligne)"
-              className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2 text-xs text-slate-900 focus:border-indigo-400 focus:bg-white focus:outline-none dark:border-slate-800 dark:bg-slate-800/60 dark:text-white"
+              value={formSummary}
+              onChange={(e) => setFormSummary(e.target.value)}
+              placeholder="Collez ici le résumé Krisp..."
             />
-            <textarea
-              rows={3}
-              value={formActions}
-              onChange={(e) => setFormActions(e.target.value)}
-              placeholder="Actions à suivre (1 par ligne)"
-              className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2 text-xs text-slate-900 focus:border-indigo-400 focus:bg-white focus:outline-none dark:border-slate-800 dark:bg-slate-800/60 dark:text-white"
+
+            <div className="grid gap-3 md:grid-cols-2">
+              <Textarea
+                rows={3}
+                value={formDecisions}
+                onChange={(e) => setFormDecisions(e.target.value)}
+                placeholder="Décisions clés (1 par ligne)"
+              />
+              <Textarea
+                rows={3}
+                value={formActions}
+                onChange={(e) => setFormActions(e.target.value)}
+                placeholder="Actions à suivre (1 par ligne)"
+              />
+            </div>
+
+            <Textarea
+              rows={2}
+              value={formTranscript}
+              onChange={(e) => setFormTranscript(e.target.value)}
+              placeholder="Transcription complète (optionnel)"
             />
-          </div>
 
-          <textarea
-            rows={2}
-            value={formTranscript}
-            onChange={(e) => setFormTranscript(e.target.value)}
-            placeholder="Transcription complète (optionnel)"
-            className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2 text-xs text-slate-900 focus:border-indigo-400 focus:bg-white focus:outline-none dark:border-slate-800 dark:bg-slate-800/60 dark:text-white"
-          />
-
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setImportOpen(false)}
-              className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
-            >
-              Annuler
-            </button>
-            <button
-              type="submit"
-              disabled={importing}
-              className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
-            >
-              {importing ? "Enregistrement..." : "Créer le Google Doc & notifier"}
-            </button>
-          </div>
-        </form>
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" onClick={() => setImportOpen(false)}>
+                Annuler
+              </Button>
+              <Button type="submit" variant="primary" loading={importing}>
+                {importing ? "Enregistrement..." : "Créer le Google Doc & notifier"}
+              </Button>
+            </div>
+          </form>
+        </Card>
       )}
 
       {/* Main Split View: Meetings List (Left) + Structured CR Reader (Right) */}
       {loading ? (
-        <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200/80 bg-white p-14 text-sm text-slate-500 dark:border-slate-800 dark:bg-[#111827] dark:text-slate-400">
-          <RefreshCw className="h-4 w-4 animate-spin" />
-          Chargement des comptes rendus...
-        </div>
+        <Card padding="lg" className="space-y-3">
+          <Skeleton className="h-6 w-48" />
+          <Skeleton className="h-24 w-full" />
+        </Card>
       ) : meetings.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-12 text-center dark:border-slate-800 dark:bg-[#111827]">
-          <Mic className="mx-auto h-9 w-9 text-indigo-400" />
-          <h2 className="mt-3 text-base font-semibold text-slate-900 dark:text-white">
-            Aucun compte rendu Krisp reçu sur ce projet
-          </h2>
-          <p className="mx-auto mt-1 max-w-md text-xs text-slate-500 dark:text-slate-400">
-            Reliez votre webhook Krisp ou importez directement vos notes de
-            réunion : chaque CR est classé dans le dossier Drive{" "}
-            <strong>02.3 Comptes Rendus</strong>.
-          </p>
-          <div className="mt-5 flex flex-wrap justify-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => setImportOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Importer un compte rendu
-            </button>
-            {isSandbox && (
-              <button
-                type="button"
-                disabled={!projectId || simulating}
-                onClick={() => void handleSimulateKrisp()}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+        <EmptyState
+          icon={<Mic className="h-6 w-6 text-[var(--go-primary)]" aria-hidden="true" />}
+          title="Aucun compte rendu Krisp reçu sur ce projet"
+          description="Reliez votre webhook Krisp ou importez directement vos notes de réunion : chaque CR est classé dans le dossier Drive 02.3 Comptes Rendus."
+          action={
+            <div className="flex flex-wrap justify-center gap-2.5">
+              <Button
+                variant="primary"
+                onClick={() => setImportOpen(true)}
+                icon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
               >
-                <Sparkles className="h-3.5 w-3.5" />
-                Tester un CR Krisp (pilote)
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setSetupOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-            >
-              <Settings2 className="h-3.5 w-3.5" />
-              Voir le lien Webhook
-            </button>
-          </div>
-        </div>
+                Importer un compte rendu
+              </Button>
+              {isSandbox && (
+                <Button
+                  variant="secondary"
+                  disabled={!projectId || simulating}
+                  loading={simulating}
+                  onClick={() => void handleSimulateKrisp()}
+                  icon={<Sparkles className="h-3.5 w-3.5" aria-hidden="true" />}
+                >
+                  Tester un CR Krisp (pilote)
+                </Button>
+              )}
+              <Button
+                variant="secondary"
+                onClick={() => setSetupOpen(true)}
+                icon={<Settings2 className="h-3.5 w-3.5" aria-hidden="true" />}
+              >
+                Voir le lien Webhook
+              </Button>
+            </div>
+          }
+        />
       ) : (
         <div className="grid gap-6 lg:grid-cols-12">
           {/* List (4 cols) */}
-          <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] lg:col-span-4 dark:border-slate-800 dark:bg-[#111827]">
-            <div className="space-y-2 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
-              <p className="text-xs font-semibold text-slate-900 dark:text-white">
-                Réunions enregistrées ({filteredMeetings.length})
+          <Card padding="none" className="min-w-0 overflow-hidden lg:col-span-4">
+            <div className="space-y-2 border-b border-[var(--go-border)] px-4 py-3">
+              <p className="text-xs font-bold text-[var(--go-text)]">
+                Réunions enregistrées{" "}
+                <span className="font-mono font-normal tabular-nums text-[var(--go-muted)]">
+                  ({filteredMeetings.length})
+                </span>
               </p>
               <div className="relative">
-                <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                <input
+                <Search
+                  className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--go-muted)]"
+                  aria-hidden="true"
+                />
+                <Input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Rechercher dans les CR..."
-                  className="w-full rounded-lg border border-slate-200 bg-slate-50/70 py-1.5 pr-3 pl-8 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white focus:outline-none dark:border-slate-800 dark:bg-slate-800/60 dark:text-white"
+                  aria-label="Rechercher dans les comptes rendus"
+                  className="pl-8"
                 />
               </div>
             </div>
-            <div className="max-h-[600px] divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800/80">
+            <div className="max-h-[600px] divide-y divide-[var(--go-border)] overflow-y-auto">
               {filteredMeetings.map((m) => {
                 const active = selectedMeeting?.id === m.id;
                 return (
@@ -720,25 +809,28 @@ export function MeetingsWorkspace() {
                     }}
                     className={`w-full px-4 py-3.5 text-left transition-colors ${
                       active
-                        ? "bg-indigo-50/50 dark:bg-indigo-500/15"
-                        : "hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
+                        ? "bg-[var(--go-primary-container)]/60"
+                        : "hover:bg-[var(--go-surface-subtle)]/60"
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <p
                         className={`text-xs font-semibold ${
                           active
-                            ? "text-indigo-700 dark:text-indigo-300"
-                            : "text-slate-900 dark:text-white"
+                            ? "text-[var(--go-primary-on-container)]"
+                            : "text-[var(--go-text)]"
                         }`}
                       >
                         {m.title}
                       </p>
                       {m.status === "SAVED_TO_DRIVE" && (
-                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                        <CheckCircle2
+                          className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--go-success)]"
+                          aria-hidden="true"
+                        />
                       )}
                     </div>
-                    <div className="mt-1.5 flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                    <div className="go-tabular mt-1.5 flex items-center gap-2 font-mono text-[11px] tabular-nums text-[var(--go-muted)]">
                       <span>
                         {new Date(m.meetingDate).toLocaleDateString("fr-FR", {
                           day: "2-digit",
@@ -754,28 +846,28 @@ export function MeetingsWorkspace() {
                 );
               })}
             </div>
-          </div>
+          </Card>
 
           {/* Reader (8 cols) */}
           {selectedMeeting && (
-            <article className="space-y-5 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04)] lg:col-span-8 dark:border-slate-800 dark:bg-[#111827]">
-              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4 dark:border-slate-800">
-                <div>
+            <Card padding="lg" className="min-w-0 space-y-5 lg:col-span-8">
+              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--go-border)] pb-4">
+                <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                    <Badge
+                      tone={
                         selectedMeeting.status === "SAVED_TO_DRIVE"
-                          ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
-                          : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
-                      }`}
+                          ? "success"
+                          : "neutral"
+                      }
+                      icon={<FileText className="h-3 w-3" aria-hidden="true" />}
                     >
-                      <FileText className="h-3 w-3" />
                       {selectedMeeting.status === "SAVED_TO_DRIVE"
                         ? "Classé dans Drive (02.3)"
                         : "Enregistré dans le hub"}
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
-                      <Clock className="h-3 w-3" />
+                    </Badge>
+                    <span className="go-tabular inline-flex items-center gap-1 font-mono text-xs tabular-nums text-[var(--go-muted)]">
+                      <Clock className="h-3 w-3" aria-hidden="true" />
                       {new Date(selectedMeeting.meetingDate).toLocaleDateString(
                         "fr-FR",
                         { day: "2-digit", month: "long", year: "numeric" }
@@ -785,36 +877,73 @@ export function MeetingsWorkspace() {
                         : ""}
                     </span>
                   </div>
-                  <h2 className="mt-2 text-lg font-bold text-slate-900 dark:text-white">
+                  <h2 className="mt-2 text-lg font-bold text-[var(--go-text)]">
                     {selectedMeeting.title}
                   </h2>
                   {selectedMeeting.participants.length > 0 && (
-                    <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-                      <Users className="h-3.5 w-3.5" />
+                    <p className="mt-1 flex items-center gap-1.5 text-xs text-[var(--go-muted)]">
+                      <Users className="h-3.5 w-3.5" aria-hidden="true" />
                       {selectedMeeting.participants.join(", ")}
                     </p>
                   )}
                 </div>
 
-                {selectedMeeting.driveWebViewLink && (
-                  <a
-                    href={selectedMeeting.driveWebViewLink}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500"
+                {/* Contextual Google Docs + Weekly Handoff Actions */}
+                <div className="flex flex-wrap items-center gap-2">
+                  {selectedMeeting.driveFileId ? (
+                    <>
+                      <Button
+                        variant="tonal"
+                        size="sm"
+                        onClick={() =>
+                          void handlePreviewGoogleDoc(selectedMeeting)
+                        }
+                        icon={<Eye className="h-3.5 w-3.5" aria-hidden="true" />}
+                      >
+                        Aperçu Google Doc
+                      </Button>
+                      {selectedMeeting.driveWebViewLink && (
+                        <a
+                          href={selectedMeeting.driveWebViewLink}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--go-border-strong)] bg-[var(--go-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--go-text)] hover:bg-[var(--go-surface-subtle)] sm:min-h-8"
+                        >
+                          Ouvrir Docs
+                          <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                        </a>
+                      )}
+                    </>
+                  ) : (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={!projectId || creatingDoc}
+                      loading={creatingDoc}
+                      onClick={() => void handleCreateDocIn023(selectedMeeting)}
+                      icon={<FolderOpen className="h-3.5 w-3.5 text-[var(--go-primary)]" aria-hidden="true" />}
+                    >
+                      Créer Google Doc (02.3)
+                    </Button>
+                  )}
+
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => handleSendToWeekly(selectedMeeting)}
+                    icon={<Presentation className="h-3.5 w-3.5" aria-hidden="true" />}
                   >
-                    Ouvrir le Google Doc
-                    <ExternalLink className="h-3.5 w-3.5" />
-                  </a>
-                )}
+                    Préparer Weekly
+                  </Button>
+                </div>
               </div>
 
               {/* Summary */}
               <div>
-                <h3 className="text-xs font-bold tracking-wider text-slate-400 uppercase">
+                <h3 className="text-[11px] font-bold tracking-wider text-[var(--go-muted)] uppercase">
                   Résumé exécutif
                 </h3>
-                <p className="mt-2 text-sm leading-relaxed text-slate-700 dark:text-slate-200">
+                <p className="mt-2 text-sm leading-relaxed text-[var(--go-text-secondary)]">
                   {selectedMeeting.summary}
                 </p>
               </div>
@@ -822,16 +951,19 @@ export function MeetingsWorkspace() {
               {/* Decisions */}
               {selectedMeeting.keyDecisions.length > 0 && (
                 <div>
-                  <h3 className="text-xs font-bold tracking-wider text-slate-400 uppercase">
+                  <h3 className="text-[11px] font-bold tracking-wider text-[var(--go-muted)] uppercase">
                     Décisions clés
                   </h3>
                   <ul className="mt-2 space-y-1.5">
                     {selectedMeeting.keyDecisions.map((d, i) => (
                       <li
                         key={i}
-                        className="flex items-start gap-2 text-xs text-slate-700 dark:text-slate-200"
+                        className="flex items-start gap-2 text-xs text-[var(--go-text-secondary)]"
                       >
-                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                        <CheckCircle2
+                          className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--go-success)]"
+                          aria-hidden="true"
+                        />
                         <span>{d}</span>
                       </li>
                     ))}
@@ -840,126 +972,199 @@ export function MeetingsWorkspace() {
               )}
 
               {/* Action Items + Selective 1-Click to Tasks */}
-              {selectedMeeting.actionItems.length > 0 && (() => {
-                const persistedConverted = new Set(
-                  selectedMeeting.convertedActionIndexes ?? []
-                );
-                const allConverted =
-                  persistedConverted.size >= selectedMeeting.actionItems.length ||
-                  convertedMeetingIds.has(selectedMeeting.id);
-                const chosenIdx = getSelectedActionIndices(selectedMeeting);
-                return (
-                  <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-800/40">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="text-xs font-bold tracking-wider text-indigo-700 uppercase dark:text-indigo-300">
-                        Actions détectées ({chosenIdx.length}/
-                        {selectedMeeting.actionItems.length} à créer)
-                      </h3>
-                      {allConverted && chosenIdx.length === 0 ? (
-                        <div className="flex items-center gap-2">
-                          <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-3 py-1.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            Ajoutées au rétroplanning
-                          </span>
-                          <Link
-                            href="/retroplanning"
-                            className="text-[11px] font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+              {selectedMeeting.actionItems.length > 0 &&
+                (() => {
+                  const persistedConverted = new Set(
+                    selectedMeeting.convertedActionIndexes ?? []
+                  );
+                  const allConverted =
+                    persistedConverted.size >=
+                      selectedMeeting.actionItems.length ||
+                    convertedMeetingIds.has(selectedMeeting.id);
+                  const chosenIdx = getSelectedActionIndices(selectedMeeting);
+                  return (
+                    <div className="rounded-xl border border-[var(--go-border)] bg-[var(--go-surface-subtle)] p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-xs font-bold tracking-wider text-[var(--go-primary)] uppercase">
+                          Actions détectées ({chosenIdx.length}/
+                          {selectedMeeting.actionItems.length} à créer)
+                        </h3>
+                        {allConverted && chosenIdx.length === 0 ? (
+                          <div className="flex items-center gap-2">
+                            <Badge
+                              tone="success"
+                              icon={
+                                <CheckCircle2
+                                  className="h-3.5 w-3.5"
+                                  aria-hidden="true"
+                                />
+                              }
+                            >
+                              Ajoutées au rétroplanning
+                            </Badge>
+                            <Link
+                              href="/retroplanning"
+                              className="text-xs font-semibold text-[var(--go-primary)] hover:underline"
+                            >
+                              Ouvrir le planning →
+                            </Link>
+                          </div>
+                        ) : (
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            disabled={creatingTasks || chosenIdx.length === 0}
+                            loading={creatingTasks}
+                            onClick={() =>
+                              void handleConvertActionsToTasks(selectedMeeting)
+                            }
+                            data-testid="krisp-create-tasks-btn"
+                            icon={
+                              <ListChecks className="h-3.5 w-3.5" aria-hidden="true" />
+                            }
                           >
-                            Ouvrir le planning →
-                          </Link>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={creatingTasks || chosenIdx.length === 0}
-                          onClick={() =>
-                            void handleConvertActionsToTasks(selectedMeeting)
-                          }
-                          data-testid="krisp-create-tasks-btn"
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
-                        >
-                          <ListChecks className="h-3.5 w-3.5" />
-                          {creatingTasks
-                            ? "Ajout..."
-                            : `Ajouter (${chosenIdx.length}) au rétroplanning`}
-                        </button>
-                      )}
+                            {creatingTasks
+                              ? "Ajout..."
+                              : `Ajouter (${chosenIdx.length}) au rétroplanning`}
+                          </Button>
+                        )}
+                      </div>
+                      <ul className="mt-3 divide-y divide-[var(--go-border)]">
+                        {selectedMeeting.actionItems.map((a, idx) => {
+                          const isItemConverted = persistedConverted.has(idx);
+                          const checked =
+                            isItemConverted || chosenIdx.includes(idx);
+                          return (
+                            <li
+                              key={idx}
+                              className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs"
+                            >
+                              <label className="flex min-h-11 cursor-pointer items-center gap-2.5 sm:min-h-6">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  disabled={isItemConverted}
+                                  onChange={() =>
+                                    toggleActionIndex(selectedMeeting, idx)
+                                  }
+                                  className="h-4 w-4 accent-indigo-600"
+                                />
+                                <span
+                                  className={`font-medium ${
+                                    isItemConverted
+                                      ? "text-[var(--go-muted)] line-through"
+                                      : "text-[var(--go-text)]"
+                                  }`}
+                                >
+                                  {a.text}
+                                </span>
+                                {isItemConverted && (
+                                  <Badge tone="success">Créée</Badge>
+                                )}
+                              </label>
+                              <div className="flex items-center gap-2 text-[11px] text-[var(--go-muted)]">
+                                {a.owner && (
+                                  <Badge tone="neutral">{a.owner}</Badge>
+                                )}
+                                {a.dueDate && (
+                                  <span className="go-tabular font-mono tabular-nums">
+                                    {a.dueDate}
+                                  </span>
+                                )}
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
                     </div>
-                    <ul className="mt-3 divide-y divide-slate-200/70 dark:divide-slate-800">
-                      {selectedMeeting.actionItems.map((a, idx) => {
-                        const isItemConverted = persistedConverted.has(idx);
-                        const checked = isItemConverted || chosenIdx.includes(idx);
-                        return (
-                          <li
-                            key={idx}
-                            className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs"
-                          >
-                            <label className="flex cursor-pointer items-center gap-2.5">
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                disabled={isItemConverted}
-                                onChange={() =>
-                                  toggleActionIndex(selectedMeeting, idx)
-                                }
-                                className="h-3.5 w-3.5 accent-indigo-600"
-                              />
-                              <span
-                                className={`font-medium ${
-                                  isItemConverted
-                                    ? "text-slate-500 line-through dark:text-slate-400"
-                                    : "text-slate-800 dark:text-slate-100"
-                                }`}
-                              >
-                                {a.text}
-                              </span>
-                              {isItemConverted && (
-                                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
-                                  Créée
-                                </span>
-                              )}
-                            </label>
-                            <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                              {a.owner && (
-                                <span className="rounded-full bg-white px-2 py-0.5 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700">
-                                  {a.owner}
-                                </span>
-                              )}
-                              {a.dueDate && (
-                                <span className="font-mono">{a.dueDate}</span>
-                              )}
-                            </div>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
-                );
-              })()}
+                  );
+                })()}
 
               {/* Collapsible Transcript */}
               {selectedMeeting.rawTranscript && (
-                <div className="border-t border-slate-100 pt-3 dark:border-slate-800">
+                <div className="border-t border-[var(--go-border)] pt-3">
                   <button
                     type="button"
                     onClick={() => setShowTranscript((v) => !v)}
-                    className="text-xs font-semibold text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400"
+                    className="min-h-11 text-xs font-semibold text-[var(--go-muted)] hover:text-[var(--go-primary)] sm:min-h-7"
                   >
                     {showTranscript
                       ? "Masquer la transcription Krisp"
                       : "Afficher la transcription complète"}
                   </button>
                   {showTranscript && (
-                    <pre className="mt-2.5 max-h-60 overflow-y-auto rounded-xl bg-slate-50 p-3.5 font-sans text-xs leading-relaxed whitespace-pre-wrap text-slate-600 dark:bg-slate-900 dark:text-slate-300">
+                    <pre className="mt-2.5 max-h-60 overflow-y-auto rounded-xl border border-[var(--go-border)] bg-[var(--go-surface-subtle)] p-3.5 font-sans text-xs leading-relaxed whitespace-pre-wrap text-[var(--go-text-secondary)]">
                       {selectedMeeting.rawTranscript}
                     </pre>
                   )}
                 </div>
               )}
-            </article>
+            </Card>
           )}
         </div>
       )}
+
+      {/* Inline Google Doc Reader Modal */}
+      <Modal
+        open={Boolean(docPreview)}
+        onClose={() => setDocPreview(null)}
+        ariaLabel={docPreview?.title ?? "Aperçu Google Doc"}
+        maxWidthClass="max-w-2xl"
+      >
+        {docPreview && (
+          <div className="space-y-4 p-5 sm:p-6">
+            <div className="flex items-start justify-between gap-3 border-b border-[var(--go-border)] pb-3">
+              <div className="min-w-0">
+                <Badge tone="primary">Google Docs · 02.3</Badge>
+                <h3 className="mt-1.5 truncate text-base font-bold text-[var(--go-text)]">
+                  {docPreview.title}
+                </h3>
+                {docPreview.wordCount > 0 && (
+                  <p className="go-tabular mt-0.5 font-mono text-xs tabular-nums text-[var(--go-muted)]">
+                    {docPreview.wordCount} mots
+                  </p>
+                )}
+              </div>
+              {docPreview.webViewLink && (
+                <a
+                  href={docPreview.webViewLink}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-[var(--go-primary)] px-3 py-1.5 text-xs font-semibold text-white hover:brightness-110 sm:min-h-8"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                  Ouvrir Docs
+                </a>
+              )}
+            </div>
+
+            {docPreviewLoading ? (
+              <div className="space-y-2">
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-5/6" />
+                <Skeleton className="h-4 w-4/6" />
+              </div>
+            ) : docPreview.paragraphs.length > 0 ? (
+              <div className="max-h-72 space-y-2.5 overflow-y-auto rounded-xl border border-[var(--go-border)] bg-[var(--go-surface-subtle)] p-4 text-xs leading-relaxed text-[var(--go-text-secondary)]">
+                {docPreview.paragraphs.map((p, idx) => (
+                  <p key={idx}>{p}</p>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-[var(--go-muted)]">
+                {docPreview.previewText ||
+                  "Document Google Docs disponible dans le dossier 02.3."}
+              </p>
+            )}
+
+            <div className="flex justify-end">
+              <Button variant="secondary" onClick={() => setDocPreview(null)}>
+                Fermer
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }
