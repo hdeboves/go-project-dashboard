@@ -31,6 +31,8 @@ const CreateTaskSchema = z.object({
   status: z.string().optional(),
   isMilestone: z.boolean().optional(),
   milestoneType: z.string().nullable().optional(),
+  detailsJson: z.string().nullable().optional(),
+  insertPosition: z.enum(["TOP", "BOTTOM"]).optional(),
 });
 
 const SyncActionSchema = z.object({
@@ -80,6 +82,8 @@ const UpdateTaskSchema = z.object({
   status: z.string().optional(),
   isMilestone: z.boolean().optional(),
   milestoneType: z.string().nullable().optional(),
+  detailsJson: z.string().nullable().optional(),
+  sortOrder: z.number().int().optional(),
   expectedUpdatedAt: z.string().optional(),
   version: z.number().optional(),
 });

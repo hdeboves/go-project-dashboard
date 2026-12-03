@@ -178,7 +178,7 @@ export async function getRetroplanningOverview(
   const [tasks, proposals, snapshots] = await Promise.all([
     prisma.retroTask.findMany({
       where: { projectId },
-      orderBy: [{ sheetRowIndex: "asc" }, { createdAt: "asc" }],
+      orderBy: [{ sortOrder: "asc" }, { sheetRowIndex: "asc" }, { createdAt: "asc" }],
     }),
     prisma.retroProposal.findMany({
       where: { projectId },
@@ -218,6 +218,8 @@ export interface CreateRetroTaskInput {
   status?: string;
   isMilestone?: boolean;
   milestoneType?: string | null;
+  detailsJson?: string | null;
+  insertPosition?: "TOP" | "BOTTOM";
 }
 
 export async function createRetroTask(
@@ -290,6 +292,17 @@ export async function createRetroTask(
     throw new AppHttpError(404, "PROJECT_NOT_FOUND", "Projet introuvable.");
   }
 
+  // Place new tasks at the very top of À faire by default (or bottom if configured)
+  const orderBounds = await prisma.retroTask.aggregate({
+    where: { projectId },
+    _min: { sortOrder: true },
+    _max: { sortOrder: true },
+  });
+  const nextSortOrder =
+    input.insertPosition === "BOTTOM"
+      ? (orderBounds._max.sortOrder ?? 1000) + 10
+      : (orderBounds._min.sortOrder ?? 1000) - 10;
+
   let created = await prisma.retroTask.create({
     data: {
       projectId,
@@ -304,6 +317,11 @@ export async function createRetroTask(
       startDate,
       endDate,
       status,
+      sortOrder: nextSortOrder,
+      detailsJson:
+        typeof input.detailsJson === "string" && input.detailsJson.trim()
+          ? input.detailsJson
+          : "{}",
       isMilestone: Boolean(input.isMilestone),
       milestoneType: input.isMilestone ? milestoneType ?? "CUSTOM" : milestoneType,
     },
@@ -359,6 +377,8 @@ export interface UpdateRetroTaskInput {
   status?: string;
   isMilestone?: boolean;
   milestoneType?: string | null;
+  detailsJson?: string | null;
+  sortOrder?: number;
   expectedUpdatedAt?: string;
   version?: number;
 }
@@ -508,6 +528,12 @@ export async function updateRetroTask(
       status: nextStatus,
       isMilestone: nextIsMilestone,
       milestoneType: nextMilestoneType,
+      ...(input.detailsJson !== undefined
+        ? { detailsJson: input.detailsJson ?? "{}" }
+        : {}),
+      ...(typeof input.sortOrder === "number"
+        ? { sortOrder: input.sortOrder }
+        : {}),
     },
   });
 

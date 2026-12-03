@@ -1,20 +1,51 @@
 "use client";
 
 import {
+  AlignLeft,
   Calendar,
   Check,
+  CheckSquare,
   ChevronDown,
   ChevronRight,
   Edit3,
+  FileText,
   Flag,
+  Link2,
+  Mail,
   Plus,
   Search,
+  SlidersHorizontal,
+  Sparkles,
   Trash2,
   User,
   UserCheck,
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { TaskCreationSettingsModal } from "@/components/retroplanning/TaskCreationSettingsModal";
+import { TaskDetailDrawer } from "@/components/retroplanning/TaskDetailDrawer";
+import {
+  DEFAULT_TASK_CREATION_SETTINGS,
+  EMPTY_TASK_DETAILS,
+  PRESET_TASK_LABELS,
+  TASK_PRIORITIES,
+  TASK_PRIORITY_META,
+  TASK_QUICK_TEMPLATES,
+  type TaskChecklistItem,
+  type TaskCreationSettings,
+  type TaskLink,
+  type TaskLinkKind,
+  type TaskPriority,
+  type TaskQuickTemplate,
+  computeDueDateFromOffset,
+  getTaskLabelClass,
+  inferTaskLinkKind,
+  loadTaskCreationSettings,
+  normalizeTaskLinkUrl,
+  parseTaskDetails,
+  saveTaskCreationSettings,
+  serializeTaskDetails,
+} from "@/lib/retroplanning/task-details";
 import {
   isTaskAssignedToUser,
   type CurrentUserIdentity,
@@ -32,6 +63,8 @@ export interface RetroTaskView {
   endDate: string | null;
   status: "A_FAIRE" | "EN_COURS" | "EN_ATTENTE_CLIENT" | "TERMINE" | string;
   sheetRowIndex: number | null;
+  sortOrder?: number;
+  detailsJson?: string | null;
   isMilestone: boolean;
   milestoneType: string | null;
   updatedAt: string;
@@ -139,7 +172,7 @@ function buildWeekWindows(
 }
 
 export function GanttBoard({
-  viewMode = "list",
+  viewMode = "kanban",
   tasks,
   currentUser = null,
   initialOnlyMine = false,
@@ -170,7 +203,9 @@ export function GanttBoard({
     status: string;
     isMilestone: boolean;
     milestoneType?: string | null;
-  }) => Promise<boolean>;
+    detailsJson?: string;
+    insertPosition?: "TOP" | "BOTTOM";
+  }) => Promise<RetroTaskView | boolean | null>;
   onUpdateTask: (payload: {
     id: string;
     phase?: string;
@@ -182,16 +217,33 @@ export function GanttBoard({
     status?: string;
     isMilestone?: boolean;
     milestoneType?: string | null;
+    detailsJson?: string;
+    sortOrder?: number;
     expectedUpdatedAt?: string;
   }) => Promise<boolean>;
   onDeleteTask: (taskId: string) => Promise<void>;
   onCompletePhase?: (phase: string) => Promise<void>;
   onDeletePhase?: (phase: string) => Promise<void>;
 }) {
+  const [settings, setSettings] = useState<TaskCreationSettings>(
+    DEFAULT_TASK_CREATION_SETTINGS
+  );
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [topQuickTitle, setTopQuickTitle] = useState("");
   const [topQuickDate, setTopQuickDate] = useState("");
   const [addingTopQuick, setAddingTopQuick] = useState(false);
+
+  // Inline Trello-style composer per Kanban column (positioned at TOP of column)
+  const [openKanbanComposerCol, setOpenKanbanComposerCol] = useState<
+    string | null
+  >(null);
+  const [kanbanComposerTitle, setKanbanComposerTitle] = useState("");
+  const [kanbanComposerSubmitting, setKanbanComposerSubmitting] =
+    useState(false);
+
+  // Advanced creation form state
   const [phase, setPhase] = useState("Phase 1 : Production");
   const [etape, setEtape] = useState("Général");
   const [tache, setTache] = useState("");
@@ -199,12 +251,22 @@ export function GanttBoard({
   const [startDate, setStartDate] = useState(() =>
     new Date().toISOString().slice(0, 10)
   );
-  const [endDate, setEndDate] = useState(() =>
-    new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10)
-  );
+  const [endDate, setEndDate] = useState("");
   const [status, setStatus] = useState("A_FAIRE");
   const [isMilestone, setIsMilestone] = useState(false);
   const [milestoneType, setMilestoneType] = useState("INFLUENCE");
+  const [createDescription, setCreateDescription] = useState("");
+  const [createPriority, setCreatePriority] = useState<TaskPriority>("MEDIUM");
+  const [createLabels, setCreateLabels] = useState<string[]>([]);
+  const [createLinks, setCreateLinks] = useState<TaskLink[]>([]);
+  const [newCreateLinkUrl, setNewCreateLinkUrl] = useState("");
+  const [newCreateLinkLabel, setNewCreateLinkLabel] = useState("");
+  const [newCreateLinkKind, setNewCreateLinkKind] =
+    useState<TaskLinkKind>("DRIVE");
+  const [createChecklist, setCreateChecklist] = useState<TaskChecklistItem[]>(
+    []
+  );
+  const [newCreateCheckText, setNewCreateCheckText] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   // Asana Filters + Inline Quick-Add + Safe Delete + Drag-and-Drop Kanban
@@ -234,36 +296,45 @@ export function GanttBoard({
   );
   const [phaseBusy, setPhaseBusy] = useState<string | null>(null);
 
-  const [editingTask, setEditingTask] = useState<RetroTaskView | null>(null);
+  // Rich Task Detail Drawer state (tracked by ID so it always stays in sync with live state)
+  const [activeDetailTaskId, setActiveDetailTaskId] = useState<string | null>(
+    null
+  );
   const [openedDeepLinkTaskId, setOpenedDeepLinkTaskId] = useState<
     string | null
   >(null);
-  const [editTache, setEditTache] = useState("");
-  const [editPhase, setEditPhase] = useState("");
-  const [editEtape, setEditEtape] = useState("");
-  const [editStart, setEditStart] = useState("");
-  const [editEnd, setEditEnd] = useState("");
-  const [editStatus, setEditStatus] = useState("A_FAIRE");
-  const [editOwner, setEditOwner] = useState("");
-  const [editMilestone, setEditMilestone] = useState(false);
-  const [editMilestoneType, setEditMilestoneType] = useState("CUSTOM");
-  const [savingEdit, setSavingEdit] = useState(false);
 
-  // Deep-link: open edit modal once when ?taskId=... matches a loaded task
-  if (initialTaskId && openedDeepLinkTaskId !== initialTaskId && tasks.length > 0) {
+  const todayIso = getParisTodayIso();
+
+  // Hydrate persisted creation settings from localStorage client-side
+  useEffect(() => {
+    let active = true;
+    const hydrate = async () => {
+      await Promise.resolve();
+      if (!active) return;
+      const loaded = loadTaskCreationSettings();
+      setSettings(loaded);
+      setStatus(loaded.defaultStatus);
+      setCreatePriority(loaded.defaultPriority);
+      const due = computeDueDateFromOffset(todayIso, loaded.defaultDueOffset);
+      if (due) setEndDate(due);
+    };
+    void hydrate();
+    return () => {
+      active = false;
+    };
+  }, [todayIso]);
+
+  // Deep-link: open detail drawer once when ?taskId=... matches a loaded task
+  if (
+    initialTaskId &&
+    openedDeepLinkTaskId !== initialTaskId &&
+    tasks.length > 0
+  ) {
     const matched = tasks.find((t) => t.id === initialTaskId);
     if (matched) {
       setOpenedDeepLinkTaskId(initialTaskId);
-      setEditingTask(matched);
-      setEditTache(matched.tache);
-      setEditPhase(matched.phase);
-      setEditEtape(matched.etape ?? "");
-      setEditStart(isoPrefix(matched.startDate));
-      setEditEnd(isoPrefix(matched.endDate));
-      setEditStatus(matched.status);
-      setEditOwner(matched.owner ?? "");
-      setEditMilestone(matched.isMilestone);
-      setEditMilestoneType(matched.milestoneType ?? "CUSTOM");
+      setActiveDetailTaskId(matched.id);
     }
   }
 
@@ -275,14 +346,22 @@ export function GanttBoard({
     return () => cancelAnimationFrame(raf);
   }, [autoFocusQuickAdd]);
 
-  useEffect(() => {
-    if (!editingTask) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setEditingTask(null);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [editingTask]);
+  const activeDetailTask = useMemo(
+    () =>
+      activeDetailTaskId
+        ? tasks.find((t) => t.id === activeDetailTaskId) ?? null
+        : null,
+    [activeDetailTaskId, tasks]
+  );
+
+  const existingPhases = useMemo(() => {
+    const list: string[] = [];
+    for (const t of tasks) {
+      const p = t.phase?.trim();
+      if (p && !list.includes(p)) list.push(p);
+    }
+    return list;
+  }, [tasks]);
 
   const owners = useMemo(() => {
     const set = new Set<string>();
@@ -291,8 +370,6 @@ export function GanttBoard({
     }
     return Array.from(set).sort();
   }, [tasks]);
-
-  const todayIso = getParisTodayIso();
 
   const lateCount = useMemo(
     () =>
@@ -334,17 +411,24 @@ export function GanttBoard({
       if (ownerFilter !== "ALL" && (t.owner?.trim() || "") !== ownerFilter) {
         return false;
       }
-      if (
-        q &&
-        !t.tache.toLowerCase().includes(q) &&
-        !t.phase.toLowerCase().includes(q) &&
-        !(t.owner ?? "").toLowerCase().includes(q)
-      ) {
-        return false;
+      if (q) {
+        const details = parseTaskDetails(t.detailsJson);
+        const hay =
+          `${t.tache} ${t.phase} ${t.owner ?? ""} ${details.description} ${details.labels.join(" ")}`.toLowerCase();
+        if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [tasks, onlyMine, currentUser, ownerFilter, statusFilter, hideDone, searchQuery, todayIso]);
+  }, [
+    tasks,
+    onlyMine,
+    currentUser,
+    ownerFilter,
+    statusFilter,
+    hideDone,
+    searchQuery,
+    todayIso,
+  ]);
 
   const weekWindows = useMemo(
     () => buildWeekWindows(filteredTasks),
@@ -366,6 +450,113 @@ export function GanttBoard({
     }
     return groups;
   }, [filteredTasks]);
+
+  function resolveDefaultPhase(): string {
+    if (settings.defaultPhase && settings.defaultPhase !== "__FIRST__") {
+      return settings.defaultPhase;
+    }
+    return groupedByPhase[0]?.phase || existingPhases[0] || "Phase 1 : Production";
+  }
+
+  function resolveDefaultAssignee(): {
+    owner?: string;
+    ownerUserId?: string | null;
+  } {
+    if (onlyMine && currentUser) {
+      return { owner: currentUser.name, ownerUserId: currentUser.id };
+    }
+    if (ownerFilter !== "ALL") {
+      return { owner: ownerFilter };
+    }
+    if (settings.defaultAssignee === "ME" && currentUser) {
+      return { owner: currentUser.name, ownerUserId: currentUser.id };
+    }
+    if (
+      settings.defaultAssignee &&
+      settings.defaultAssignee !== "NONE" &&
+      settings.defaultAssignee !== "ME"
+    ) {
+      return { owner: settings.defaultAssignee };
+    }
+    return {};
+  }
+
+  function handleSettingsChange(next: TaskCreationSettings) {
+    setSettings(next);
+    saveTaskCreationSettings(next);
+    setStatus(next.defaultStatus);
+    setCreatePriority(next.defaultPriority);
+    if (next.defaultPhase !== "__FIRST__") {
+      setPhase(next.defaultPhase);
+    }
+    setEndDate(computeDueDateFromOffset(todayIso, next.defaultDueOffset));
+  }
+
+  function applyQuickTemplate(tpl: TaskQuickTemplate) {
+    setCreatePriority(tpl.priority);
+    setCreateLabels([...tpl.labels]);
+    setCreateDescription(tpl.description);
+    setCreateChecklist(
+      tpl.checklist.map((text, idx) => ({
+        id: `tpl-${tpl.id}-${idx}-${Date.now().toString(36)}`,
+        text,
+        done: false,
+      }))
+    );
+  }
+
+  function addDraftLink() {
+    const normalized = normalizeTaskLinkUrl(newCreateLinkUrl, newCreateLinkKind);
+    if (!normalized) return;
+    const label =
+      newCreateLinkLabel.trim() ||
+      (newCreateLinkKind === "DRIVE"
+        ? "Document Drive"
+        : newCreateLinkKind === "EMAIL"
+          ? "Fil email"
+          : normalized.replace(/^https?:\/\//i, "").slice(0, 48));
+    setCreateLinks((prev) => [
+      ...prev,
+      {
+        id: `lnk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        kind: newCreateLinkKind,
+        label,
+        url: normalized,
+      },
+    ]);
+    setNewCreateLinkUrl("");
+    setNewCreateLinkLabel("");
+  }
+
+  function addDraftCheckItem() {
+    const text = newCreateCheckText.trim();
+    if (!text) return;
+    setCreateChecklist((prev) => [
+      ...prev,
+      {
+        id: `chk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        text,
+        done: false,
+      },
+    ]);
+    setNewCreateCheckText("");
+  }
+
+  function openTaskDrawer(task: RetroTaskView) {
+    setActiveDetailTaskId(task.id);
+  }
+
+  function openAdvancedCreateForm() {
+    if (!showCreateForm) {
+      setPhase(resolveDefaultPhase());
+      setStatus(settings.defaultStatus);
+      setCreatePriority(settings.defaultPriority);
+      const assignee = resolveDefaultAssignee();
+      setOwner(assignee.owner ?? "");
+      setEndDate(computeDueDateFromOffset(todayIso, settings.defaultDueOffset));
+    }
+    setShowCreateForm((v) => !v);
+  }
 
   function isPhaseCollapsed(phaseName: string, isAllDone: boolean): boolean {
     if (phaseName in phaseCollapseOverrides) {
@@ -394,81 +585,124 @@ export function GanttBoard({
     if (!title) return;
     setSubmitting(true);
     try {
-      const ok = await onCreateTask({
+      const assignee = resolveDefaultAssignee();
+      const due = computeDueDateFromOffset(todayIso, settings.defaultDueOffset);
+      const created = await onCreateTask({
         phase: phaseName,
         etape: "Général",
         tache: title,
-        owner: ownerFilter !== "ALL" ? ownerFilter : undefined,
-        status: "A_FAIRE",
+        owner: assignee.owner,
+        ownerUserId: assignee.ownerUserId,
+        endDate: due || undefined,
+        status: settings.defaultStatus,
         isMilestone: false,
+        detailsJson: serializeTaskDetails({
+          ...EMPTY_TASK_DETAILS,
+          priority: settings.defaultPriority,
+        }),
+        insertPosition: settings.insertPosition,
       });
-      if (ok) {
+      if (created) {
         setQuickAddByPhase((prev) => ({ ...prev, [phaseName]: "" }));
+        if (
+          settings.afterCreateBehavior === "OPEN_DETAIL" &&
+          typeof created === "object"
+        ) {
+          setActiveDetailTaskId(created.id);
+        }
       }
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleKanbanColumnAdd(colStatus: string) {
+    const title = kanbanComposerTitle.trim();
+    if (!title) return;
+    setKanbanComposerSubmitting(true);
+    try {
+      const assignee = resolveDefaultAssignee();
+      const due = computeDueDateFromOffset(todayIso, settings.defaultDueOffset);
+      const created = await onCreateTask({
+        phase: resolveDefaultPhase(),
+        etape: "Général",
+        tache: title,
+        owner: assignee.owner,
+        ownerUserId: assignee.ownerUserId,
+        startDate: todayIso,
+        endDate: due || undefined,
+        status: colStatus,
+        isMilestone: false,
+        milestoneType: null,
+        detailsJson: serializeTaskDetails({
+          ...EMPTY_TASK_DETAILS,
+          priority: settings.defaultPriority,
+        }),
+        insertPosition: settings.insertPosition,
+      });
+      if (created) {
+        setKanbanComposerTitle("");
+        if (
+          settings.afterCreateBehavior === "OPEN_DETAIL" &&
+          typeof created === "object"
+        ) {
+          setOpenKanbanComposerCol(null);
+          setActiveDetailTaskId(created.id);
+        } else if (settings.afterCreateBehavior === "CLOSE") {
+          setOpenKanbanComposerCol(null);
+        }
+      }
+    } finally {
+      setKanbanComposerSubmitting(false);
     }
   }
 
   async function handleCreateSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!tache.trim()) return;
     setSubmitting(true);
     try {
-      const ok = await onCreateTask({
-        phase,
-        etape,
-        tache,
-        owner: owner || undefined,
-        startDate: startDate || undefined,
-        endDate: endDate || undefined,
-        status,
-        isMilestone,
-        milestoneType: isMilestone ? milestoneType : null,
+      const detailsJson = serializeTaskDetails({
+        description: createDescription.trim(),
+        priority: createPriority,
+        labels: createLabels,
+        links: createLinks,
+        checklist: createChecklist,
       });
-      if (ok) {
+      const created = await onCreateTask({
+        phase: phase.trim() || resolveDefaultPhase(),
+        etape: etape.trim() || "Général",
+        tache: tache.trim(),
+        owner: owner.trim() || undefined,
+        startDate: settings.visibleFields.dates ? startDate || undefined : undefined,
+        endDate: settings.visibleFields.dates ? endDate || undefined : undefined,
+        status,
+        isMilestone: settings.visibleFields.milestone ? isMilestone : false,
+        milestoneType:
+          settings.visibleFields.milestone && isMilestone
+            ? milestoneType
+            : null,
+        detailsJson,
+        insertPosition: settings.insertPosition,
+      });
+      if (created) {
         setTache("");
-        setOwner("");
-        setShowCreateForm(false);
+        setCreateDescription("");
+        setCreateLabels([]);
+        setCreateLinks([]);
+        setCreateChecklist([]);
+        setIsMilestone(false);
+        if (settings.afterCreateBehavior === "OPEN_DETAIL") {
+          setShowCreateForm(false);
+          if (typeof created === "object") {
+            setActiveDetailTaskId(created.id);
+          }
+        } else if (settings.afterCreateBehavior === "CLOSE") {
+          setShowCreateForm(false);
+        }
       }
     } finally {
       setSubmitting(false);
-    }
-  }
-
-  function openEditModal(task: RetroTaskView) {
-    setEditingTask(task);
-    setEditTache(task.tache);
-    setEditPhase(task.phase);
-    setEditEtape(task.etape ?? "");
-    setEditStart(isoPrefix(task.startDate));
-    setEditEnd(isoPrefix(task.endDate));
-    setEditStatus(task.status);
-    setEditOwner(task.owner ?? "");
-    setEditMilestone(task.isMilestone);
-    setEditMilestoneType(task.milestoneType ?? "CUSTOM");
-  }
-
-  async function handleSaveEdit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!editingTask) return;
-    setSavingEdit(true);
-    try {
-      const ok = await onUpdateTask({
-        id: editingTask.id,
-        tache: editTache.trim() || editingTask.tache,
-        phase: editPhase.trim() || editingTask.phase,
-        etape: editEtape.trim(),
-        owner: editOwner,
-        startDate: editStart || null,
-        endDate: editEnd || null,
-        status: editStatus,
-        isMilestone: editMilestone,
-        milestoneType: editMilestone ? editMilestoneType : null,
-        expectedUpdatedAt: editingTask.updatedAt,
-      });
-      if (ok) setEditingTask(null);
-    } finally {
-      setSavingEdit(false);
     }
   }
 
@@ -478,27 +712,36 @@ export function GanttBoard({
     if (!title) return;
     setAddingTopQuick(true);
     try {
-      const defaultPhase = groupedByPhase[0]?.phase || phase || "Production";
-      const ok = await onCreateTask({
-        phase: defaultPhase,
+      const assignee = resolveDefaultAssignee();
+      const due =
+        topQuickDate ||
+        computeDueDateFromOffset(todayIso, settings.defaultDueOffset);
+      const created = await onCreateTask({
+        phase: resolveDefaultPhase(),
         etape: "Général",
         tache: title,
-        owner:
-          onlyMine && currentUser
-            ? currentUser.name
-            : ownerFilter !== "ALL"
-              ? ownerFilter
-              : undefined,
-        ownerUserId: onlyMine && currentUser ? currentUser.id : undefined,
+        owner: assignee.owner,
+        ownerUserId: assignee.ownerUserId,
         startDate: todayIso,
-        endDate: topQuickDate || undefined,
-        status: "A_FAIRE",
+        endDate: due || undefined,
+        status: settings.defaultStatus,
         isMilestone: false,
         milestoneType: null,
+        detailsJson: serializeTaskDetails({
+          ...EMPTY_TASK_DETAILS,
+          priority: settings.defaultPriority,
+        }),
+        insertPosition: settings.insertPosition,
       });
-      if (ok) {
+      if (created) {
         setTopQuickTitle("");
         setTopQuickDate("");
+        if (
+          settings.afterCreateBehavior === "OPEN_DETAIL" &&
+          typeof created === "object"
+        ) {
+          setActiveDetailTaskId(created.id);
+        }
       }
     } finally {
       setAddingTopQuick(false);
@@ -507,7 +750,7 @@ export function GanttBoard({
 
   return (
     <section className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-[#111827]">
-      {/* 1-Line Instant Task Bar (Asana / Todoist simplicity!) */}
+      {/* 1-Line Instant Task Bar (Asana / Trello / Notion inspired) */}
       <form
         onSubmit={(e) => void handleTopQuickAdd(e)}
         className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200/90 bg-slate-50/70 p-2 transition-colors focus-within:border-indigo-400 focus-within:bg-white dark:border-slate-700/80 dark:bg-slate-800/50 dark:focus-within:bg-slate-900"
@@ -518,7 +761,11 @@ export function GanttBoard({
           type="text"
           value={topQuickTitle}
           onChange={(e) => setTopQuickTitle(e.target.value)}
-          placeholder="Ajouter une tâche rapidement… (appuyez sur Entrée)"
+          placeholder={
+            settings.insertPosition === "TOP"
+              ? "Ajouter une tâche en haut de « À faire »… (Entrée)"
+              : "Ajouter une tâche rapidement… (appuyez sur Entrée)"
+          }
           className="min-w-[180px] flex-1 bg-transparent px-1 py-1.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-white"
         />
         <input
@@ -538,10 +785,20 @@ export function GanttBoard({
         </button>
         <button
           type="button"
-          onClick={() => setShowCreateForm((v) => !v)}
+          onClick={openAdvancedCreateForm}
           className="go-tactile rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
         >
           {showCreateForm ? "Masquer options" : "Options avancées"}
+        </button>
+        <button
+          type="button"
+          onClick={() => setSettingsModalOpen(true)}
+          title="Personnaliser la création de tâche (valeurs par défaut, position haut/bas, champs visibles)"
+          data-testid="task-creation-settings-btn"
+          className="go-tactile inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:border-indigo-300 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-indigo-500/50 dark:hover:text-indigo-300"
+        >
+          <SlidersHorizontal className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">Personnaliser</span>
         </button>
       </form>
 
@@ -660,127 +917,401 @@ export function GanttBoard({
         </div>
       </div>
 
-      {/* Create Task Drawer */}
+      {/* Create Task Drawer (Customizable Trello / Asana / Notion form) */}
       {showCreateForm && (
         <form
           onSubmit={(e) => void handleCreateSubmit(e)}
-          className="mb-5 grid gap-3 rounded-xl border border-slate-200 bg-slate-50/80 p-4 dark:border-slate-700 dark:bg-slate-800/60 sm:grid-cols-2 lg:grid-cols-4"
+          className="mb-5 space-y-4 rounded-2xl border border-slate-200 bg-slate-50/80 p-4 dark:border-slate-700 dark:bg-slate-800/60"
         >
-          <div>
-            <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
-              Section / Phase
-            </label>
-            <input
-              type="text"
-              required
-              value={phase}
-              onChange={(e) => setPhase(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
-              Nom de la tâche
-            </label>
-            <input
-              type="text"
-              required
-              placeholder="ex : Validation du Key Art"
-              value={tache}
-              onChange={(e) => setTache(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
-              Responsable
-            </label>
-            <input
-              type="text"
-              placeholder="ex : Hugo, Paul..."
-              value={owner}
-              onChange={(e) => setOwner(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
-              Étape
-            </label>
-            <input
-              type="text"
-              required
-              value={etape}
-              onChange={(e) => setEtape(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
-              Début
-            </label>
-            <input
-              type="date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
-              Échéance
-            </label>
-            <input
-              type="date"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
-              Statut
-            </label>
-            <select
-              value={status}
-              onChange={(e) => setStatus(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-            >
-              <option value="A_FAIRE">À faire</option>
-              <option value="EN_COURS">En cours</option>
-              <option value="EN_ATTENTE_CLIENT">Attente client</option>
-              <option value="TERMINE">Terminé</option>
-            </select>
-          </div>
-          <div className="flex flex-col justify-end gap-2">
-            <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-700 dark:text-slate-200">
-              <input
-                type="checkbox"
-                checked={isMilestone}
-                onChange={(e) => setIsMilestone(e.target.checked)}
-                className="accent-indigo-600"
-              />
-              Jalon clé (Agenda)
-              {isMilestone && (
-                <select
-                  value={milestoneType}
-                  onChange={(e) => setMilestoneType(e.target.value)}
-                  className="ml-auto rounded-lg border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+          {/* Templates bar + Customize link */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-3 dark:border-slate-700/80">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                <Sparkles className="h-3.5 w-3.5 text-indigo-500" />
+                Modèles :
+              </span>
+              {TASK_QUICK_TEMPLATES.map((tpl) => (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  onClick={() => applyQuickTemplate(tpl)}
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:border-indigo-400 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-indigo-500/50 dark:hover:text-indigo-300"
                 >
-                  <option value="INFLUENCE">Influence</option>
-                  <option value="LANCEMENT_MAP">Lancement</option>
-                  <option value="WEEKLY">Weekly</option>
-                  <option value="CUSTOM">Autre</option>
-                </select>
-              )}
-            </label>
+                  {tpl.name}
+                </button>
+              ))}
+            </div>
             <button
-              type="submit"
-              disabled={submitting}
-              className="go-tactile rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+              type="button"
+              onClick={() => setSettingsModalOpen(true)}
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
             >
-              {submitting ? "Ajout..." : "Créer la tâche"}
+              <SlidersHorizontal className="h-3 w-3" />
+              Personnaliser ce formulaire
             </button>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
+                Nom de la tâche *
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="ex : Validation du Key Art"
+                value={tache}
+                onChange={(e) => setTache(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
+                Section / Phase
+              </label>
+              <input
+                type="text"
+                list="go-create-phases-list"
+                required
+                value={phase}
+                onChange={(e) => setPhase(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+              />
+              <datalist id="go-create-phases-list">
+                {existingPhases.map((ph) => (
+                  <option key={ph} value={ph} />
+                ))}
+              </datalist>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
+                Colonne / Statut
+              </label>
+              <select
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+              >
+                <option value="A_FAIRE">À faire</option>
+                <option value="EN_COURS">En cours</option>
+                <option value="EN_ATTENTE_CLIENT">Attente client</option>
+                <option value="TERMINE">Terminé</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
+                Responsable
+              </label>
+              <input
+                type="text"
+                placeholder="ex : Hugo, Paul..."
+                value={owner}
+                onChange={(e) => setOwner(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
+                Étape
+              </label>
+              <input
+                type="text"
+                required
+                value={etape}
+                onChange={(e) => setEtape(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+              />
+            </div>
+
+            {settings.visibleFields.dates && (
+              <>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
+                    Début
+                  </label>
+                  <input
+                    type="date"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
+                    Échéance
+                  </label>
+                  <input
+                    type="date"
+                    value={endDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                  />
+                </div>
+              </>
+            )}
+          </div>
+
+          {settings.visibleFields.priorityAndLabels && (
+            <div className="flex flex-wrap items-center gap-4">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                  Priorité :
+                </span>
+                {TASK_PRIORITIES.map((p) => {
+                  const meta = TASK_PRIORITY_META[p];
+                  const active = createPriority === p;
+                  return (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => setCreatePriority(p)}
+                      className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition-colors ${
+                        active
+                          ? `${meta.badgeClass} ring-1 ring-current`
+                          : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                      }`}
+                    >
+                      <span className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`} />
+                      {meta.shortLabel}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                  Étiquettes :
+                </span>
+                {PRESET_TASK_LABELS.map((preset) => {
+                  const active = createLabels.includes(preset.name);
+                  return (
+                    <button
+                      key={preset.name}
+                      type="button"
+                      onClick={() =>
+                        setCreateLabels((prev) =>
+                          active
+                            ? prev.filter((l) => l !== preset.name)
+                            : [...prev, preset.name]
+                        )
+                      }
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
+                        active
+                          ? `${preset.colorClass} ring-1 ring-current`
+                          : "border border-slate-200 bg-white text-slate-500 hover:text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400"
+                      }`}
+                    >
+                      {preset.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {settings.visibleFields.description && (
+            <div>
+              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
+                Description / contexte
+              </label>
+              <textarea
+                rows={2}
+                value={createDescription}
+                onChange={(e) => setCreateDescription(e.target.value)}
+                placeholder="Détails, consignes, lien vers brief ou contexte de la tâche..."
+                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+              />
+            </div>
+          )}
+
+          {(settings.visibleFields.links || settings.visibleFields.checklist) && (
+            <div className="grid gap-3 md:grid-cols-2">
+              {settings.visibleFields.links && (
+                <div className="space-y-2 rounded-xl border border-slate-200/80 bg-white/80 p-3 dark:border-slate-700/80 dark:bg-slate-900/60">
+                  <span className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                    <Link2 className="h-3.5 w-3.5 text-indigo-500" />
+                    Liens (Documents Drive, Mails, URLs)
+                  </span>
+                  {createLinks.length > 0 && (
+                    <div className="space-y-1">
+                      {createLinks.map((lnk) => (
+                        <div
+                          key={lnk.id}
+                          className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2 py-1 text-[11px] dark:bg-slate-800"
+                        >
+                          <span className="truncate font-medium text-slate-700 dark:text-slate-200">
+                            {lnk.kind === "DRIVE"
+                              ? "📄"
+                              : lnk.kind === "EMAIL"
+                                ? "✉️"
+                                : "🔗"}{" "}
+                            {lnk.label}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCreateLinks((prev) =>
+                                prev.filter((item) => item.id !== lnk.id)
+                              )
+                            }
+                            aria-label="Retirer ce lien"
+                            className="text-slate-400 hover:text-rose-500"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <div className="flex flex-wrap gap-1.5">
+                    <select
+                      value={newCreateLinkKind}
+                      onChange={(e) =>
+                        setNewCreateLinkKind(e.target.value as TaskLinkKind)
+                      }
+                      aria-label="Type de lien"
+                      className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    >
+                      <option value="DRIVE">Document</option>
+                      <option value="EMAIL">Mail</option>
+                      <option value="URL">Lien web</option>
+                    </select>
+                    <input
+                      type="text"
+                      value={newCreateLinkUrl}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setNewCreateLinkUrl(val);
+                        if (val.length > 8) {
+                          setNewCreateLinkKind(inferTaskLinkKind(val));
+                        }
+                      }}
+                      placeholder="Coller URL Drive, Gmail ou web..."
+                      className="min-w-[140px] flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                    />
+                    <input
+                      type="text"
+                      value={newCreateLinkLabel}
+                      onChange={(e) => setNewCreateLinkLabel(e.target.value)}
+                      placeholder="Libellé (optionnel)"
+                      className="w-32 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={addDraftLink}
+                      disabled={!newCreateLinkUrl.trim()}
+                      className="rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-800 disabled:opacity-40 dark:bg-indigo-600 dark:hover:bg-indigo-500"
+                    >
+                      + Lien
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {settings.visibleFields.checklist && (
+                <div className="space-y-2 rounded-xl border border-slate-200/80 bg-white/80 p-3 dark:border-slate-700/80 dark:bg-slate-900/60">
+                  <span className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                    <CheckSquare className="h-3.5 w-3.5 text-emerald-500" />
+                    Sous-tâches / Checklist ({createChecklist.length})
+                  </span>
+                  {createChecklist.length > 0 && (
+                    <div className="space-y-1">
+                      {createChecklist.map((item) => (
+                        <div
+                          key={item.id}
+                          className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2 py-1 text-[11px] dark:bg-slate-800"
+                        >
+                          <span className="truncate text-slate-700 dark:text-slate-200">
+                            • {item.text}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCreateChecklist((prev) =>
+                                prev.filter((c) => c.id !== item.id)
+                              )
+                            }
+                            aria-label="Retirer cette sous-tâche"
+                            className="text-slate-400 hover:text-rose-500"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      value={newCreateCheckText}
+                      onChange={(e) => setNewCreateCheckText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          addDraftCheckItem();
+                        }
+                      }}
+                      placeholder="Ajouter une étape à cocher..."
+                      className="flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={addDraftCheckItem}
+                      disabled={!newCreateCheckText.trim()}
+                      className="rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-800 disabled:opacity-40 dark:bg-indigo-600 dark:hover:bg-indigo-500"
+                    >
+                      + Étape
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            {settings.visibleFields.milestone ? (
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-700 dark:text-slate-200">
+                <input
+                  type="checkbox"
+                  checked={isMilestone}
+                  onChange={(e) => setIsMilestone(e.target.checked)}
+                  className="accent-indigo-600"
+                />
+                Jalon clé (Agenda)
+                {isMilestone && (
+                  <select
+                    value={milestoneType}
+                    onChange={(e) => setMilestoneType(e.target.value)}
+                    className="rounded-lg border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                  >
+                    <option value="INFLUENCE">Influence</option>
+                    <option value="LANCEMENT_MAP">Lancement</option>
+                    <option value="WEEKLY">Weekly</option>
+                    <option value="CUSTOM">Autre</option>
+                  </select>
+                )}
+              </label>
+            ) : (
+              <span />
+            )}
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowCreateForm(false)}
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+              >
+                Fermer
+              </button>
+              <button
+                type="submit"
+                disabled={submitting || !tache.trim()}
+                className="go-tactile rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+              >
+                {submitting ? "Ajout..." : "Créer la tâche"}
+              </button>
+            </div>
           </div>
         </form>
       )}
@@ -797,7 +1328,7 @@ export function GanttBoard({
           </p>
           <button
             type="button"
-            onClick={() => setShowCreateForm(true)}
+            onClick={openAdvancedCreateForm}
             className="go-tactile mt-4 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
           >
             <Plus className="h-4 w-4" />
@@ -823,11 +1354,13 @@ export function GanttBoard({
           </button>
         </div>
       ) : viewMode === "kanban" ? (
-        /* ASANA KANBAN VIEW (with Drag & Drop + Mobile/Keyboard quick move) */
+        /* TRELLO / ASANA KANBAN VIEW (Default view · Top inline composer · Click card for rich drawer) */
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           {KANBAN_COLUMNS.map((col) => {
             const colTasks = filteredTasks.filter((t) => t.status === col.id);
             const isDropTarget = dragOverCol === col.id;
+            const isComposerOpen = openKanbanComposerCol === col.id;
+
             return (
               <div
                 key={col.id}
@@ -860,17 +1393,92 @@ export function GanttBoard({
                     : "border-slate-200/80 dark:border-slate-800"
                 }`}
               >
-                <div className="mb-3 flex items-center justify-between px-1">
+                <div className="mb-2.5 flex items-center justify-between px-1">
                   <div className="flex items-center gap-2">
                     <span className={`h-2 w-2 rounded-full ${col.dot}`} />
                     <h3 className="text-xs font-bold text-slate-800 dark:text-slate-100">
                       {col.label}
                     </h3>
                   </div>
-                  <span className="rounded-full bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-500 ring-1 ring-slate-200/80 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700">
-                    {colTasks.length}
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenKanbanComposerCol((cur) =>
+                          cur === col.id ? null : col.id
+                        );
+                        setKanbanComposerTitle("");
+                      }}
+                      title={`Ajouter une tâche dans « ${col.label} »`}
+                      aria-label={`Ajouter dans ${col.label}`}
+                      className="rounded-lg p-1 text-slate-400 hover:bg-white hover:text-indigo-600 dark:hover:bg-slate-800 dark:hover:text-indigo-400"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                    <span className="rounded-full bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-500 ring-1 ring-slate-200/80 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700">
+                      {colTasks.length}
+                    </span>
+                  </div>
                 </div>
+
+                {/* Inline Top-of-Column Composer (prominent on À faire) */}
+                {isComposerOpen ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void handleKanbanColumnAdd(col.id);
+                    }}
+                    className="mb-2.5 space-y-2 rounded-xl border border-indigo-300 bg-white p-2.5 shadow-xs dark:border-indigo-500/40 dark:bg-[#111827]"
+                  >
+                    <input
+                      type="text"
+                      autoFocus
+                      value={kanbanComposerTitle}
+                      onChange={(e) => setKanbanComposerTitle(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") {
+                          setOpenKanbanComposerCol(null);
+                          setKanbanComposerTitle("");
+                        }
+                      }}
+                      placeholder={`Nouvelle tâche dans « ${col.label} »…`}
+                      className="w-full bg-transparent text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-white"
+                    />
+                    <div className="flex items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenKanbanComposerCol(null);
+                          setKanbanComposerTitle("");
+                        }}
+                        className="rounded-lg px-2 py-1 text-[11px] font-medium text-slate-500 hover:text-slate-700 dark:text-slate-400"
+                      >
+                        Annuler
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={
+                          kanbanComposerSubmitting || !kanbanComposerTitle.trim()
+                        }
+                        className="rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-40"
+                      >
+                        {kanbanComposerSubmitting ? "Ajout..." : "Ajouter"}
+                      </button>
+                    </div>
+                  </form>
+                ) : col.id === "A_FAIRE" ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenKanbanComposerCol(col.id);
+                      setKanbanComposerTitle("");
+                    }}
+                    className="mb-2.5 flex w-full items-center gap-1.5 rounded-xl border border-dashed border-slate-300/90 bg-white/60 px-3 py-2 text-xs font-medium text-slate-500 transition-colors hover:border-indigo-400 hover:bg-white hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-800/30 dark:text-slate-400 dark:hover:border-indigo-500/50 dark:hover:text-indigo-300"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Ajouter une tâche en haut
+                  </button>
+                ) : null}
 
                 <div className="flex-1 space-y-2.5">
                   {colTasks.length === 0 ? (
@@ -884,10 +1492,29 @@ export function GanttBoard({
                         !isDone &&
                         Boolean(task.endDate) &&
                         isoPrefix(task.endDate) < todayIso;
+                      const details = parseTaskDetails(task.detailsJson);
+                      const hasDescription = details.description.trim().length > 0;
+                      const linksCount = details.links.length;
+                      const hasMailLink = details.links.some(
+                        (l) => l.kind === "EMAIL"
+                      );
+                      const hasDriveLink = details.links.some(
+                        (l) => l.kind === "DRIVE"
+                      );
+                      const checkTotal = details.checklist.length;
+                      const checkDone = details.checklist.filter(
+                        (c) => c.done
+                      ).length;
+                      const showPriority =
+                        details.priority === "HIGH" ||
+                        details.priority === "URGENT";
+                      const prioMeta = TASK_PRIORITY_META[details.priority];
+
                       return (
                         <div
                           key={task.id}
                           draggable
+                          onClick={() => openTaskDrawer(task)}
                           onDragStart={(e) => {
                             e.dataTransfer.setData("text/plain", task.id);
                             e.dataTransfer.effectAllowed = "move";
@@ -897,22 +1524,47 @@ export function GanttBoard({
                             setDraggingTaskId(null);
                             setDragOverCol(null);
                           }}
-                          className={`cursor-grab rounded-xl border bg-white p-3.5 shadow-2xs transition-colors duration-150 hover:border-indigo-300 active:cursor-grabbing dark:bg-[#111827] dark:hover:border-indigo-500/60 ${
+                          className={`cursor-pointer rounded-xl border bg-white p-3.5 shadow-2xs transition-colors duration-150 hover:border-indigo-300 dark:bg-[#111827] dark:hover:border-indigo-500/60 ${
                             isLate
                               ? "border-slate-200/90 border-l-[3px] border-l-rose-500 dark:border-slate-700/80 dark:border-l-rose-400"
                               : "border-slate-200/80 dark:border-slate-700/80"
                           } ${draggingTaskId === task.id ? "opacity-50" : ""}`}
                         >
+                          {/* Priority + Labels row */}
+                          {(showPriority || details.labels.length > 0) && (
+                            <div className="mb-2 flex flex-wrap items-center gap-1">
+                              {showPriority && (
+                                <span
+                                  className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-bold ${prioMeta.badgeClass}`}
+                                >
+                                  <span
+                                    className={`h-1.5 w-1.5 rounded-full ${prioMeta.dotClass}`}
+                                  />
+                                  {prioMeta.shortLabel}
+                                </span>
+                              )}
+                              {details.labels.slice(0, 3).map((lbl) => (
+                                <span
+                                  key={lbl}
+                                  className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${getTaskLabelClass(lbl)}`}
+                                >
+                                  {lbl}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+
                           <div className="flex items-start justify-between gap-2">
                             <div className="flex min-w-0 items-start gap-2">
                               <button
                                 type="button"
-                                onClick={() =>
+                                onClick={(e) => {
+                                  e.stopPropagation();
                                   void handleQuickStatus(
                                     task,
                                     isDone ? "EN_COURS" : "TERMINE"
-                                  )
-                                }
+                                  );
+                                }}
                                 aria-label={
                                   isDone
                                     ? `Réouvrir ${task.tache}`
@@ -936,19 +1588,54 @@ export function GanttBoard({
                                 {task.tache}
                               </p>
                             </div>
-                            <button
-                              type="button"
-                              aria-label={`Modifier ${task.tache}`}
-                              onClick={() => openEditModal(task)}
-                              className="shrink-0 rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-                            >
-                              <Edit3 className="h-3 w-3" />
-                            </button>
                           </div>
 
                           <p className="mt-1 pl-6 text-[11px] text-slate-500 dark:text-slate-400">
                             {task.phase}
                           </p>
+
+                          {/* Rich metadata indicators (Description · Links · Checklist) */}
+                          {(hasDescription || linksCount > 0 || checkTotal > 0) && (
+                            <div className="mt-2 flex flex-wrap items-center gap-2 pl-6 text-[11px] text-slate-500 dark:text-slate-400">
+                              {hasDescription && (
+                                <span
+                                  title="Cette tâche contient une description"
+                                  className="inline-flex items-center gap-1"
+                                >
+                                  <AlignLeft className="h-3 w-3" />
+                                </span>
+                              )}
+                              {linksCount > 0 && (
+                                <span
+                                  title={details.links
+                                    .map((l) => l.label)
+                                    .join(" • ")}
+                                  className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-1.5 py-0.5 font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                                >
+                                  {hasMailLink ? (
+                                    <Mail className="h-3 w-3 text-rose-500" />
+                                  ) : hasDriveLink ? (
+                                    <FileText className="h-3 w-3 text-sky-500" />
+                                  ) : (
+                                    <Link2 className="h-3 w-3 text-indigo-500" />
+                                  )}
+                                  {linksCount}
+                                </span>
+                              )}
+                              {checkTotal > 0 && (
+                                <span
+                                  className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums ${
+                                    checkDone === checkTotal
+                                      ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                                      : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                                  }`}
+                                >
+                                  <CheckSquare className="h-3 w-3" />
+                                  {checkDone}/{checkTotal}
+                                </span>
+                              )}
+                            </div>
+                          )}
 
                           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">
                             <div className="flex items-center gap-1.5">
@@ -980,9 +1667,11 @@ export function GanttBoard({
                               <select
                                 aria-label={`Déplacer ${task.tache}`}
                                 value={task.status}
-                                onChange={(e) =>
-                                  void handleQuickStatus(task, e.target.value)
-                                }
+                                onClick={(e) => e.stopPropagation()}
+                                onChange={(e) => {
+                                  e.stopPropagation();
+                                  void handleQuickStatus(task, e.target.value);
+                                }}
                                 className="rounded-lg border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                               >
                                 {KANBAN_COLUMNS.map((c) => (
@@ -1138,6 +1827,12 @@ export function GanttBoard({
                       const selectStyle =
                         STATUS_SELECT_CLASS[task.status] ??
                         STATUS_SELECT_CLASS.A_FAIRE;
+                      const listDetails = parseTaskDetails(task.detailsJson);
+                      const listLinksCount = listDetails.links.length;
+                      const listCheckTotal = listDetails.checklist.length;
+                      const listCheckDone = listDetails.checklist.filter(
+                        (c) => c.done
+                      ).length;
 
                       return (
                         <div
@@ -1171,7 +1866,7 @@ export function GanttBoard({
 
                             <button
                               type="button"
-                              onClick={() => openEditModal(task)}
+                              onClick={() => openTaskDrawer(task)}
                               className="min-w-0 flex-1 text-left"
                             >
                               <div className="flex flex-wrap items-center gap-2">
@@ -1184,6 +1879,37 @@ export function GanttBoard({
                                 >
                                   {task.tache}
                                 </span>
+                                {(listDetails.priority === "HIGH" ||
+                                  listDetails.priority === "URGENT") && (
+                                  <span
+                                    className={`rounded-md px-1.5 py-0.5 text-[11px] font-bold ${TASK_PRIORITY_META[listDetails.priority].badgeClass}`}
+                                  >
+                                    {TASK_PRIORITY_META[listDetails.priority].shortLabel}
+                                  </span>
+                                )}
+                                {listDetails.labels.slice(0, 2).map((lbl) => (
+                                  <span
+                                    key={lbl}
+                                    className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${getTaskLabelClass(lbl)}`}
+                                  >
+                                    {lbl}
+                                  </span>
+                                ))}
+                                {listDetails.description.trim() && (
+                                  <AlignLeft className="h-3 w-3 text-slate-400" />
+                                )}
+                                {listLinksCount > 0 && (
+                                  <span className="inline-flex items-center gap-0.5 rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                                    <Link2 className="h-2.5 w-2.5 text-indigo-500" />
+                                    {listLinksCount}
+                                  </span>
+                                )}
+                                {listCheckTotal > 0 && (
+                                  <span className="inline-flex items-center gap-0.5 rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                                    <CheckSquare className="h-2.5 w-2.5" />
+                                    {listCheckDone}/{listCheckTotal}
+                                  </span>
+                                )}
                                 {task.isMilestone && (
                                   <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700 ring-1 ring-violet-600/20 dark:bg-violet-500/15 dark:text-violet-300">
                                     <Flag className="h-2.5 w-2.5" />
@@ -1301,9 +2027,9 @@ export function GanttBoard({
                             <div className="flex items-center gap-1">
                               <button
                                 type="button"
-                                onClick={() => openEditModal(task)}
-                                aria-label={`Modifier ${task.tache}`}
-                                title="Modifier la tâche"
+                                onClick={() => openTaskDrawer(task)}
+                                aria-label={`Détails de ${task.tache}`}
+                                title="Ouvrir la fiche complète de la tâche"
                                 className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
                               >
                                 <Edit3 className="h-3.5 w-3.5" />
@@ -1480,10 +2206,10 @@ export function GanttBoard({
                     <td className="whitespace-nowrap px-3 py-2.5 text-right">
                       <button
                         type="button"
-                        onClick={() => openEditModal(task)}
+                        onClick={() => openTaskDrawer(task)}
                         className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
                       >
-                        Modifier
+                        Détails
                       </button>
                     </td>
                   </tr>
@@ -1494,181 +2220,36 @@ export function GanttBoard({
         </div>
       )}
 
-      {/* Edit Modal */}
-      {editingTask && (
-        <div
-          onClick={() => setEditingTask(null)}
-          className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs"
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Modifier la tâche"
-            onClick={(e) => e.stopPropagation()}
-            className="animate-dialog-in w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-700 dark:bg-[#111827]"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  Modifier la tâche
-                </h3>
-                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                  {editingTask.tache}
-                </p>
-              </div>
-              <button
-                type="button"
-                aria-label="Fermer la fenêtre"
-                onClick={() => setEditingTask(null)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <form
-              onSubmit={(e) => void handleSaveEdit(e)}
-              className="mt-4 space-y-3"
-            >
-              <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
-                  Titre de la tâche
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={editTache}
-                  onChange={(e) => setEditTache(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
-                    Section / Phase
-                  </label>
-                  <input
-                    type="text"
-                    list="go-phases-list"
-                    value={editPhase}
-                    onChange={(e) => setEditPhase(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                  />
-                  <datalist id="go-phases-list">
-                    {Array.from(new Set(tasks.map((t) => t.phase))).map((ph) => (
-                      <option key={ph} value={ph} />
-                    ))}
-                  </datalist>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
-                    Étape
-                  </label>
-                  <input
-                    type="text"
-                    value={editEtape}
-                    onChange={(e) => setEditEtape(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
-                    Début
-                  </label>
-                  <input
-                    type="date"
-                    value={editStart}
-                    onChange={(e) => setEditStart(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
-                    Échéance
-                  </label>
-                  <input
-                    type="date"
-                    value={editEnd}
-                    onChange={(e) => setEditEnd(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
-                  Statut
-                </label>
-                <select
-                  value={editStatus}
-                  onChange={(e) => setEditStatus(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                >
-                  <option value="A_FAIRE">À faire</option>
-                  <option value="EN_COURS">En cours</option>
-                  <option value="EN_ATTENTE_CLIENT">Attente client</option>
-                  <option value="TERMINE">Terminé</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
-                  Responsable
-                </label>
-                <input
-                  type="text"
-                  value={editOwner}
-                  onChange={(e) => setEditOwner(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                />
-              </div>
-
-              <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-700 dark:text-slate-200">
-                <input
-                  type="checkbox"
-                  checked={editMilestone}
-                  onChange={(e) => setEditMilestone(e.target.checked)}
-                  className="accent-indigo-600"
-                />
-                Jalon Google Agenda
-                {editMilestone && (
-                  <select
-                    value={editMilestoneType}
-                    onChange={(e) => setEditMilestoneType(e.target.value)}
-                    className="ml-auto rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                  >
-                    <option value="INFLUENCE">Influence</option>
-                    <option value="LANCEMENT_MAP">Lancement</option>
-                    <option value="WEEKLY">Weekly</option>
-                    <option value="CUSTOM">Autre</option>
-                  </select>
-                )}
-              </label>
-
-              <div className="flex justify-end gap-2 pt-3">
-                <button
-                  type="button"
-                  onClick={() => setEditingTask(null)}
-                  className="go-tactile rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                >
-                  Annuler
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingEdit}
-                  className="go-tactile rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
-                >
-                  {savingEdit ? "Enregistrement..." : "Enregistrer"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+      {/* Rich Task Detail Slide-Over Drawer (Description, Docs/Mail Links, Checklist, Priority, Labels) */}
+      {activeDetailTask && (
+        <TaskDetailDrawer
+          key={activeDetailTask.id}
+          task={activeDetailTask}
+          phases={existingPhases}
+          onClose={() => setActiveDetailTaskId(null)}
+          onSave={async (payload) => {
+            const ok = await onUpdateTask({
+              ...payload,
+              expectedUpdatedAt: activeDetailTask.updatedAt,
+            });
+            return ok;
+          }}
+          onDelete={async (taskId) => {
+            setActiveDetailTaskId(null);
+            await onDeleteTask(taskId);
+          }}
+        />
       )}
+
+      {/* Customizable Task Creation Settings Modal */}
+      <TaskCreationSettingsModal
+        open={settingsModalOpen}
+        settings={settings}
+        phases={existingPhases}
+        currentUserName={currentUser?.name ?? null}
+        onChange={handleSettingsChange}
+        onClose={() => setSettingsModalOpen(false)}
+      />
     </section>
   );
 }

@@ -452,6 +452,8 @@ describe("M3 F15 — Retroplanning Sheet Codec, Bidirectional Sync, Concurrency 
         endDate: new Date(Date.UTC(2026, 5, 26, 12, 0, 0)),
         status: st,
         sheetRowIndex: null,
+        sortOrder: 1000,
+        detailsJson: "{}",
         isMilestone: false,
         milestoneType: null,
         createdAt: now,

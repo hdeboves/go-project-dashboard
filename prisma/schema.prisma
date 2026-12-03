@@ -316,6 +316,8 @@ model RetroTask {
   startDate     DateTime?
   endDate       DateTime?
   status        String    @default("A_FAIRE")
+  sortOrder     Int       @default(1000)
+  detailsJson   String    @default("{}")
   sheetRowIndex Int?
   isMilestone   Boolean   @default(false)
   milestoneType String?

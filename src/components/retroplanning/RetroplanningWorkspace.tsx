@@ -68,13 +68,13 @@ export function RetroplanningWorkspace() {
           ? "EN_ATTENTE_CLIENT"
           : "ALL";
   const initialTab: AsanaTab =
-    queryTab === "kanban" ||
+    queryTab === "list" ||
     queryTab === "timeline" ||
     queryTab === "ai" ||
     queryTab === "history" ||
     queryTab === "template"
       ? queryTab
-      : "list";
+      : "kanban";
 
   const [activeTab, setActiveTab] = useState<AsanaTab>(initialTab);
   const [syncMenuOpen, setSyncMenuOpen] = useState(false);
@@ -413,8 +413,10 @@ export function RetroplanningWorkspace() {
     status: string;
     isMilestone: boolean;
     milestoneType?: string | null;
-  }): Promise<boolean> {
-    if (!projectId) return false;
+    detailsJson?: string;
+    insertPosition?: "TOP" | "BOTTOM";
+  }): Promise<RetroTaskView | null> {
+    if (!projectId) return null;
     setFeedback(null);
     const res = await fetch(`/api/projects/${projectId}/retroplanning`, {
       method: "POST",
@@ -428,16 +430,29 @@ export function RetroplanningWorkspace() {
     };
     if (!res.ok) {
       handleApiError(res.status, json);
-      return false;
+      return null;
     }
     if (json.task) {
       const createdTask = json.task;
-      setTasks((prev) => [...prev, createdTask]);
-    } else {
-      await loadAll(false);
+      setTasks((prev) => {
+        const next =
+          payload.insertPosition === "BOTTOM"
+            ? [...prev, createdTask]
+            : [createdTask, ...prev];
+        setTabCache(`retro:${projectId}`, {
+          tasks: next,
+          proposals,
+          snapshots,
+          project: { retroplanningSheetId: retroSheetId },
+        });
+        return next;
+      });
+      showToast(`Tâche « ${payload.tache} » ajoutée.`);
+      return createdTask;
     }
+    await loadAll(false);
     showToast(`Tâche « ${payload.tache} » ajoutée.`);
-    return true;
+    return null;
   }
 
   async function handleUpdateTask(payload: {
@@ -451,6 +466,8 @@ export function RetroplanningWorkspace() {
     status?: string;
     isMilestone?: boolean;
     milestoneType?: string | null;
+    detailsJson?: string;
+    sortOrder?: number;
     expectedUpdatedAt?: string;
   }): Promise<boolean> {
     if (!projectId) return false;
@@ -478,6 +495,12 @@ export function RetroplanningWorkspace() {
             : {}),
           ...(payload.milestoneType !== undefined
             ? { milestoneType: payload.milestoneType }
+            : {}),
+          ...(payload.detailsJson !== undefined
+            ? { detailsJson: payload.detailsJson }
+            : {}),
+          ...(payload.sortOrder !== undefined
+            ? { sortOrder: payload.sortOrder }
             : {}),
         };
       })
@@ -528,7 +551,14 @@ export function RetroplanningWorkspace() {
     setTasks((prev) => {
       removedIdx = prev.findIndex((t) => t.id === taskId);
       if (removedIdx !== -1) removedTask = prev[removedIdx];
-      return prev.filter((t) => t.id !== taskId);
+      const next = prev.filter((t) => t.id !== taskId);
+      setTabCache(`retro:${projectId}`, {
+        tasks: next,
+        proposals,
+        snapshots,
+        project: { retroplanningSheetId: retroSheetId },
+      });
+      return next;
     });
 
     const res = await fetch(
@@ -1170,21 +1200,6 @@ export function RetroplanningWorkspace() {
           <button
             type="button"
             role="tab"
-            aria-selected={activeTab === "list"}
-            onClick={() => setActiveTab("list")}
-            className={`-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 pb-3 text-xs font-semibold transition-colors ${
-              activeTab === "list"
-                ? "border-indigo-600 text-slate-900 dark:border-indigo-400 dark:text-white"
-                : "border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
-            }`}
-          >
-            <ListTodo className="h-3.5 w-3.5" />
-            Liste
-          </button>
-
-          <button
-            type="button"
-            role="tab"
             aria-selected={activeTab === "kanban"}
             onClick={() => setActiveTab("kanban")}
             className={`-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 pb-3 text-xs font-semibold transition-colors ${
@@ -1195,6 +1210,21 @@ export function RetroplanningWorkspace() {
           >
             <Kanban className="h-3.5 w-3.5" />
             Kanban
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "list"}
+            onClick={() => setActiveTab("list")}
+            className={`-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 pb-3 text-xs font-semibold transition-colors ${
+              activeTab === "list"
+                ? "border-indigo-600 text-slate-900 dark:border-indigo-400 dark:text-white"
+                : "border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+            }`}
+          >
+            <ListTodo className="h-3.5 w-3.5" />
+            Liste
           </button>
 
           <button
@@ -1366,7 +1396,7 @@ export function RetroplanningWorkspace() {
               applying={applyingTemplate}
               onApply={async ({ replaceExisting }) => {
                 await handleApplyBlankRetroTemplate(replaceExisting);
-                setActiveTab("list");
+                setActiveTab("kanban");
               }}
             />
           )}

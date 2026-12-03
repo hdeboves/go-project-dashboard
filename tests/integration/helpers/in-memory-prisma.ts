@@ -584,6 +584,8 @@ const SCHEMA: Record<ModelName, ModelSchema> = {
       endDate: null,
       status: "A_FAIRE",
       sheetRowIndex: null,
+      sortOrder: 1000,
+      detailsJson: "{}",
       isMilestone: false,
       milestoneType: null,
     }),
