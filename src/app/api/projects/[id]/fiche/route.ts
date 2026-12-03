@@ -64,8 +64,18 @@ export async function PATCH(
       throw new AppHttpError(404, "PROJECT_NOT_FOUND", "Projet introuvable.");
     }
 
-    const rawBody = await req.json();
-    const parsed = ProjectFicheSchema.safeParse(rawBody);
+    const rawBody = (await req.json()) as Record<string, unknown>;
+    const prevFiche = parseProjectFiche(project.ficheJson, {
+      clientName: project.client,
+    });
+
+    // Allow partial patches (e.g. stickyNotes-only or banner-only updates) without clobbering other fields
+    const mergedInput =
+      rawBody && typeof rawBody === "object" && !Array.isArray(rawBody)
+        ? { ...prevFiche, ...rawBody }
+        : rawBody;
+
+    const parsed = ProjectFicheSchema.safeParse(mergedInput);
     if (!parsed.success) {
       throw new AppHttpError(
         400,
@@ -73,10 +83,6 @@ export async function PATCH(
         parsed.error.issues[0]?.message ?? "Données de fiche projet invalides."
       );
     }
-
-    const prevFiche = parseProjectFiche(project.ficheJson, {
-      clientName: project.client,
-    });
 
     const actorLabel =
       currentUser?.name?.trim() || currentUser?.email?.trim() || "Équipe";
@@ -136,6 +142,14 @@ export async function PATCH(
             ],
       kpis: cleanedKpis,
       deliverables: cleanedDeliverables,
+      stickyNotes: (parsed.data.stickyNotes ?? [])
+        .map((n) => ({
+          ...n,
+          content: n.content.trim(),
+          author: n.author?.trim() || actorLabel,
+          updatedAt: n.updatedAt?.trim() || nowIso,
+        }))
+        .filter((n) => n.content.length > 0),
       updatedByName: actorLabel,
       updatedAtIso: nowIso,
     };

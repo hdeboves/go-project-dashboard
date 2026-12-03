@@ -105,6 +105,17 @@ describe("M3 Redesign: Cockpit, Drive Explorer & Meetings Google Docs", () => {
     const taskCreatorIdx = pageSource.indexOf("<CockpitTaskCreator");
     expect(taskCreatorIdx).toBeGreaterThan(quickIdx);
     expect(pageSource).not.toContain("hideTrigger");
+
+    // UpcomingTasksCard replaced by persistent Post-it widget
+    expect(pageSource).not.toContain("UpcomingTasksCard");
+    expect(pageSource).toContain("ProjectStickyNotesCard");
+    const notesSource = fs.readFileSync(
+      path.join(ROOT, "src/components/cockpit/ProjectStickyNotesCard.tsx"),
+      "utf8"
+    );
+    expect(notesSource).toContain('data-testid="project-sticky-notes-card"');
+    expect(notesSource).toContain("stickyNotes");
+    expect(notesSource).not.toContain("text-[10px]");
   });
 
   it("Drive Explorer (/drive) implements 3-zone split, useShell(), Modal, PdfPreviewModal, and R4 02.1/PROD guards", () => {

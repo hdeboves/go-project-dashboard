@@ -33,7 +33,7 @@ import {
   type SuggestedDeliverableOption,
 } from "@/components/cockpit/ProjectFicheCard";
 import { ProjectHeroBanner } from "@/components/cockpit/ProjectHeroBanner";
-import { UpcomingTasksCard } from "@/components/cockpit/UpcomingTasksCard";
+import { ProjectStickyNotesCard } from "@/components/cockpit/ProjectStickyNotesCard";
 import {
   buildVisibleInvoicesWhere,
   buildVisibleProjectsWhere,
@@ -198,14 +198,6 @@ export default async function CommandCenterPage({
   let totalTasks = 0;
   let doneTasks = 0;
   let lateTasksCount = 0;
-  let upcomingTasks: Array<{
-    id: string;
-    tache: string;
-    phase: string;
-    owner: string | null;
-    endDate: Date | null;
-    status: string;
-  }> = [];
   let cockpitBudgetLines: CockpitBudgetLineOption[] = [];
   let cockpitQuotes: CockpitQuoteOption[] = [];
   let cockpitPendingInvoices: CockpitInvoiceItem[] = [];
@@ -226,7 +218,6 @@ export default async function CommandCenterPage({
       tasksCount,
       tasksDoneCount,
       tasksLateCount,
-      nextTasks,
       phaseRows,
       teamUserRows,
       dateBounds,
@@ -302,22 +293,6 @@ export default async function CommandCenterPage({
         },
       }),
       prisma.retroTask.findMany({
-        where: {
-          projectId: activeProject.id,
-          status: { not: "TERMINE" },
-        },
-        orderBy: [{ endDate: "asc" }, { createdAt: "asc" }],
-        take: 5,
-        select: {
-          id: true,
-          tache: true,
-          phase: true,
-          owner: true,
-          endDate: true,
-          status: true,
-        },
-      }),
-      prisma.retroTask.findMany({
         where: { projectId: activeProject.id },
         select: { phase: true },
         distinct: ["phase"],
@@ -385,7 +360,6 @@ export default async function CommandCenterPage({
     totalTasks = tasksCount;
     doneTasks = tasksDoneCount;
     lateTasksCount = tasksLateCount;
-    upcomingTasks = nextTasks;
     cockpitTaskPhases = phaseRows
       .map((r) => r.phase.trim())
       .filter((p) => p.length > 0);
@@ -661,19 +635,15 @@ export default async function CommandCenterPage({
               </section>
             )}
 
-            {/* Prochaines tâches */}
-            <UpcomingTasksCard
-              key={activeProject.id}
+            {/* Widget Post-it & Mémos rapides */}
+            <ProjectStickyNotesCard
+              key={`notes-${activeProject.id}`}
               projectId={activeProject.id}
-              phases={cockpitTaskPhases}
-              initialTasks={upcomingTasks.map((t) => ({
-                id: t.id,
-                tache: t.tache,
-                phase: t.phase,
-                owner: t.owner,
-                endDate: t.endDate ? t.endDate.toISOString() : null,
-                status: t.status,
-              }))}
+              initialNotes={parsedFiche.stickyNotes ?? []}
+              currentUserLabel={
+                currentUser?.name?.trim() || currentUser?.email?.trim() || "Équipe"
+              }
+              canEdit={canEditFiche}
             />
           </div>
 

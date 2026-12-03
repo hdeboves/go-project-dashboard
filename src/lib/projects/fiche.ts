@@ -45,6 +45,25 @@ export const BANNER_THEMES = [
 
 export type ProjectBannerTheme = (typeof BANNER_THEMES)[number];
 
+export const STICKY_NOTE_COLORS = [
+  "amber",
+  "sky",
+  "emerald",
+  "violet",
+  "rose",
+] as const;
+
+export type StickyNoteColor = (typeof STICKY_NOTE_COLORS)[number];
+
+export const ProjectStickyNoteSchema = z.object({
+  id: z.string().trim().min(1),
+  content: z.string().max(600),
+  color: z.enum(STICKY_NOTE_COLORS).default("amber"),
+  pinned: z.boolean().optional().default(false),
+  author: z.string().trim().max(120).optional().default(""),
+  updatedAt: z.string().trim().max(64).optional().default(""),
+});
+
 export const ProjectFicheSchema = z.object({
   clients: z.array(ProjectClientContactSchema).default([]),
   startDate: z.string().trim().max(32).default(""),
@@ -52,6 +71,7 @@ export const ProjectFicheSchema = z.object({
   brief: z.string().max(4000).default(""),
   kpis: z.array(ProjectExpectedKpiSchema).default([]),
   deliverables: z.array(ProjectDeliverableItemSchema).default([]),
+  stickyNotes: z.array(ProjectStickyNoteSchema).optional().default([]),
   risks: z.string().max(4000).default(""),
   opportunities: z.string().max(4000).default(""),
   rex: z.string().max(4000).default(""),
@@ -66,6 +86,7 @@ export type ProjectExpectedKpi = z.infer<typeof ProjectExpectedKpiSchema>;
 export type ProjectDeliverableItem = z.infer<
   typeof ProjectDeliverableItemSchema
 >;
+export type ProjectStickyNote = z.infer<typeof ProjectStickyNoteSchema>;
 export type ProjectFicheData = z.infer<typeof ProjectFicheSchema>;
 
 export function normalizeBannerImageUrl(raw: string | null | undefined): string {
@@ -118,6 +139,7 @@ export function parseProjectFiche(
         brief: "",
         kpis: [],
         deliverables: [],
+        stickyNotes: [],
         risks: "",
         opportunities: "",
         rex: "",
@@ -184,6 +206,12 @@ export function summarizeFicheDiff(
   }
   if (prev.rex.trim() !== next.rex.trim()) {
     changed.push("REX");
+  }
+  if (
+    JSON.stringify(prev.stickyNotes ?? []) !==
+    JSON.stringify(next.stickyNotes ?? [])
+  ) {
+    changed.push("post-its");
   }
   if (
     (prev.bannerTheme ?? "indigo") !== (next.bannerTheme ?? "indigo") ||

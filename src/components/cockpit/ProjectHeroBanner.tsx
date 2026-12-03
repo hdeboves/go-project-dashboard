@@ -131,7 +131,6 @@ export function ProjectHeroBanner({
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ...initialFiche,
           bannerTheme: nextTheme,
           bannerImageUrl: cleanedUrl,
         }),

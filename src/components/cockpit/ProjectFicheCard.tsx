@@ -134,10 +134,19 @@ export function ProjectFicheCard({
       if (!canEdit) return;
       setSaving(true);
       try {
+        const {
+          stickyNotes: _ignoreSticky,
+          bannerTheme: _ignoreTheme,
+          bannerImageUrl: _ignoreBanner,
+          ...scopedPayload
+        } = nextData;
+        void _ignoreSticky;
+        void _ignoreTheme;
+        void _ignoreBanner;
         const res = await fetch(`/api/projects/${projectId}/fiche`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(nextData),
+          body: JSON.stringify(scopedPayload),
         });
         const json = (await res.json().catch(() => ({}))) as {
           fiche?: ProjectFicheData;
