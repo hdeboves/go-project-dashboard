@@ -9,6 +9,7 @@ import {
   ListChecks,
   Palette,
   Presentation,
+  Target,
   Wallet,
   X,
 } from "lucide-react";
@@ -27,9 +28,9 @@ interface ProjectHeroBannerProps {
   codeProjet: string;
   client: string;
   nomJeu: string;
-  categoryLabel: string;
   soldBudgetLabel: string;
   budgetStatusLabel: string;
+  budgetStatusTone: "indigo" | "emerald" | "amber" | "rose";
   endDateLabel: string;
   countdownLabel: string;
   countdownTone: "indigo" | "amber" | "rose" | "emerald" | "slate";
@@ -82,9 +83,9 @@ export function ProjectHeroBanner({
   codeProjet,
   client,
   nomJeu,
-  categoryLabel,
   soldBudgetLabel,
   budgetStatusLabel,
+  budgetStatusTone,
   endDateLabel,
   countdownLabel,
   countdownTone,
@@ -107,6 +108,16 @@ export function ProjectHeroBanner({
 
   const safeCoverUrl = normalizeBannerImageUrl(imageUrl);
   const themeStyle = THEME_STYLES[theme] ?? THEME_STYLES.indigo;
+
+  const kpis = initialFiche.kpis ?? [];
+  const achievedKpis = kpis.filter((k) => k.achieved).length;
+  const kpiSummaryPreview =
+    kpis.length > 0
+      ? kpis
+          .slice(0, 2)
+          .map((k) => (k.target ? `${k.target} ${k.label}` : k.label))
+          .join(" · ")
+      : "Aucun KPI défini";
 
   async function saveBanner(
     nextTheme: ProjectBannerTheme,
@@ -140,6 +151,15 @@ export function ProjectHeroBanner({
     }
   }
 
+  const budgetAccentClass =
+    budgetStatusTone === "rose"
+      ? "text-rose-200"
+      : budgetStatusTone === "amber"
+        ? "text-amber-200"
+        : budgetStatusTone === "emerald"
+          ? "text-emerald-200"
+          : "text-white/75";
+
   const countdownAccentClass =
     countdownTone === "rose"
       ? "text-rose-200"
@@ -152,10 +172,10 @@ export function ProjectHeroBanner({
   return (
     <section
       data-testid="project-hero-banner"
-      className="relative overflow-hidden rounded-2xl border border-slate-900/10 shadow-[0_10px_30px_-15px_rgba(30,27,75,0.45)] dark:border-white/[0.08]"
+      className="relative overflow-hidden rounded-2xl border border-slate-900/10 shadow-[0_8px_24px_-14px_rgba(30,27,75,0.45)] dark:border-white/[0.08]"
     >
       <div
-        className={`relative bg-gradient-to-r ${themeStyle.bg} px-5 py-5 sm:px-7 sm:py-6`}
+        className={`relative bg-gradient-to-r ${themeStyle.bg} px-4 py-3.5 sm:px-6 sm:py-4`}
       >
         {safeCoverUrl && (
           <>
@@ -172,38 +192,26 @@ export function ProjectHeroBanner({
 
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full bg-white/[0.08] blur-3xl"
+          className="pointer-events-none absolute -top-20 -right-20 h-48 w-48 rounded-full bg-white/[0.08] blur-3xl"
         />
 
-        {/* Top Row: Identity + Primary CTA */}
-        <div className="relative z-10 flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0 flex-1 space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-md border border-white/20 bg-white/12 px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-white backdrop-blur-xs">
-                CP {codeProjet}
-              </span>
-              <span className="rounded-md border border-white/15 bg-black/20 px-2 py-0.5 text-[11px] font-semibold text-white/90 backdrop-blur-xs">
-                {categoryLabel}
-              </span>
-            </div>
-
-            <h1 className="truncate text-xl font-extrabold tracking-[-0.025em] text-white sm:text-[26px] sm:leading-tight">
+        {/* Condensed Top Row: Title + Single CP pill + Primary CTA */}
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
+            <h1 className="truncate text-lg font-extrabold tracking-[-0.025em] text-white sm:text-xl">
               {client} — {nomJeu}
             </h1>
-
-            {initialFiche.brief.trim().length > 0 && (
-              <p className="max-w-3xl truncate text-xs text-white/80">
-                {initialFiche.brief.trim()}
-              </p>
-            )}
+            <span className="shrink-0 rounded-md border border-white/20 bg-white/12 px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-white backdrop-blur-xs">
+              CP {codeProjet}
+            </span>
           </div>
 
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <Link
               href="/weeklys"
-              className="go-tactile inline-flex min-h-10 items-center gap-2 rounded-xl bg-white px-4 py-2 text-xs font-bold text-indigo-700 shadow-sm hover:bg-indigo-50"
+              className="go-tactile inline-flex h-9 items-center gap-1.5 rounded-xl bg-white px-3.5 text-xs font-bold text-indigo-700 shadow-sm hover:bg-indigo-50"
             >
-              <Presentation className="h-4 w-4" />
+              <Presentation className="h-3.5 w-3.5" />
               Préparer le Weekly
             </Link>
 
@@ -213,7 +221,7 @@ export function ProjectHeroBanner({
                 onClick={() => setCustomizerOpen((v) => !v)}
                 aria-label="Personnaliser la bannière"
                 title="Personnaliser la bannière"
-                className="go-tactile inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-white/10 text-white backdrop-blur-xs hover:bg-white/20"
+                className="go-tactile inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/10 text-white backdrop-blur-xs hover:bg-white/20"
               >
                 <Palette className="h-4 w-4" />
               </button>
@@ -221,30 +229,41 @@ export function ProjectHeroBanner({
           </div>
         </div>
 
-        {/* Executive Key-Info Recap Strip right inside the banner */}
+        {/* Condensed 5-Metric Key Recap Strip: Montant vendu · Date de fin · Avancement · KPIs attendus · Statut */}
         <div
           data-testid="banner-key-recap"
-          className="relative z-10 mt-4 grid grid-cols-2 gap-2 border-t border-white/15 pt-3.5 sm:grid-cols-4"
+          className="relative z-10 mt-3 grid grid-cols-2 gap-2 border-t border-white/15 pt-3 sm:grid-cols-3 lg:grid-cols-5"
         >
-          <div className="rounded-xl bg-black/20 px-3 py-2 backdrop-blur-xs">
-            <p className="inline-flex items-center gap-1.5 text-[11px] font-medium text-white/75">
+          <Link
+            href="/budget"
+            data-testid="cockpit-sold-budget-kpi"
+            className="rounded-xl bg-black/20 px-3 py-1.5 backdrop-blur-xs transition-colors hover:bg-black/30"
+          >
+            <p className="inline-flex items-center gap-1 text-[11px] font-medium text-white/75">
               <Wallet className="h-3 w-3" />
-              Montant vendu
+              Montant vendu (HT)
             </p>
-            <p className="mt-0.5 truncate font-mono text-xs font-bold tabular-nums text-white sm:text-sm">
+            <p className="mt-0.5 truncate font-mono text-xs font-bold tabular-nums text-white">
               {soldBudgetLabel}{" "}
-              <span className="font-sans text-[11px] font-medium text-white/75">
+              <span
+                data-testid="cockpit-budget-status-pill"
+                className={`font-sans text-[11px] font-semibold ${budgetAccentClass}`}
+              >
                 · {budgetStatusLabel}
               </span>
             </p>
-          </div>
+          </Link>
 
-          <div className="rounded-xl bg-black/20 px-3 py-2 backdrop-blur-xs">
-            <p className="inline-flex items-center gap-1.5 text-[11px] font-medium text-white/75">
+          <Link
+            href="/retroplanning"
+            data-testid="cockpit-end-date-kpi"
+            className="rounded-xl bg-black/20 px-3 py-1.5 backdrop-blur-xs transition-colors hover:bg-black/30"
+          >
+            <p className="inline-flex items-center gap-1 text-[11px] font-medium text-white/75">
               <CalendarClock className="h-3 w-3" />
               Date de fin
             </p>
-            <p className="mt-0.5 truncate font-mono text-xs font-bold tabular-nums text-white sm:text-sm">
+            <p className="mt-0.5 truncate font-mono text-xs font-bold tabular-nums text-white">
               {endDateLabel}{" "}
               <span
                 className={`font-sans text-[11px] font-semibold ${countdownAccentClass}`}
@@ -252,23 +271,52 @@ export function ProjectHeroBanner({
                 · {countdownLabel}
               </span>
             </p>
-          </div>
+          </Link>
 
-          <div className="rounded-xl bg-black/20 px-3 py-2 backdrop-blur-xs">
-            <p className="inline-flex items-center gap-1.5 text-[11px] font-medium text-white/75">
+          <Link
+            href="/retroplanning"
+            data-testid="cockpit-tasks-kpi"
+            className="rounded-xl bg-black/20 px-3 py-1.5 backdrop-blur-xs transition-colors hover:bg-black/30"
+          >
+            <p className="inline-flex items-center gap-1 text-[11px] font-medium text-white/75">
               <ListChecks className="h-3 w-3" />
               Avancement
             </p>
-            <p className="mt-0.5 truncate font-mono text-xs font-bold tabular-nums text-white sm:text-sm">
+            <p className="mt-0.5 truncate font-mono text-xs font-bold tabular-nums text-white">
               {tasksPct}%{" "}
               <span className="font-sans text-[11px] font-medium text-white/75">
-                ({doneTasks}/{totalTasks} tâches)
+                ({doneTasks}/{totalTasks})
               </span>
+            </p>
+          </Link>
+
+          <div
+            data-testid="banner-kpis-recap"
+            title={
+              kpis.length > 0
+                ? kpis
+                    .map((k) => (k.target ? `${k.label} : ${k.target}` : k.label))
+                    .join(" | ")
+                : "Aucun KPI défini"
+            }
+            className="rounded-xl bg-black/20 px-3 py-1.5 backdrop-blur-xs"
+          >
+            <p className="inline-flex items-center gap-1 text-[11px] font-medium text-white/75">
+              <Target className="h-3 w-3" />
+              KPIs attendus
+              {kpis.length > 0 && (
+                <span className="font-mono text-[11px] text-emerald-200">
+                  ({achievedKpis}/{kpis.length})
+                </span>
+              )}
+            </p>
+            <p className="mt-0.5 truncate text-xs font-bold text-white">
+              {kpiSummaryPreview}
             </p>
           </div>
 
-          <div className="rounded-xl bg-black/20 px-3 py-2 backdrop-blur-xs">
-            <p className="inline-flex items-center gap-1.5 text-[11px] font-medium text-white/75">
+          <div className="col-span-2 rounded-xl bg-black/20 px-3 py-1.5 backdrop-blur-xs sm:col-span-1">
+            <p className="inline-flex items-center gap-1 text-[11px] font-medium text-white/75">
               {urgentCount > 0 ? (
                 <AlertCircle className="h-3 w-3 text-amber-300" />
               ) : (
@@ -276,13 +324,13 @@ export function ProjectHeroBanner({
               )}
               Statut
             </p>
-            <p className="mt-0.5 truncate text-xs font-bold text-white sm:text-sm">
+            <p className="mt-0.5 truncate text-xs font-bold text-white">
               {urgentCount > 0 ? (
                 <span className="text-amber-200">
                   {urgentCount} priorité{urgentCount > 1 ? "s" : ""} à traiter
                 </span>
               ) : (
-                <span className="text-emerald-200">Projet sous contrôle</span>
+                <span className="text-emerald-200">Sous contrôle</span>
               )}
             </p>
           </div>
@@ -290,7 +338,7 @@ export function ProjectHeroBanner({
 
         {/* Inline Banner Customizer Drawer */}
         {customizerOpen && canEdit && (
-          <div className="relative z-10 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/15 bg-slate-950/65 p-3 text-xs text-white backdrop-blur-md">
+          <div className="relative z-10 mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/15 bg-slate-950/65 p-3 text-xs text-white backdrop-blur-md">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[11px] font-semibold text-white/80">
                 Couleur :

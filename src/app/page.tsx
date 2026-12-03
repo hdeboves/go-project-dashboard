@@ -45,10 +45,6 @@ import { prisma } from "@/lib/prisma";
 import { parseProjectFiche } from "@/lib/projects/fiche";
 import { formatAuditActionFr } from "@/lib/shared/audit-labels";
 import { getParisTodayIso, startOfParisTodayUtc } from "@/lib/shared/dates";
-import {
-  PROJECT_CATEGORY_META,
-  normalizeProjectCategory,
-} from "@/lib/templates/project-templates";
 
 export const dynamic = "force-dynamic";
 
@@ -531,13 +527,9 @@ export default async function CommandCenterPage({
       : []),
   ];
 
-  const categoryMeta = activeProject
-    ? PROJECT_CATEGORY_META[normalizeProjectCategory(activeProject.category)]
-    : null;
-
   return (
     <div className="mx-auto max-w-[1440px] space-y-5">
-      {/* 1. BANNIÈRE PROJET AVEC RÉCAP DES INFOS CRITIQUES */}
+      {/* 1. BANNIÈRE CONDENSÉE AVEC RÉCAP DES INFOS CRITIQUES + KPIS ATTENDUS */}
       {activeProject && parsedFiche ? (
         <ProjectHeroBanner
           key={`hero-${activeProject.id}`}
@@ -545,11 +537,11 @@ export default async function CommandCenterPage({
           codeProjet={activeProject.codeProjet}
           client={activeProject.client}
           nomJeu={activeProject.nomJeu}
-          categoryLabel={categoryMeta?.label ?? "Projet"}
           soldBudgetLabel={
             budgetSoldHt > 0 ? formatEurCompact(budgetSoldHt) : "Non chiffré"
           }
           budgetStatusLabel={budgetStatusLabel}
+          budgetStatusTone={budgetStatusTone}
           endDateLabel={timeline.endDateLabel}
           countdownLabel={timeline.countdownLabel}
           countdownTone={timeline.countdownTone}
@@ -609,28 +601,11 @@ export default async function CommandCenterPage({
       {/* 2. CORPS PRINCIPAL : FICHE PROJET UNIFIÉE (GAUCHE) + PANNEAU ACTIONS RAPIDES (DROITE) */}
       {activeProject && parsedFiche && (
         <div className="grid gap-6 lg:grid-cols-12">
-          {/* LEFT (8 cols): Fiche Projet complète (Montant vendu, Date de fin, Avancement tâches, Brief, Clients, Livrables) + Priorités + Tâches */}
+          {/* LEFT (8 cols): Fiche Projet lisible + Priorités + Tâches */}
           <div className="min-w-0 space-y-5 lg:col-span-8">
             <ProjectFicheCard
               key={`fiche-${activeProject.id}`}
               projectId={activeProject.id}
-              codeProjet={activeProject.codeProjet}
-              metrics={{
-                budgetSoldHt,
-                budgetStatusLabel,
-                budgetStatusTone,
-                pendingInvoices,
-                startDateLabel: formatIsoFrenchDate(parsedFiche.startDate),
-                endDateLabel: timeline.endDateLabel,
-                countdownLabel: timeline.countdownLabel,
-                countdownTone: timeline.countdownTone,
-                timeProgressPct: timeline.timeProgressPct,
-                hasDates: timeline.hasDates,
-                doneTasks,
-                totalTasks,
-                tasksPct,
-                lateTasksCount,
-              }}
               initialFiche={parsedFiche}
               initialAuditLogs={recentLogs.map((l) => ({
                 id: l.id,
@@ -700,15 +675,6 @@ export default async function CommandCenterPage({
                 status: t.status,
               }))}
             />
-            <CockpitTaskCreator
-              key={`task-modal-${activeProject.id}`}
-              projectId={activeProject.id}
-              projectLabel={`${activeProject.client} — ${activeProject.nomJeu}`}
-              phases={cockpitTaskPhases}
-              teamUsers={cockpitTeamUsers}
-              currentUserId={currentUser?.id ?? null}
-              hideTrigger
-            />
           </div>
 
           {/* RIGHT (4 cols, sticky): Petit panneau Actions rapides à droite de la Fiche Projet + Activité récente */}
@@ -725,12 +691,17 @@ export default async function CommandCenterPage({
                   </span>
                   Actions rapides
                 </h2>
-                <span className="font-mono text-[11px] font-medium text-zinc-400 dark:text-zinc-500">
-                  CP {activeProject.codeProjet}
-                </span>
               </div>
 
               <div className="space-y-2.5">
+                <CockpitTaskCreator
+                  key={`task-modal-${activeProject.id}`}
+                  projectId={activeProject.id}
+                  projectLabel={`${activeProject.client} — ${activeProject.nomJeu}`}
+                  phases={cockpitTaskPhases}
+                  teamUsers={cockpitTeamUsers}
+                  currentUserId={currentUser?.id ?? null}
+                />
                 <CockpitInvoiceDropzone
                   key={`dropzone-${activeProject.id}`}
                   project={{

@@ -245,12 +245,24 @@ export function CockpitTaskCreator({
           type="button"
           onClick={() => openModal()}
           data-testid="cockpit-new-task-btn"
-          className="group flex flex-col gap-2 rounded-xl border border-slate-200/80 bg-slate-50/40 p-3 text-left text-xs font-semibold text-slate-800 transition-all hover:border-indigo-300 hover:bg-indigo-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 dark:border-slate-800 dark:bg-slate-800/30 dark:text-slate-100 dark:hover:border-indigo-500/40 dark:hover:bg-indigo-500/10"
+          className="go-tactile group flex w-full items-center justify-between gap-3 rounded-xl border border-indigo-500/25 bg-indigo-500/[0.06] p-3 text-left text-xs font-semibold text-zinc-900 transition-all hover:border-indigo-500/50 hover:bg-indigo-500/[0.11] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 dark:border-indigo-400/25 dark:bg-indigo-500/[0.1] dark:text-white dark:hover:border-indigo-400/50 dark:hover:bg-indigo-500/[0.16]"
         >
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 transition-colors group-hover:bg-indigo-600 group-hover:text-white dark:bg-indigo-500/15 dark:text-indigo-400 dark:group-hover:bg-indigo-500 dark:group-hover:text-white">
-            <Plus className="h-4 w-4" />
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-xs transition-transform group-hover:scale-105">
+              <Plus className="h-4 w-4" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-zinc-950 dark:text-white">
+                Ajouter une tâche
+              </p>
+              <p className="truncate text-[11px] font-normal text-zinc-500 dark:text-zinc-400">
+                Assigner, dater ou créer un jalon
+              </p>
+            </div>
+          </div>
+          <span className="shrink-0 rounded-md bg-indigo-500/12 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-400/20 dark:text-indigo-200">
+            + Tâche
           </span>
-          <span>Nouvelle tâche</span>
         </button>
       )}
 

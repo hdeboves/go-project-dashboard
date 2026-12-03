@@ -77,9 +77,15 @@ describe("M3 Redesign: Cockpit, Drive Explorer & Meetings Google Docs", () => {
     );
     expect(bannerSource).toContain('data-testid="project-hero-banner"');
     expect(bannerSource).toContain('data-testid="banner-key-recap"');
-    expect(bannerSource).toContain("Montant vendu");
+    expect(bannerSource).toContain('data-testid="cockpit-sold-budget-kpi"');
+    expect(bannerSource).toContain('data-testid="cockpit-end-date-kpi"');
+    expect(bannerSource).toContain('data-testid="cockpit-tasks-kpi"');
+    expect(bannerSource).toContain('data-testid="banner-kpis-recap"');
+    expect(bannerSource).toContain("Montant vendu (HT)");
     expect(bannerSource).toContain("Date de fin");
     expect(bannerSource).toContain("Avancement");
+    expect(bannerSource).toContain("KPIs attendus");
+    expect(bannerSource).not.toContain("categoryLabel");
     expect(bannerSource).toContain("normalizeBannerImageUrl");
     expect(bannerSource).not.toContain("text-[10px]");
 
@@ -87,16 +93,18 @@ describe("M3 Redesign: Cockpit, Drive Explorer & Meetings Google Docs", () => {
       path.join(ROOT, "src/components/cockpit/ProjectFicheCard.tsx"),
       "utf8"
     );
-    expect(ficheSource).toContain('data-testid="cockpit-sold-budget-kpi"');
-    expect(ficheSource).toContain('data-testid="cockpit-end-date-kpi"');
-    expect(ficheSource).toContain('data-testid="cockpit-tasks-kpi"');
-    expect(ficheSource).toContain("Montant vendu (HT)");
-    expect(ficheSource).toContain("Date de fin");
-    expect(ficheSource).toContain("Avancement tâches");
+    expect(ficheSource).not.toContain("Montant vendu (HT)");
+    expect(ficheSource).not.toContain("Avancement tâches");
+    expect(ficheSource).not.toContain("CP {codeProjet}");
     expect(ficheSource).toContain("Infos & Brief");
     expect(ficheSource).toContain("Livrables & KPIs");
     expect(ficheSource).not.toContain("text-[10px]");
     expect(ficheSource).not.toContain("text-[10.5px]");
+
+    // CockpitTaskCreator is placed inside Quick Actions panel without hideTrigger
+    const taskCreatorIdx = pageSource.indexOf("<CockpitTaskCreator");
+    expect(taskCreatorIdx).toBeGreaterThan(quickIdx);
+    expect(pageSource).not.toContain("hideTrigger");
   });
 
   it("Drive Explorer (/drive) implements 3-zone split, useShell(), Modal, PdfPreviewModal, and R4 02.1/PROD guards", () => {
