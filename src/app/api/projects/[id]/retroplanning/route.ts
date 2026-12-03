@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { z } from "zod";
 import { toErrorResponse } from "@/lib/api-error";
 import { assertProjectAccess, getCurrentUser } from "@/lib/auth/session";
@@ -10,6 +10,7 @@ import {
   createRetroTask,
   deleteRetroTask,
   getRetroplanningOverview,
+  syncRetroTaskGoogleSideEffects,
   syncSheetToDb,
   updateRetroTask,
 } from "@/lib/retroplanning/retro-service";
@@ -387,7 +388,8 @@ export async function POST(
     }
 
     const parsed = CreateTaskSchema.parse(rawBody);
-    const gateway = await tryGetGoogleGateway(id);
+    const deferGoogleSync = process.env.VITEST !== "true";
+    const gateway = deferGoogleSync ? null : await tryGetGoogleGateway(id);
     const result = await createRetroTask(
       prisma,
       id,
@@ -397,6 +399,24 @@ export async function POST(
       },
       gateway
     );
+
+    if (deferGoogleSync) {
+      after(async () => {
+        try {
+          const bgGateway = await tryGetGoogleGateway(id);
+          if (bgGateway) {
+            await syncRetroTaskGoogleSideEffects(
+              prisma,
+              id,
+              result.task.id,
+              bgGateway
+            );
+          }
+        } catch {
+          // Background Sheet/Calendar sync failure is non-fatal
+        }
+      });
+    }
 
     return NextResponse.json(
       {
@@ -421,8 +441,27 @@ export async function PATCH(
     await assertProjectAccess(prisma, id, currentUser, "EDIT");
     const rawBody: unknown = await req.json();
     const parsed = UpdateTaskSchema.parse(rawBody);
-    const gateway = await tryGetGoogleGateway(id);
+    const deferGoogleSync = process.env.VITEST !== "true";
+    const gateway = deferGoogleSync ? null : await tryGetGoogleGateway(id);
     const result = await updateRetroTask(prisma, id, parsed, gateway);
+
+    if (deferGoogleSync) {
+      after(async () => {
+        try {
+          const bgGateway = await tryGetGoogleGateway(id);
+          if (bgGateway) {
+            await syncRetroTaskGoogleSideEffects(
+              prisma,
+              id,
+              result.task.id,
+              bgGateway
+            );
+          }
+        } catch {
+          // Background Sheet/Calendar sync failure is non-fatal
+        }
+      });
+    }
 
     return NextResponse.json({
       ok: true,

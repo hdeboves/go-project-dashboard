@@ -189,7 +189,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     };
     void init();
 
-    const handler = () => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<{ skipSelf?: boolean }>).detail;
+      if (detail?.skipSelf) return;
       void loadStatus();
     };
     window.addEventListener("go:shell-refresh", handler);
@@ -223,6 +225,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const handleProjectChange = useCallback(
     async (projectId: string) => {
       if (!projectId) return;
+      const picked = status?.projects.find((p) => p.id === projectId) ?? null;
+      if (picked) {
+        setStatus((prev) =>
+          prev
+            ? {
+                ...prev,
+                activeProjectId: picked.id,
+                activeProject: picked,
+              }
+            : prev
+        );
+      }
       setSwitching(true);
       try {
         const res = await fetch("/api/shell/active-project", {
@@ -231,13 +245,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           body: JSON.stringify({ projectId }),
         });
         if (res.ok) {
-          const picked = status?.projects.find((p) => p.id === projectId);
           if (picked) {
             showToast(`Projet actif : ${picked.client} — ${picked.nomJeu}`);
           }
           await loadStatus();
           router.refresh();
-          window.dispatchEvent(new CustomEvent("go:shell-refresh"));
+          window.dispatchEvent(
+            new CustomEvent("go:shell-refresh", { detail: { skipSelf: true } })
+          );
           channelRef.current?.postMessage({ type: "refresh", projectId });
         }
       } finally {

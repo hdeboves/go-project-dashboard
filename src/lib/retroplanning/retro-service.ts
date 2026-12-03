@@ -569,6 +569,61 @@ export async function updateRetroTask(
   return { task: toRetroTaskDto(updated), sheetSynced };
 }
 
+export async function syncRetroTaskGoogleSideEffects(
+  prisma: PrismaClient,
+  projectId: string,
+  taskId: string,
+  gateway: GoogleWorkspacePort
+): Promise<{ sheetSynced: boolean }> {
+  const [project, task] = await Promise.all([
+    prisma.project.findUnique({ where: { id: projectId } }),
+    prisma.retroTask.findUnique({ where: { id: taskId } }),
+  ]);
+  if (!project || !task || task.projectId !== projectId) {
+    return { sheetSynced: false };
+  }
+
+  let sheetSynced = false;
+  const { spreadsheetId } = await ensureSandboxRetroplanningSheet(
+    prisma,
+    gateway.drive,
+    project
+  );
+  if (spreadsheetId) {
+    const writeRes = await writeTaskToRetroSheet(
+      gateway.sheets,
+      spreadsheetId,
+      task
+    );
+    if (task.sheetRowIndex !== writeRes.sheetRowIndex) {
+      await prisma.retroTask.update({
+        where: { id: task.id },
+        data: { sheetRowIndex: writeRes.sheetRowIndex },
+      });
+    }
+    sheetSynced = true;
+  }
+
+  if (project.calendarId) {
+    const linkedCount = await prisma.calendarEvent.count({
+      where: {
+        projectId,
+        retroTaskId: task.id,
+        status: { not: "CANCELLED" },
+      },
+    });
+    if (linkedCount > 0) {
+      await syncCalendarCascades(prisma, gateway.calendar, projectId, {
+        retroTaskId: task.id,
+      }).catch(() => {
+        // Non-fatal if task has no anchor date
+      });
+    }
+  }
+
+  return { sheetSynced };
+}
+
 export async function deleteRetroTask(
   prisma: PrismaClient,
   projectId: string,

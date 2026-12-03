@@ -367,18 +367,30 @@ export function RetroplanningWorkspace() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
-    const json = (await res.json()) as { error?: string; code?: string };
+    const json = (await res.json()) as {
+      task?: RetroTaskView;
+      error?: string;
+      code?: string;
+    };
     if (!res.ok) {
       handleApiError(res.status, json);
       return false;
     }
+    if (json.task) {
+      const createdTask = json.task;
+      setTasks((prev) => [...prev, createdTask]);
+    } else {
+      await loadAll(false);
+    }
     showToast(`Tâche « ${payload.tache} » ajoutée.`);
-    await loadAll(false);
     return true;
   }
 
   async function handleUpdateTask(payload: {
     id: string;
+    phase?: string;
+    etape?: string;
+    tache?: string;
     owner?: string;
     startDate?: string | null;
     endDate?: string | null;
@@ -389,32 +401,91 @@ export function RetroplanningWorkspace() {
   }): Promise<boolean> {
     if (!projectId) return false;
     setFeedback(null);
+
+    // Optimistic UI: move/update card in 0ms before server responds
+    let previousTask: RetroTaskView | null = null;
+    setTasks((prev) =>
+      prev.map((t) => {
+        if (t.id !== payload.id) return t;
+        previousTask = t;
+        return {
+          ...t,
+          ...(payload.phase !== undefined ? { phase: payload.phase } : {}),
+          ...(payload.etape !== undefined ? { etape: payload.etape } : {}),
+          ...(payload.tache !== undefined ? { tache: payload.tache } : {}),
+          ...(payload.owner !== undefined ? { owner: payload.owner || null } : {}),
+          ...(payload.startDate !== undefined
+            ? { startDate: payload.startDate }
+            : {}),
+          ...(payload.endDate !== undefined ? { endDate: payload.endDate } : {}),
+          ...(payload.status !== undefined ? { status: payload.status } : {}),
+          ...(payload.isMilestone !== undefined
+            ? { isMilestone: payload.isMilestone }
+            : {}),
+          ...(payload.milestoneType !== undefined
+            ? { milestoneType: payload.milestoneType }
+            : {}),
+        };
+      })
+    );
+
     const res = await fetch(`/api/projects/${projectId}/retroplanning`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
-    const json = (await res.json()) as { error?: string; code?: string };
+    const json = (await res.json()) as {
+      task?: RetroTaskView;
+      error?: string;
+      code?: string;
+    };
     if (!res.ok) {
+      if (previousTask) {
+        const snapshot = previousTask;
+        setTasks((prev) =>
+          prev.map((t) => (t.id === payload.id ? snapshot : t))
+        );
+      }
       handleApiError(res.status, json);
       return false;
     }
-    showToast("Tâche mise à jour.");
-    await loadAll(false);
+    if (json.task) {
+      const saved = json.task;
+      setTasks((prev) =>
+        prev.map((t) => (t.id === saved.id ? saved : t))
+      );
+    }
     return true;
   }
 
   async function handleDeleteTask(taskId: string) {
     if (!projectId) return;
     setFeedback(null);
+
+    let removedTask: RetroTaskView | null = null;
+    let removedIdx = -1;
+    setTasks((prev) => {
+      removedIdx = prev.findIndex((t) => t.id === taskId);
+      if (removedIdx !== -1) removedTask = prev[removedIdx];
+      return prev.filter((t) => t.id !== taskId);
+    });
+
     const res = await fetch(
       `/api/projects/${projectId}/retroplanning?taskId=${encodeURIComponent(taskId)}`,
       { method: "DELETE" }
     );
     if (res.ok) {
       showToast("Tâche supprimée.", "info");
-      await loadAll(false);
     } else {
+      if (removedTask) {
+        const restored = removedTask;
+        const idx = removedIdx;
+        setTasks((prev) => {
+          const next = [...prev];
+          next.splice(Math.max(0, Math.min(idx, next.length)), 0, restored);
+          return next;
+        });
+      }
       const json = (await res.json()) as { error?: string; code?: string };
       handleApiError(res.status, json);
     }
@@ -461,6 +532,12 @@ export function RetroplanningWorkspace() {
   async function handleCompletePhase(phaseName: string) {
     if (!projectId) return;
     setFeedback(null);
+    const previousTasks = tasks;
+    setTasks((prev) =>
+      prev.map((t) =>
+        t.phase === phaseName ? { ...t, status: "TERMINE" } : t
+      )
+    );
     const res = await fetch(`/api/projects/${projectId}/retroplanning`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -468,21 +545,24 @@ export function RetroplanningWorkspace() {
     });
     const json = (await res.json()) as {
       updatedCount?: number;
+      tasks?: RetroTaskView[];
       error?: string;
       code?: string;
     };
     if (!res.ok) {
+      setTasks(previousTasks);
       handleApiError(res.status, json);
       return;
     }
+    if (json.tasks) setTasks(json.tasks);
     showToast(`Phase « ${phaseName} » marquée terminée (${json.updatedCount ?? 0} tâche(s)).`);
-    await loadAll(false);
-    window.dispatchEvent(new CustomEvent("go:shell-refresh"));
   }
 
   async function handleDeletePhase(phaseName: string) {
     if (!projectId) return;
     setFeedback(null);
+    const previousTasks = tasks;
+    setTasks((prev) => prev.filter((t) => t.phase !== phaseName));
     const res = await fetch(`/api/projects/${projectId}/retroplanning`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -490,19 +570,20 @@ export function RetroplanningWorkspace() {
     });
     const json = (await res.json()) as {
       deletedCount?: number;
+      tasks?: RetroTaskView[];
       error?: string;
       code?: string;
     };
     if (!res.ok) {
+      setTasks(previousTasks);
       handleApiError(res.status, json);
       return;
     }
+    if (json.tasks) setTasks(json.tasks);
     showToast(
       `Phase « ${phaseName} » supprimée (${json.deletedCount ?? 0} tâche(s)).`,
       "info"
     );
-    await loadAll(false);
-    window.dispatchEvent(new CustomEvent("go:shell-refresh"));
   }
 
   async function handleRunVeille() {

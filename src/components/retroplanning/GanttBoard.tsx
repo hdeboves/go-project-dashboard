@@ -233,7 +233,6 @@ export function GanttBoard({
     null
   );
   const [phaseBusy, setPhaseBusy] = useState<string | null>(null);
-  const [updatingId, setUpdatingId] = useState<string | null>(null);
 
   const [editingTask, setEditingTask] = useState<RetroTaskView | null>(null);
   const [openedDeepLinkTaskId, setOpenedDeepLinkTaskId] = useState<
@@ -384,16 +383,10 @@ export function GanttBoard({
 
   async function handleQuickStatus(task: RetroTaskView, nextStatus: string) {
     if (task.status === nextStatus) return;
-    setUpdatingId(task.id);
-    try {
-      await onUpdateTask({
-        id: task.id,
-        status: nextStatus,
-        expectedUpdatedAt: task.updatedAt,
-      });
-    } finally {
-      setUpdatingId(null);
-    }
+    await onUpdateTask({
+      id: task.id,
+      status: nextStatus,
+    });
   }
 
   async function handleQuickAddInPhase(phaseName: string) {
@@ -904,7 +897,7 @@ export function GanttBoard({
                             setDraggingTaskId(null);
                             setDragOverCol(null);
                           }}
-                          className={`cursor-grab rounded-xl border bg-white p-3.5 shadow-2xs transition-all hover:border-indigo-300 active:cursor-grabbing dark:bg-[#111827] dark:hover:border-indigo-500/60 ${
+                          className={`cursor-grab rounded-xl border bg-white p-3.5 shadow-2xs transition-colors duration-150 hover:border-indigo-300 active:cursor-grabbing dark:bg-[#111827] dark:hover:border-indigo-500/60 ${
                             isLate
                               ? "border-slate-200/90 border-l-[3px] border-l-rose-500 dark:border-slate-700/80 dark:border-l-rose-400"
                               : "border-slate-200/80 dark:border-slate-700/80"
@@ -914,7 +907,6 @@ export function GanttBoard({
                             <div className="flex min-w-0 items-start gap-2">
                               <button
                                 type="button"
-                                disabled={updatingId === task.id}
                                 onClick={() =>
                                   void handleQuickStatus(
                                     task,
@@ -987,7 +979,6 @@ export function GanttBoard({
                               )}
                               <select
                                 aria-label={`Déplacer ${task.tache}`}
-                                disabled={updatingId === task.id}
                                 value={task.status}
                                 onChange={(e) =>
                                   void handleQuickStatus(task, e.target.value)
@@ -1158,7 +1149,6 @@ export function GanttBoard({
                           <div className="flex min-w-0 flex-1 items-center gap-3">
                             <button
                               type="button"
-                              disabled={updatingId === task.id}
                               onClick={() =>
                                 void handleQuickStatus(
                                   task,
@@ -1294,7 +1284,6 @@ export function GanttBoard({
 
                             <select
                               aria-label={`Statut de ${task.tache}`}
-                              disabled={updatingId === task.id}
                               value={task.status}
                               onChange={(e) =>
                                 void handleQuickStatus(task, e.target.value)
