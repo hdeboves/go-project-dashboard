@@ -52,6 +52,12 @@ const appEnvLabel =
 
 const nextConfig: NextConfig = {
   serverExternalPackages: ["@prisma/client", "exceljs", "unpdf"],
+  experimental: {
+    staleTimes: {
+      dynamic: 45,
+      static: 300,
+    },
+  },
   images: {
     unoptimized: true,
   },

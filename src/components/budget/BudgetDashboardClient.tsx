@@ -116,62 +116,71 @@ export function BudgetDashboardClient() {
     }
   }
 
-  const loadData = useCallback(async () => {
-    if (!projectId) {
-      setBudget(null);
-      setInvoices([]);
-      setQuotes([]);
-      setLoading(false);
-      return;
-    }
+  const loadData = useCallback(
+    async (forceRefresh = true) => {
+      if (!projectId) {
+        setBudget(null);
+        setInvoices([]);
+        setQuotes([]);
+        setLoading(false);
+        return;
+      }
 
-    if (prevTargetIdRef.current !== projectId) {
-      prevTargetIdRef.current = projectId;
-      setOverrideCategory(null);
-      setWarnings([]);
-      setCpConflictAlert(null);
-      setSetupRequiredMessage(null);
-      setActionError(null);
-      setSelectedCategory(null);
-      setOverrunsOnly(false);
-    }
+      if (prevTargetIdRef.current !== projectId) {
+        prevTargetIdRef.current = projectId;
+        setOverrideCategory(null);
+        setWarnings([]);
+        setCpConflictAlert(null);
+        setSetupRequiredMessage(null);
+        setActionError(null);
+        setSelectedCategory(null);
+        setOverrunsOnly(false);
+      }
 
-    const cacheKey = `budget:${projectId}`;
-    type BudgetTabBundle = {
-      budget: BudgetDataDto;
-      invoices: InvoiceDto[];
-      quotes: QuoteDto[];
-    };
+      const cacheKey = `budget:${projectId}`;
+      type BudgetTabBundle = {
+        budget: BudgetDataDto;
+        invoices: InvoiceDto[];
+        quotes: QuoteDto[];
+      };
 
-    const cached = getTabCache<BudgetTabBundle>(cacheKey);
-    if (cached) {
-      setBudget(cached.budget);
-      setInvoices(cached.invoices);
-      setQuotes(cached.quotes);
-      setLoading(false);
-    }
+      const cached = !forceRefresh
+        ? getTabCache<BudgetTabBundle>(cacheKey)
+        : null;
+      if (cached) {
+        setBudget(cached.budget);
+        setInvoices(cached.invoices);
+        setQuotes(cached.quotes);
+        setLoading(false);
+      }
 
-    try {
-      const fresh = await fetchWithDedup<BudgetTabBundle>(cacheKey, async () => {
-        const [budgetRes, invoicesRes, quotesRes] = await Promise.all([
-          fetch(`/api/projects/${projectId}/budget`, { cache: "no-store" }),
-          fetch(`/api/projects/${projectId}/invoices`, { cache: "no-store" }),
-          fetch(`/api/projects/${projectId}/quotes`, { cache: "no-store" }),
-        ]);
-        if (!budgetRes.ok) return null;
-        const bData = (await budgetRes.json()) as BudgetDataDto;
-        const iData = invoicesRes.ok
-          ? ((await invoicesRes.json()) as { invoices?: InvoiceDto[] })
-          : { invoices: [] };
-        const qData = quotesRes.ok
-          ? ((await quotesRes.json()) as { quotes?: QuoteDto[] })
-          : { quotes: [] };
-        return {
-          budget: bData,
-          invoices: iData.invoices ?? [],
-          quotes: qData.quotes ?? [],
-        };
-      });
+      try {
+        const fresh = await fetchWithDedup<BudgetTabBundle>(
+          cacheKey,
+          async () => {
+            const [budgetRes, invoicesRes, quotesRes] = await Promise.all([
+              fetch(`/api/projects/${projectId}/budget`, { cache: "no-store" }),
+              fetch(`/api/projects/${projectId}/invoices`, {
+                cache: "no-store",
+              }),
+              fetch(`/api/projects/${projectId}/quotes`, { cache: "no-store" }),
+            ]);
+            if (!budgetRes.ok) return null;
+            const bData = (await budgetRes.json()) as BudgetDataDto;
+            const iData = invoicesRes.ok
+              ? ((await invoicesRes.json()) as { invoices?: InvoiceDto[] })
+              : { invoices: [] };
+            const qData = quotesRes.ok
+              ? ((await quotesRes.json()) as { quotes?: QuoteDto[] })
+              : { quotes: [] };
+            return {
+              budget: bData,
+              invoices: iData.invoices ?? [],
+              quotes: qData.quotes ?? [],
+            };
+          },
+          { force: forceRefresh }
+        );
 
       if (fresh) {
         const bData = fresh.budget;
@@ -204,10 +213,10 @@ export function BudgetDashboardClient() {
     let active = true;
     const init = async () => {
       await Promise.resolve();
-      if (active) await loadData();
+      if (active) await loadData(false);
     };
     void init();
-    const handler = () => void loadData();
+    const handler = () => void loadData(true);
     window.addEventListener("go:shell-refresh", handler);
     return () => {
       active = false;

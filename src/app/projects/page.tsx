@@ -50,6 +50,7 @@ import {
   SkeletonCard,
 } from "@/components/ui";
 import { toCents } from "@/lib/budget/calculator";
+import { fetchWithDedup, getTabCache } from "@/lib/client/tab-cache";
 import type { ProjectBannerTheme } from "@/lib/projects/fiche";
 import { getParisTodayIso } from "@/lib/shared/dates";
 import {
@@ -403,36 +404,64 @@ export default function ProjectsPage() {
     setCreateOpen(true);
   }, [shellStatus?.googleConnected]);
 
-  const loadProjects = useCallback(async () => {
-    setLoading(true);
-    try {
-      const projectsUrl = adminScopeAll
-        ? "/api/projects?scope=all"
-        : "/api/projects";
-      const [projRes, usersRes] = await Promise.all([
-        fetch(projectsUrl, { cache: "no-store" }),
-        fetch("/api/users", { cache: "no-store" }),
-      ]);
-      if (projRes.ok) {
-        const json = (await projRes.json()) as {
+  const loadProjects = useCallback(
+    async (forceRefresh = false) => {
+      const cacheKey = adminScopeAll ? "projects:all" : "projects:mine";
+      type ProjectsBundle = {
+        projPayload: {
           projects: PortfolioProjectItem[];
           portfolioSummary?: PortfolioSummary;
           isAdmin?: boolean;
         };
-        setProjects(json.projects);
-        setSummary(json.portfolioSummary ?? null);
-        setIsAdmin(Boolean(json.isAdmin));
+        users: PortfolioMemberUser[];
+      };
+
+      const cached = !forceRefresh
+        ? getTabCache<ProjectsBundle>(cacheKey)
+        : null;
+      if (cached) {
+        setProjects(cached.projPayload.projects);
+        setSummary(cached.projPayload.portfolioSummary ?? null);
+        setIsAdmin(Boolean(cached.projPayload.isAdmin));
+        setTeamUsers(cached.users);
+        setLoading(false);
+      } else {
+        setLoading(true);
       }
-      if (usersRes.ok) {
-        const usersJson = (await usersRes.json()) as {
-          users?: PortfolioMemberUser[];
-        };
-        setTeamUsers(usersJson.users ?? []);
+
+      try {
+        const projectsUrl = adminScopeAll
+          ? "/api/projects?scope=all"
+          : "/api/projects";
+        const fresh = await fetchWithDedup<ProjectsBundle>(
+          cacheKey,
+          async () => {
+            const [projRes, usersRes] = await Promise.all([
+              fetch(projectsUrl, { cache: "no-store" }),
+              fetch("/api/users", { cache: "no-store" }),
+            ]);
+            if (!projRes.ok) return null;
+            const projPayload = (await projRes.json()) as ProjectsBundle["projPayload"];
+            const usersJson = usersRes.ok
+              ? ((await usersRes.json()) as { users?: PortfolioMemberUser[] })
+              : { users: [] };
+            return { projPayload, users: usersJson.users ?? [] };
+          },
+          { force: forceRefresh }
+        );
+
+        if (fresh) {
+          setProjects(fresh.projPayload.projects);
+          setSummary(fresh.projPayload.portfolioSummary ?? null);
+          setIsAdmin(Boolean(fresh.projPayload.isAdmin));
+          setTeamUsers(fresh.users);
+        }
+      } finally {
+        setLoading(false);
       }
-    } finally {
-      setLoading(false);
-    }
-  }, [adminScopeAll]);
+    },
+    [adminScopeAll]
+  );
 
   useEffect(() => {
     let active = true;
@@ -512,7 +541,7 @@ export default function ProjectsPage() {
         setInvitedEmails([]);
         setInvitedEmailInput("");
         setCreateOpen(false);
-        await loadProjects();
+        await loadProjects(true);
         await refreshShell();
         window.dispatchEvent(new CustomEvent("go:shell-refresh"));
       }
@@ -552,7 +581,7 @@ export default function ProjectsPage() {
             },
           },
         });
-        await loadProjects();
+        await loadProjects(true);
         await refreshShell();
         window.dispatchEvent(new CustomEvent("go:shell-refresh"));
       }
@@ -1801,7 +1830,7 @@ export default function ProjectsPage() {
           projectLabel={shareTarget.label}
           open={Boolean(shareTarget)}
           onClose={() => setShareTarget(null)}
-          onChanged={() => void loadProjects()}
+          onChanged={() => void loadProjects(true)}
         />
       )}
     </div>

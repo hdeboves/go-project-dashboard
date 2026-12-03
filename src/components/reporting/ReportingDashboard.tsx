@@ -20,6 +20,7 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useShell } from "@/components/ShellContext";
 import { WorkspaceSmartChip } from "@/components/workspace/WorkspaceSmartChip";
+import { fetchWithDedup, getTabCache } from "@/lib/client/tab-cache";
 import {
   INFLUENCE_PLATFORMS,
   type InfluencePlatform,
@@ -290,85 +291,114 @@ export function ReportingDashboard() {
         setPublishedExtMessage(null);
         if (!resolvedId) return;
 
-        const [fortRes, infRes, verbRes, driveRes, budgetRes] =
-          await Promise.all([
-            fetch(`/api/projects/${resolvedId}/reporting/fortnite`, {
-              cache: "no-store",
-            }),
-            fetch(`/api/projects/${resolvedId}/reporting/influence`, {
-              cache: "no-store",
-            }),
-            fetch(`/api/projects/${resolvedId}/reporting/verbatims`, {
-              cache: "no-store",
-            }),
-            fetch(`/api/projects/${resolvedId}/drive`, { cache: "no-store" }),
-            fetch(`/api/projects/${resolvedId}/budget`, { cache: "no-store" }),
-          ]);
-
-        if (budgetRes.ok) {
-          const bJson = (await budgetRes.json()) as {
-            summary?: { soldTotalHt?: number };
-          };
-          setProjectBudgetSoldHt(bJson.summary?.soldTotalHt ?? 0);
-        }
-
-        if (fortRes.ok) {
-          const fortJson = (await fortRes.json()) as {
-            rows: FortniteRow[];
-            summary: FortniteSummary;
-          };
-          setFortniteRows(fortJson.rows ?? []);
-          setFortniteSummary(fortJson.summary ?? null);
-        }
-
-        if (infRes.ok) {
-          const infJson = (await infRes.json()) as {
-            metrics: InfluenceMetricItem[];
-            talents: string[];
-          };
-          const list = infJson.metrics ?? [];
-          setInfluenceMetrics(list);
-          setTalents(infJson.talents ?? []);
-          if ((infJson.talents ?? []).length > 0) {
-            setInfTalent((prev) => prev || infJson.talents[0]);
-          }
-          const drafts: Record<string, EditableMetricDraft> = {};
-          for (const m of list) drafts[m.id] = metricToDraft(m);
-          setMetricDrafts(drafts);
-        }
-
-        if (verbRes.ok) {
-          const verbJson = (await verbRes.json()) as {
-            verbatims: VerbatimItem[];
-          };
-          setVerbatims(verbJson.verbatims ?? []);
-        }
-
-        if (driveRes.ok) {
-          const driveJson = (await driveRes.json()) as {
+        const cacheKey = `reporting:${resolvedId}`;
+        type ReportingBundle = {
+          fort: { rows: FortniteRow[]; summary: FortniteSummary } | null;
+          inf: { metrics: InfluenceMetricItem[]; talents: string[] } | null;
+          verb: { verbatims: VerbatimItem[] } | null;
+          drive: {
             nodes: DriveNodeItem[];
             project?: { reportingSheetId?: string | null };
-          };
-          if (driveJson.project?.reportingSheetId) {
-            setReportingSheetId(driveJson.project.reportingSheetId);
+          } | null;
+          budget: { summary?: { soldTotalHt?: number } } | null;
+        };
+
+        const applyBundle = (bundle: ReportingBundle) => {
+          if (bundle.budget) {
+            setProjectBudgetSoldHt(bundle.budget.summary?.soldTotalHt ?? 0);
           }
-          const found0063 =
-            (driveJson.nodes ?? []).find(
-              (n) => n.code === "006.3.slides" && !n.isFolder
-            ) ??
-            (driveJson.nodes ?? []).find(
-              (n) => n.code.startsWith("006.3") && !n.isFolder
-            ) ??
-            null;
-          setNode0063(found0063);
-          if (found0063?.driveFileId) setSlidesFileId(found0063.driveFileId);
-          if (
-            found0063?.extMirrorFileId &&
-            (found0063.syncStatus?.validationStatus === "VALIDE_CLIENT" ||
-              found0063.validationStatus === "VALIDE_CLIENT")
-          ) {
-            setPublishedExtMessage("Publié dans l'espace client");
+          if (bundle.fort) {
+            setFortniteRows(bundle.fort.rows ?? []);
+            setFortniteSummary(bundle.fort.summary ?? null);
           }
+          if (bundle.inf) {
+            const list = bundle.inf.metrics ?? [];
+            setInfluenceMetrics(list);
+            setTalents(bundle.inf.talents ?? []);
+            if ((bundle.inf.talents ?? []).length > 0) {
+              setInfTalent((prev) => prev || bundle.inf!.talents[0]);
+            }
+            const drafts: Record<string, EditableMetricDraft> = {};
+            for (const m of list) drafts[m.id] = metricToDraft(m);
+            setMetricDrafts(drafts);
+          }
+          if (bundle.verb) {
+            setVerbatims(bundle.verb.verbatims ?? []);
+          }
+          if (bundle.drive) {
+            if (bundle.drive.project?.reportingSheetId) {
+              setReportingSheetId(bundle.drive.project.reportingSheetId);
+            }
+            const found0063 =
+              (bundle.drive.nodes ?? []).find(
+                (n) => n.code === "006.3.slides" && !n.isFolder
+              ) ??
+              (bundle.drive.nodes ?? []).find(
+                (n) => n.code.startsWith("006.3") && !n.isFolder
+              ) ??
+              null;
+            setNode0063(found0063);
+            if (found0063?.driveFileId) setSlidesFileId(found0063.driveFileId);
+            if (
+              found0063?.extMirrorFileId &&
+              (found0063.syncStatus?.validationStatus === "VALIDE_CLIENT" ||
+                found0063.validationStatus === "VALIDE_CLIENT")
+            ) {
+              setPublishedExtMessage("Publié dans l'espace client");
+            }
+          }
+        };
+
+        const cached = !showSpinner ? getTabCache<ReportingBundle>(cacheKey) : null;
+        if (cached) {
+          applyBundle(cached);
+          setLoading(false);
+        }
+
+        const fresh = await fetchWithDedup<ReportingBundle>(
+          cacheKey,
+          async () => {
+            const [fortRes, infRes, verbRes, driveRes, budgetRes] =
+              await Promise.all([
+                fetch(`/api/projects/${resolvedId}/reporting/fortnite`, {
+                  cache: "no-store",
+                }),
+                fetch(`/api/projects/${resolvedId}/reporting/influence`, {
+                  cache: "no-store",
+                }),
+                fetch(`/api/projects/${resolvedId}/reporting/verbatims`, {
+                  cache: "no-store",
+                }),
+                fetch(`/api/projects/${resolvedId}/drive`, {
+                  cache: "no-store",
+                }),
+                fetch(`/api/projects/${resolvedId}/budget`, {
+                  cache: "no-store",
+                }),
+              ]);
+            return {
+              fort: fortRes.ok
+                ? ((await fortRes.json()) as ReportingBundle["fort"])
+                : null,
+              inf: infRes.ok
+                ? ((await infRes.json()) as ReportingBundle["inf"])
+                : null,
+              verb: verbRes.ok
+                ? ((await verbRes.json()) as ReportingBundle["verb"])
+                : null,
+              drive: driveRes.ok
+                ? ((await driveRes.json()) as ReportingBundle["drive"])
+                : null,
+              budget: budgetRes.ok
+                ? ((await budgetRes.json()) as ReportingBundle["budget"])
+                : null,
+            };
+          },
+          { force: showSpinner }
+        );
+
+        if (fresh) {
+          applyBundle(fresh);
         }
       } finally {
         if (!(shellLoading && !explicitProjectId && !queryProjectId && !shell)) {

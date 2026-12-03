@@ -25,6 +25,7 @@ import {
   type WeeklyDigestTaskView,
 } from "@/components/weeklys/WeeklyDigestPreview";
 import type { BlankWeeklyTemplate } from "@/lib/templates/project-templates";
+import { fetchWithDedup, getTabCache } from "@/lib/client/tab-cache";
 import { getParisWorkWeekWindow } from "@/lib/shared/dates";
 import { showToast } from "@/lib/toast";
 
@@ -127,9 +128,33 @@ export function WeeklysWorkspace() {
       setLoading(false);
       return;
     }
+    const cacheKey = `weeklys:${projectId}:${weekStart}:${weekEnd}`;
+    type WeeklysResponse = {
+      weeklys?: WeeklyReportView[];
+      preview?: {
+        tasks: WeeklyDigestTaskView[];
+        availableVisuals: WeeklyVisualView[];
+        suggestedNextStepsClient?: string[];
+        suggestedNextStepsGo?: string[];
+        krispMeetingsCount?: number;
+        krispHighlights?: string[];
+      };
+      error?: string;
+    };
+
+    const cached = getTabCache<WeeklysResponse>(cacheKey);
     const isProjectSwitch = lastProjectIdRef.current !== projectId;
     lastProjectIdRef.current = projectId;
-    if (isProjectSwitch) {
+    if (cached) {
+      setWeeklys(cached.weeklys ?? []);
+      setTasks(cached.preview?.tasks ?? []);
+      setSuggestedClient(cached.preview?.suggestedNextStepsClient ?? []);
+      setSuggestedGo(cached.preview?.suggestedNextStepsGo ?? []);
+      setKrispMeetingsCount(cached.preview?.krispMeetingsCount ?? 0);
+      setKrispHighlights(cached.preview?.krispHighlights ?? []);
+      setVisuals(cached.preview?.availableVisuals ?? []);
+      setLoading(false);
+    } else if (isProjectSwitch) {
       setLoading(true);
       setSelectedVisualIds([]);
       setNextStepsClient([]);
@@ -147,24 +172,16 @@ export function WeeklysWorkspace() {
       setVisuals([]);
     }
     try {
-      const res = await fetch(
-        `/api/projects/${projectId}/weeklys?preview=1&weekStart=${encodeURIComponent(weekStart)}&weekEnd=${encodeURIComponent(weekEnd)}`,
-        { cache: "no-store" }
-      );
-      const json = (await res.json().catch(() => ({}))) as {
-        weeklys?: WeeklyReportView[];
-        preview?: {
-          tasks: WeeklyDigestTaskView[];
-          availableVisuals: WeeklyVisualView[];
-          suggestedNextStepsClient?: string[];
-          suggestedNextStepsGo?: string[];
-          krispMeetingsCount?: number;
-          krispHighlights?: string[];
-        };
-        error?: string;
-      };
+      const json = await fetchWithDedup<WeeklysResponse>(cacheKey, async () => {
+        const res = await fetch(
+          `/api/projects/${projectId}/weeklys?preview=1&weekStart=${encodeURIComponent(weekStart)}&weekEnd=${encodeURIComponent(weekEnd)}`,
+          { cache: "no-store" }
+        );
+        if (!res.ok) return null;
+        return (await res.json().catch(() => null)) as WeeklysResponse | null;
+      });
 
-      if (res.ok) {
+      if (json) {
         setWeeklys(json.weeklys ?? []);
         setTasks(json.preview?.tasks ?? []);
         setSuggestedClient(json.preview?.suggestedNextStepsClient ?? []);
@@ -180,10 +197,10 @@ export function WeeklysWorkspace() {
             ? validPrev
             : avail.slice(0, 3).map((v) => v.id);
         });
-      } else {
+      } else if (!cached) {
         setFeedback({
           type: "error",
-          text: json.error ?? "Impossible de charger le Weekly.",
+          text: "Impossible de charger le Weekly.",
         });
       }
     } catch {

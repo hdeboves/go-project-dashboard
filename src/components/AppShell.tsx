@@ -46,7 +46,13 @@ import {
 import { ToastContainer } from "@/components/ToastContainer";
 import { SkeletonCard } from "@/components/ui";
 import { WorkspaceQuickBar, WorkspaceSidePanel } from "@/components/workspace";
-import { prefetchTabData } from "@/lib/client/tab-cache";
+import {
+  getTabCache,
+  invalidateTabCachePrefix,
+  prefetchTabData,
+  setTabCache,
+  warmProjectTabs,
+} from "@/lib/client/tab-cache";
 import { showToast } from "@/lib/toast";
 
 const NAV_PILOTAGE = [
@@ -172,6 +178,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       if (res.ok && mountedRef.current) {
         const data = (await res.json()) as ShellStatus;
         setStatus(data);
+        setTabCache("shell:status", data);
+        if (data.activeProjectId) {
+          warmProjectTabs(data.activeProjectId);
+        }
       }
     } catch {
       // ignore transient errors
@@ -186,13 +196,36 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     let active = true;
     const init = async () => {
       await Promise.resolve();
-      if (active) await loadStatus();
+      if (!active) return;
+      const cachedShell = getTabCache<ShellStatus>("shell:status");
+      if (cachedShell) {
+        setStatus(cachedShell);
+        setStatusLoading(false);
+        if (cachedShell.activeProjectId) {
+          warmProjectTabs(cachedShell.activeProjectId);
+        }
+      }
+      // Prefetch primary Next.js routes when idle so tab clicks are instant
+      for (const route of [
+        "/",
+        "/retroplanning",
+        "/budget",
+        "/drive",
+        "/meetings",
+        "/calendar",
+        "/projects",
+      ]) {
+        router.prefetch(route);
+      }
+      await loadStatus();
     };
     void init();
 
     const handler = (event: Event) => {
       const detail = (event as CustomEvent<{ skipSelf?: boolean }>).detail;
       if (detail?.skipSelf) return;
+      invalidateTabCachePrefix("budget:");
+      invalidateTabCachePrefix("projects:");
       void loadStatus();
     };
     window.addEventListener("go:shell-refresh", handler);
@@ -582,6 +615,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
             <Link
               href="/projects"
+              prefetch
+              onMouseEnter={() => prefetchTabData("/projects", null)}
+              onFocus={() => prefetchTabData("/projects", null)}
               onClick={() => setMobileOpen(false)}
               title="Vue d'ensemble (tous les projets)"
               data-testid="nav-portfolio-overview"
