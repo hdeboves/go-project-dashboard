@@ -110,6 +110,8 @@ export function ProjectFicheCard({
   const [newKpiTarget, setNewKpiTarget] = useState("");
   const [newDelivTitle, setNewDelivTitle] = useState("");
   const [newDelivCat, setNewDelivCat] = useState("");
+  const [editingRisksInline, setEditingRisksInline] = useState(false);
+  const [risksDraft, setRisksDraft] = useState(initialFiche.risks);
 
   const isDirty = useMemo(
     () => JSON.stringify(fiche) !== savedSnapshot,
@@ -644,18 +646,94 @@ export function ProjectFicheCard({
             </div>
           </div>
 
-          {/* 4. Risques (affiché uniquement si renseigné pour éviter le bruit) */}
-          {fiche.risks.trim().length > 0 && (
-            <div className="rounded-xl border border-amber-500/25 bg-amber-50/60 p-3.5 dark:border-amber-400/20 dark:bg-amber-500/[0.07]">
+          {/* 4. Risques identifiés (toujours directement visibles + édition rapide inline) */}
+          <div
+            data-testid="fiche-risks-section"
+            className={`rounded-xl border p-3.5 transition-colors ${
+              fiche.risks.trim().length > 0
+                ? "border-amber-500/30 bg-amber-50/70 dark:border-amber-400/25 dark:bg-amber-500/[0.08]"
+                : "border-dashed border-amber-400/35 bg-amber-50/25 dark:border-amber-400/20 dark:bg-amber-500/[0.03]"
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
               <p className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-amber-800 uppercase dark:text-amber-300">
                 <AlertTriangle className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
-                Points de vigilance / Risques
+                Risques identifiés
               </p>
+              {canEdit && !editingRisksInline && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRisksDraft(fiche.risks);
+                    setEditingRisksInline(true);
+                  }}
+                  className="text-[11px] font-semibold text-amber-800 hover:underline dark:text-amber-300"
+                >
+                  {fiche.risks.trim().length > 0
+                    ? "Modifier"
+                    : "+ Noter un risque"}
+                </button>
+              )}
+            </div>
+
+            {editingRisksInline && canEdit ? (
+              <div className="mt-2 space-y-2">
+                <textarea
+                  autoFocus
+                  rows={3}
+                  value={risksDraft}
+                  onChange={(e) => setRisksDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                      e.preventDefault();
+                      const next = { ...fiche, risks: risksDraft };
+                      setFiche(next);
+                      setEditingRisksInline(false);
+                      void persistFiche(next, {
+                        toastMessage: "Risques identifiés mis à jour.",
+                      });
+                    } else if (e.key === "Escape") {
+                      setEditingRisksInline(false);
+                    }
+                  }}
+                  placeholder="Délais validation juridique, disponibilité talent, dépendance technique, contrainte budget..."
+                  className="w-full rounded-xl border border-amber-300 bg-white p-2.5 text-xs leading-relaxed text-zinc-900 placeholder:text-zinc-400 focus:border-amber-500 focus:outline-none dark:border-amber-400/35 dark:bg-[#111216] dark:text-white"
+                />
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingRisksInline(false)}
+                    className="rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-600 hover:bg-black/5 dark:text-zinc-300 dark:hover:bg-white/10"
+                  >
+                    Annuler
+                  </button>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => {
+                      const next = { ...fiche, risks: risksDraft };
+                      setFiche(next);
+                      setEditingRisksInline(false);
+                      void persistFiche(next, {
+                        toastMessage: "Risques identifiés mis à jour.",
+                      });
+                    }}
+                    className="go-btn-primary rounded-lg px-3 py-1 text-xs font-semibold disabled:opacity-50"
+                  >
+                    Enregistrer
+                  </button>
+                </div>
+              </div>
+            ) : fiche.risks.trim().length > 0 ? (
               <p className="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-amber-950 dark:text-amber-100">
                 {fiche.risks.trim()}
               </p>
-            </div>
-          )}
+            ) : (
+              <p className="mt-1.5 text-xs text-amber-900/75 dark:text-amber-200/75">
+                Aucun risque identifié pour le moment.
+              </p>
+            )}
+          </div>
         </div>
       )}
 

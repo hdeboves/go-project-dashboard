@@ -96,6 +96,8 @@ describe("M3 Redesign: Cockpit, Drive Explorer & Meetings Google Docs", () => {
     expect(ficheSource).not.toContain("Montant vendu (HT)");
     expect(ficheSource).not.toContain("Avancement tâches");
     expect(ficheSource).not.toContain("CP {codeProjet}");
+    expect(ficheSource).toContain('data-testid="fiche-risks-section"');
+    expect(ficheSource).toContain("Risques identifiés");
     expect(ficheSource).toContain("Infos & Brief");
     expect(ficheSource).toContain("Livrables & KPIs");
     expect(ficheSource).not.toContain("text-[10px]");
