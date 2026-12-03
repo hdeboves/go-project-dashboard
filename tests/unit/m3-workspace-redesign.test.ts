@@ -77,6 +77,9 @@ describe("M3 Redesign: Cockpit, Drive Explorer & Meetings Google Docs", () => {
     );
     expect(bannerSource).toContain('data-testid="project-hero-banner"');
     expect(bannerSource).toContain('data-testid="banner-key-recap"');
+    expect(bannerSource).toContain('data-testid="banner-clients-list"');
+    expect(bannerSource).toContain('data-testid="banner-edit-project-btn"');
+    expect(bannerSource).toContain("Nom du projet");
     expect(bannerSource).toContain('data-testid="cockpit-sold-budget-kpi"');
     expect(bannerSource).toContain('data-testid="cockpit-end-date-kpi"');
     expect(bannerSource).toContain('data-testid="cockpit-tasks-kpi"');
@@ -85,6 +88,7 @@ describe("M3 Redesign: Cockpit, Drive Explorer & Meetings Google Docs", () => {
     expect(bannerSource).toContain("Date de fin");
     expect(bannerSource).toContain("Avancement");
     expect(bannerSource).toContain("KPIs attendus");
+    expect(bannerSource).not.toContain("Préparer le Weekly");
     expect(bannerSource).not.toContain("categoryLabel");
     expect(bannerSource).toContain("normalizeBannerImageUrl");
     expect(bannerSource).not.toContain("text-[10px]");
@@ -93,18 +97,24 @@ describe("M3 Redesign: Cockpit, Drive Explorer & Meetings Google Docs", () => {
       path.join(ROOT, "src/components/cockpit/ProjectFicheCard.tsx"),
       "utf8"
     );
+    expect(ficheSource).toContain(">\n              Brief\n            </h2>");
     expect(ficheSource).not.toContain("Montant vendu (HT)");
     expect(ficheSource).not.toContain("Avancement tâches");
     expect(ficheSource).not.toContain("CP {codeProjet}");
     expect(ficheSource).toContain('data-testid="fiche-risks-section"');
+    expect(ficheSource).toContain('data-testid="fiche-opportunities-section"');
     expect(ficheSource).toContain("Risques identifiés");
-    expect(ficheSource).toContain("Infos & Brief");
-    expect(ficheSource).toContain("Livrables & KPIs");
+    expect(ficheSource).toContain("Opportunités");
+    expect(ficheSource).toContain("Contexte &amp; Brief");
+    expect(ficheSource).toContain("Livrables");
+    expect(ficheSource).toContain("KPIs attendus");
     expect(ficheSource).not.toContain("text-[10px]");
     expect(ficheSource).not.toContain("text-[10.5px]");
 
-    // CockpitTaskCreator is placed inside Quick Actions panel without hideTrigger
+    // Weekly & CockpitTaskCreator are both placed inside Quick Actions panel
+    const weeklyBtnIdx = pageSource.indexOf('data-testid="cockpit-weekly-action-btn"');
     const taskCreatorIdx = pageSource.indexOf("<CockpitTaskCreator");
+    expect(weeklyBtnIdx).toBeGreaterThan(quickIdx);
     expect(taskCreatorIdx).toBeGreaterThan(quickIdx);
     expect(pageSource).not.toContain("hideTrigger");
 

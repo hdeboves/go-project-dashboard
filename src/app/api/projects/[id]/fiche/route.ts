@@ -69,6 +69,19 @@ export async function PATCH(
       clientName: project.client,
     });
 
+    const requestedNomJeu =
+      typeof rawBody?.nomJeu === "string" ? rawBody.nomJeu.trim() : undefined;
+    const requestedClient =
+      typeof rawBody?.client === "string" ? rawBody.client.trim() : undefined;
+
+    if (requestedNomJeu !== undefined && requestedNomJeu.length === 0) {
+      throw new AppHttpError(
+        400,
+        "INVALID_PROJECT_NAME",
+        "Le nom du projet ne peut pas être vide."
+      );
+    }
+
     // Allow partial patches (e.g. stickyNotes-only or banner-only updates) without clobbering other fields
     const mergedInput =
       rawBody && typeof rawBody === "object" && !Array.isArray(rawBody)
@@ -154,11 +167,26 @@ export async function PATCH(
       updatedAtIso: nowIso,
     };
 
-    const summary = summarizeFicheDiff(prevFiche, nextFiche);
+    const nextNomJeu =
+      requestedNomJeu && requestedNomJeu.length > 0
+        ? requestedNomJeu.slice(0, 160)
+        : project.nomJeu;
+    const nextClient =
+      requestedClient && requestedClient.length > 0
+        ? requestedClient.slice(0, 160)
+        : cleanedClients[0]?.name || project.client;
+
+    const baseSummary = summarizeFicheDiff(prevFiche, nextFiche);
+    const nameChanged = nextNomJeu !== project.nomJeu;
+    const summary = nameChanged
+      ? `Projet renommé (« ${nextNomJeu} »)`
+      : baseSummary;
 
     await prisma.project.update({
       where: { id },
       data: {
+        nomJeu: nextNomJeu,
+        client: nextClient,
         ficheJson: JSON.stringify(nextFiche),
       },
     });
@@ -179,6 +207,11 @@ export async function PATCH(
 
     return NextResponse.json({
       ok: true,
+      project: {
+        id: project.id,
+        nomJeu: nextNomJeu,
+        client: nextClient,
+      },
       fiche: nextFiche,
       summary,
       auditEntry: {

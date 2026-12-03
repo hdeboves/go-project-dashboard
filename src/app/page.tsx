@@ -10,6 +10,7 @@ import {
   FolderKanban,
   FolderOpen,
   GanttChartSquare,
+  Presentation,
   Receipt,
   Settings,
   Sparkles,
@@ -664,6 +665,18 @@ export default async function CommandCenterPage({
               </div>
 
               <div className="space-y-2.5">
+                <Link
+                  href="/weeklys"
+                  data-testid="cockpit-weekly-action-btn"
+                  className="go-btn-primary go-tactile flex w-full items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-xs font-semibold"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <Presentation className="h-4 w-4 shrink-0" />
+                    Préparer le Weekly
+                  </span>
+                  <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                </Link>
+
                 <CockpitTaskCreator
                   key={`task-modal-${activeProject.id}`}
                   projectId={activeProject.id}

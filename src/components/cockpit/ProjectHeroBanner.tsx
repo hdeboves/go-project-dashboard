@@ -2,24 +2,37 @@
 
 import {
   AlertCircle,
+  Building2,
+  Calendar,
   CalendarClock,
   Check,
   CheckCircle2,
+  ExternalLink,
+  Globe,
   Image as ImageIcon,
   ListChecks,
   Palette,
-  Presentation,
+  Pencil,
+  Plus,
+  Save,
   Target,
+  Trash2,
   Wallet,
   X,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
   BANNER_THEMES,
+  CLIENT_ROLE_LABELS,
   type ProjectBannerTheme,
+  type ProjectClientContact,
+  type ProjectClientRole,
   type ProjectFicheData,
+  formatWebsiteDisplay,
   normalizeBannerImageUrl,
+  normalizeWebsiteUrl,
 } from "@/lib/projects/fiche";
 import { showToast } from "@/lib/toast";
 
@@ -78,6 +91,10 @@ const THEME_STYLES: Record<
   },
 };
 
+function uid(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
 export function ProjectHeroBanner({
   projectId,
   codeProjet,
@@ -96,6 +113,7 @@ export function ProjectHeroBanner({
   initialFiche,
   canEdit,
 }: ProjectHeroBannerProps) {
+  const router = useRouter();
   const [theme, setTheme] = useState<ProjectBannerTheme>(
     initialFiche.bannerTheme ?? "indigo"
   );
@@ -103,7 +121,19 @@ export function ProjectHeroBanner({
   const [imageDraft, setImageDraft] = useState(
     initialFiche.bannerImageUrl ?? ""
   );
-  const [customizerOpen, setCustomizerOpen] = useState(false);
+
+  // Live project identity & metadata edited directly from the banner
+  const [projectName, setProjectName] = useState(nomJeu);
+  const [projectClient, setProjectClient] = useState(client);
+  const [clients, setClients] = useState<ProjectClientContact[]>(
+    initialFiche.clients
+  );
+  const [startDate, setStartDate] = useState(initialFiche.startDate);
+  const [endDate, setEndDate] = useState(initialFiche.endDate);
+
+  const [activeDrawer, setActiveDrawer] = useState<"none" | "edit" | "theme">(
+    "none"
+  );
   const [saving, setSaving] = useState(false);
 
   const safeCoverUrl = normalizeBannerImageUrl(imageUrl);
@@ -119,7 +149,7 @@ export function ProjectHeroBanner({
           .join(" · ")
       : "Aucun KPI défini";
 
-  async function saveBanner(
+  async function saveBannerAppearance(
     nextTheme: ProjectBannerTheme,
     nextImageUrl: string
   ) {
@@ -148,6 +178,86 @@ export function ProjectHeroBanner({
     } finally {
       setSaving(false);
     }
+  }
+
+  async function handleSaveProjectFiche(e: React.FormEvent) {
+    e.preventDefault();
+    if (!canEdit) return;
+    const cleanName = projectName.trim();
+    if (!cleanName) {
+      showToast("Le nom du projet ne peut pas être vide.", "error");
+      return;
+    }
+    setSaving(true);
+    try {
+      const primaryClientName =
+        clients.find((c) => c.name.trim().length > 0)?.name.trim() ||
+        projectClient.trim();
+      const res = await fetch(`/api/projects/${projectId}/fiche`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          nomJeu: cleanName,
+          client: primaryClientName,
+          clients,
+          startDate,
+          endDate,
+        }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        project?: { nomJeu?: string; client?: string };
+        fiche?: ProjectFicheData;
+        summary?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        showToast(
+          json.error ?? "Impossible d'enregistrer les informations du projet.",
+          "error"
+        );
+        return;
+      }
+      if (json.project?.nomJeu) setProjectName(json.project.nomJeu);
+      if (json.project?.client) setProjectClient(json.project.client);
+      if (json.fiche?.clients) setClients(json.fiche.clients);
+      if (json.fiche) {
+        setStartDate(json.fiche.startDate);
+        setEndDate(json.fiche.endDate);
+      }
+      setActiveDrawer("none");
+      showToast(json.summary ?? "Fiche projet mise à jour.");
+      window.dispatchEvent(new Event("go:shell-refresh"));
+      router.refresh();
+    } catch {
+      showToast("Erreur réseau lors de l'enregistrement.", "error");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function handleAddClient() {
+    const nextRole: ProjectClientRole = clients.some(
+      (c) => c.role === "AGENCE_INTERMEDIAIRE"
+    )
+      ? "PARTENAIRE"
+      : "AGENCE_INTERMEDIAIRE";
+    setClients((prev) => [
+      ...prev,
+      { id: uid("cli"), name: "", role: nextRole, websiteUrl: "" },
+    ]);
+  }
+
+  function handleUpdateClient(
+    id: string,
+    patch: Partial<ProjectClientContact>
+  ) {
+    setClients((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, ...patch } : c))
+    );
+  }
+
+  function handleRemoveClient(id: string) {
+    setClients((prev) => prev.filter((c) => c.id !== id));
   }
 
   const budgetAccentClass =
@@ -194,41 +304,102 @@ export function ProjectHeroBanner({
           className="pointer-events-none absolute -top-20 -right-20 h-48 w-48 rounded-full bg-white/[0.08] blur-3xl"
         />
 
-        {/* Condensed Top Row: Title + Single CP pill + Primary CTA */}
-        <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
-            <h1 className="truncate text-lg font-extrabold tracking-[-0.025em] text-white sm:text-xl">
-              {client} — {nomJeu}
-            </h1>
-            <span className="shrink-0 rounded-md border border-white/20 bg-white/12 px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-white backdrop-blur-xs">
-              CP {codeProjet}
-            </span>
+        {/* Row 1: Project Title + Single CP + Edit Fiche & Theme buttons */}
+        <div className="relative z-10 flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1 space-y-2">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="truncate text-lg font-extrabold tracking-[-0.025em] text-white sm:text-xl">
+                {projectClient} — {projectName}
+              </h1>
+              <span className="shrink-0 rounded-md border border-white/20 bg-white/12 px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-white backdrop-blur-xs">
+                CP {codeProjet}
+              </span>
+            </div>
+
+            {/* Client(s) & Intermédiaire directly on the banner */}
+            <div
+              data-testid="banner-clients-list"
+              className="flex flex-wrap items-center gap-1.5"
+            >
+              {clients.map((c) => {
+                const safeUrl = normalizeWebsiteUrl(c.websiteUrl);
+                const roleTag =
+                  c.role === "AGENCE_INTERMEDIAIRE"
+                    ? "Intermédiaire"
+                    : c.role === "PARTENAIRE"
+                      ? "Partenaire"
+                      : "Client";
+                return (
+                  <span
+                    key={c.id}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-black/20 px-2.5 py-1 text-[11px] text-white/95 backdrop-blur-xs"
+                  >
+                    <Building2 className="h-3 w-3 shrink-0 text-white/70" />
+                    <span className="font-semibold">
+                      {c.name || "Client sans nom"}
+                    </span>
+                    <span className="rounded bg-white/12 px-1.5 py-0.2 text-[11px] text-white/80">
+                      {roleTag}
+                    </span>
+                    {safeUrl && (
+                      <a
+                        href={safeUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        title={safeUrl}
+                        className="inline-flex items-center gap-0.5 text-indigo-200 hover:text-white hover:underline"
+                      >
+                        <Globe className="h-3 w-3" />
+                        <span className="hidden sm:inline">
+                          {formatWebsiteDisplay(c.websiteUrl)}
+                        </span>
+                        <ExternalLink className="h-2.5 w-2.5" />
+                      </a>
+                    )}
+                  </span>
+                );
+              })}
+            </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
-            <Link
-              href="/weeklys"
-              className="go-tactile inline-flex h-9 items-center gap-1.5 rounded-xl bg-white px-3.5 text-xs font-bold text-indigo-700 shadow-sm hover:bg-indigo-50"
-            >
-              <Presentation className="h-3.5 w-3.5" />
-              Préparer le Weekly
-            </Link>
-
-            {canEdit && (
+          {canEdit && (
+            <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
-                onClick={() => setCustomizerOpen((v) => !v)}
+                onClick={() =>
+                  setActiveDrawer((d) => (d === "edit" ? "none" : "edit"))
+                }
+                data-testid="banner-edit-project-btn"
+                className={`go-tactile inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold backdrop-blur-xs transition-colors ${
+                  activeDrawer === "edit"
+                    ? "bg-white text-indigo-700 shadow-sm"
+                    : "border border-white/25 bg-white/12 text-white hover:bg-white/20"
+                }`}
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                Modifier la fiche
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setActiveDrawer((d) => (d === "theme" ? "none" : "theme"))
+                }
                 aria-label="Personnaliser la bannière"
                 title="Personnaliser la bannière"
-                className="go-tactile inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/10 text-white backdrop-blur-xs hover:bg-white/20"
+                className={`go-tactile inline-flex h-9 w-9 items-center justify-center rounded-xl border backdrop-blur-xs transition-colors ${
+                  activeDrawer === "theme"
+                    ? "border-white bg-white text-indigo-700"
+                    : "border-white/20 bg-white/10 text-white hover:bg-white/20"
+                }`}
               >
                 <Palette className="h-4 w-4" />
               </button>
-            )}
-          </div>
+            </div>
+          )}
         </div>
 
-        {/* Condensed 5-Metric Key Recap Strip: Montant vendu · Date de fin · Avancement · KPIs attendus · Statut */}
+        {/* Row 2: Condensed 5-Metric Recap Strip */}
         <div
           data-testid="banner-key-recap"
           className="relative z-10 mt-3 grid grid-cols-2 gap-2 border-t border-white/15 pt-3 sm:grid-cols-3 lg:grid-cols-5"
@@ -335,9 +506,174 @@ export function ProjectHeroBanner({
           </div>
         </div>
 
-        {/* Inline Banner Customizer Drawer */}
-        {customizerOpen && canEdit && (
-          <div className="relative z-10 mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/15 bg-slate-950/65 p-3 text-xs text-white backdrop-blur-md">
+        {/* DRAWER A: Modifier la fiche projet (Nom du projet, Clients & Intermédiaires, Dates) */}
+        {activeDrawer === "edit" && canEdit && (
+          <form
+            onSubmit={(e) => void handleSaveProjectFiche(e)}
+            data-testid="banner-edit-project-form"
+            className="relative z-10 mt-3 space-y-4 rounded-xl border border-white/20 bg-slate-950/75 p-4 text-xs text-white backdrop-blur-md"
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-white/15 pb-2.5">
+              <p className="text-xs font-bold text-white">
+                Modifier la fiche projet
+              </p>
+              <button
+                type="button"
+                onClick={() => setActiveDrawer("none")}
+                aria-label="Fermer"
+                className="rounded-lg p-1 text-white/70 hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Project Name + Dates */}
+            <div className="grid gap-3 sm:grid-cols-12">
+              <div className="sm:col-span-6">
+                <label
+                  htmlFor="banner-project-name-input"
+                  className="mb-1 block text-[11px] font-semibold text-white/80"
+                >
+                  Nom du projet
+                </label>
+                <input
+                  id="banner-project-name-input"
+                  type="text"
+                  required
+                  value={projectName}
+                  onChange={(e) => setProjectName(e.target.value)}
+                  placeholder="Ex : Map Fortnite Saison 2..."
+                  className="w-full rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-xs font-semibold text-white placeholder:text-white/50 focus:border-white/50 focus:outline-none"
+                />
+              </div>
+
+              <div className="sm:col-span-3">
+                <label className="mb-1 flex items-center gap-1 text-[11px] font-medium text-white/80">
+                  <Calendar className="h-3 w-3" />
+                  Date de début
+                </label>
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  className="w-full rounded-xl border border-white/20 bg-white/10 px-2.5 py-2 font-mono text-xs text-white focus:border-white/50 focus:outline-none"
+                />
+              </div>
+
+              <div className="sm:col-span-3">
+                <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-indigo-200">
+                  <CalendarClock className="h-3 w-3" />
+                  Date de fin
+                </label>
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  className="w-full rounded-xl border border-indigo-300/50 bg-indigo-500/20 px-2.5 py-2 font-mono text-xs font-semibold text-white focus:border-white focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {/* Clients & Intermédiaires */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-white/80">
+                  Client(s) &amp; Agence intermédiaire
+                </span>
+                <button
+                  type="button"
+                  onClick={handleAddClient}
+                  className="inline-flex items-center gap-1 rounded-lg border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-white/20"
+                >
+                  <Plus className="h-3 w-3" />
+                  Ajouter
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                {clients.map((c) => (
+                  <div key={c.id} className="grid gap-2 sm:grid-cols-12">
+                    <input
+                      type="text"
+                      value={c.name}
+                      onChange={(e) =>
+                        handleUpdateClient(c.id, { name: e.target.value })
+                      }
+                      placeholder="Nom du client ou agence..."
+                      className="rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 text-xs text-white placeholder:text-white/50 focus:border-white/50 focus:outline-none sm:col-span-4"
+                    />
+                    <select
+                      aria-label="Rôle du client"
+                      value={c.role}
+                      onChange={(e) =>
+                        handleUpdateClient(c.id, {
+                          role: e.target.value as ProjectClientRole,
+                        })
+                      }
+                      className="rounded-xl border border-white/20 bg-slate-900 px-2.5 py-1.5 text-xs text-white focus:border-white/50 focus:outline-none sm:col-span-3"
+                    >
+                      {(
+                        Object.entries(CLIENT_ROLE_LABELS) as Array<
+                          [ProjectClientRole, string]
+                        >
+                      ).map(([roleKey, roleLabel]) => (
+                        <option key={roleKey} value={roleKey}>
+                          {roleLabel}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="flex items-center gap-1.5 sm:col-span-5">
+                      <input
+                        type="url"
+                        value={c.websiteUrl}
+                        onChange={(e) =>
+                          handleUpdateClient(c.id, {
+                            websiteUrl: e.target.value,
+                          })
+                        }
+                        placeholder="https://site-client.com"
+                        className="min-w-0 flex-1 rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 font-mono text-xs text-white placeholder:text-white/50 focus:border-white/50 focus:outline-none"
+                      />
+                      {clients.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveClient(c.id)}
+                          aria-label={`Retirer ${c.name}`}
+                          className="rounded-lg p-1.5 text-white/70 hover:bg-rose-500/25 hover:text-rose-200"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 border-t border-white/15 pt-3">
+              <button
+                type="button"
+                onClick={() => setActiveDrawer("none")}
+                className="rounded-xl px-3 py-1.5 text-xs font-medium text-white/80 hover:bg-white/10"
+              >
+                Annuler
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                data-testid="banner-save-project-btn"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-50 disabled:opacity-50"
+              >
+                <Save className="h-3.5 w-3.5" />
+                {saving ? "Enregistrement..." : "Enregistrer"}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* DRAWER B: Personnaliser couleur / image de bannière */}
+        {activeDrawer === "theme" && canEdit && (
+          <div className="relative z-10 mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/15 bg-slate-950/70 p-3 text-xs text-white backdrop-blur-md">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[11px] font-semibold text-white/80">
                 Couleur :
@@ -347,7 +683,7 @@ export function ProjectHeroBanner({
                   key={t}
                   type="button"
                   disabled={saving}
-                  onClick={() => void saveBanner(t, imageUrl)}
+                  onClick={() => void saveBannerAppearance(t, imageUrl)}
                   title={THEME_STYLES[t].label}
                   aria-label={`Thème ${THEME_STYLES[t].label}`}
                   className={`flex h-6 w-6 items-center justify-center rounded-full border-2 transition-transform hover:scale-110 ${THEME_STYLES[t].swatch} ${
@@ -362,7 +698,7 @@ export function ProjectHeroBanner({
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                void saveBanner(theme, imageDraft);
+                void saveBannerAppearance(theme, imageDraft);
               }}
               className="flex min-w-[220px] flex-1 flex-wrap items-center gap-2 sm:max-w-md"
             >
@@ -387,7 +723,7 @@ export function ProjectHeroBanner({
                 <button
                   type="button"
                   disabled={saving}
-                  onClick={() => void saveBanner(theme, "")}
+                  onClick={() => void saveBannerAppearance(theme, "")}
                   className="rounded-lg border border-white/20 px-2.5 py-1.5 text-[11px] text-white/85 hover:bg-white/10"
                 >
                   Retirer
@@ -395,7 +731,7 @@ export function ProjectHeroBanner({
               )}
               <button
                 type="button"
-                onClick={() => setCustomizerOpen(false)}
+                onClick={() => setActiveDrawer("none")}
                 aria-label="Fermer"
                 className="rounded-lg p-1 text-white/70 hover:bg-white/10 hover:text-white"
               >

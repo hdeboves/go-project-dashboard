@@ -3,13 +3,8 @@
 import {
   AlertTriangle,
   BookOpenCheck,
-  Building2,
-  Calendar,
   Check,
-  ClipboardList,
-  ExternalLink,
   FileText,
-  Globe,
   History,
   Lightbulb,
   PackageCheck,
@@ -21,16 +16,12 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  CLIENT_ROLE_LABELS,
-  type ProjectClientContact,
-  type ProjectClientRole,
-  type ProjectDeliverableItem,
-  type ProjectExpectedKpi,
-  type ProjectFicheData,
-  formatWebsiteDisplay,
-  normalizeWebsiteUrl,
+import type {
+  ProjectDeliverableItem,
+  ProjectExpectedKpi,
+  ProjectFicheData,
 } from "@/lib/projects/fiche";
 import {
   formatAuditActionFr,
@@ -60,7 +51,7 @@ interface ProjectFicheCardProps {
   canEdit: boolean;
 }
 
-type EditTab = "infos" | "deliverables" | "risks" | "history";
+type BriefEditTab = "brief" | "risks" | "history";
 
 function formatShortDateTime(iso: string): string {
   const dt = new Date(iso);
@@ -96,11 +87,19 @@ export function ProjectFicheCard({
   suggestedDeliverables,
   canEdit,
 }: ProjectFicheCardProps) {
+  const router = useRouter();
   const [expanded, setExpanded] = useState(false);
-  const [activeTab, setActiveTab] = useState<EditTab>("infos");
+  const [activeTab, setActiveTab] = useState<BriefEditTab>("brief");
   const [fiche, setFiche] = useState<ProjectFicheData>(initialFiche);
   const [savedSnapshot, setSavedSnapshot] = useState(() =>
-    JSON.stringify(initialFiche)
+    JSON.stringify({
+      brief: initialFiche.brief,
+      kpis: initialFiche.kpis,
+      deliverables: initialFiche.deliverables,
+      risks: initialFiche.risks,
+      opportunities: initialFiche.opportunities,
+      rex: initialFiche.rex,
+    })
   );
   const [saving, setSaving] = useState(false);
   const [auditLogs, setAuditLogs] =
@@ -110,13 +109,29 @@ export function ProjectFicheCard({
   const [newKpiTarget, setNewKpiTarget] = useState("");
   const [newDelivTitle, setNewDelivTitle] = useState("");
   const [newDelivCat, setNewDelivCat] = useState("");
+
+  // Quick inline editors right on the readable Brief view
+  const [editingBriefInline, setEditingBriefInline] = useState(false);
+  const [briefDraft, setBriefDraft] = useState(initialFiche.brief);
   const [editingRisksInline, setEditingRisksInline] = useState(false);
   const [risksDraft, setRisksDraft] = useState(initialFiche.risks);
+  const [editingOppInline, setEditingOppInline] = useState(false);
+  const [oppDraft, setOppDraft] = useState(initialFiche.opportunities);
 
-  const isDirty = useMemo(
-    () => JSON.stringify(fiche) !== savedSnapshot,
-    [fiche, savedSnapshot]
+  const currentScopedSlice = useMemo(
+    () =>
+      JSON.stringify({
+        brief: fiche.brief,
+        kpis: fiche.kpis,
+        deliverables: fiche.deliverables,
+        risks: fiche.risks,
+        opportunities: fiche.opportunities,
+        rex: fiche.rex,
+      }),
+    [fiche]
   );
+
+  const isDirty = currentScopedSlice !== savedSnapshot;
 
   const validatedDeliverablesCount = useMemo(
     () => fiche.deliverables.filter((d) => d.validated).length,
@@ -128,23 +143,22 @@ export function ProjectFicheCard({
     [fiche.kpis]
   );
 
-  const persistFiche = useCallback(
+  const persistBrief = useCallback(
     async (
       nextData: ProjectFicheData,
-      opts?: { silentToast?: boolean; toastMessage?: string }
+      opts?: { silentToast?: boolean; toastMessage?: string; refreshBanner?: boolean }
     ) => {
       if (!canEdit) return;
       setSaving(true);
       try {
-        const {
-          stickyNotes: _ignoreSticky,
-          bannerTheme: _ignoreTheme,
-          bannerImageUrl: _ignoreBanner,
-          ...scopedPayload
-        } = nextData;
-        void _ignoreSticky;
-        void _ignoreTheme;
-        void _ignoreBanner;
+        const scopedPayload = {
+          brief: nextData.brief,
+          kpis: nextData.kpis,
+          deliverables: nextData.deliverables,
+          risks: nextData.risks,
+          opportunities: nextData.opportunities,
+          rex: nextData.rex,
+        };
         const res = await fetch(`/api/projects/${projectId}/fiche`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
@@ -158,13 +172,22 @@ export function ProjectFicheCard({
         };
         if (!res.ok || !json.fiche) {
           showToast(
-            json.error ?? "Impossible d'enregistrer la fiche projet.",
+            json.error ?? "Impossible d'enregistrer le brief.",
             "error"
           );
           return;
         }
         setFiche(json.fiche);
-        setSavedSnapshot(JSON.stringify(json.fiche));
+        setSavedSnapshot(
+          JSON.stringify({
+            brief: json.fiche.brief,
+            kpis: json.fiche.kpis,
+            deliverables: json.fiche.deliverables,
+            risks: json.fiche.risks,
+            opportunities: json.fiche.opportunities,
+            rex: json.fiche.rex,
+          })
+        );
         if (json.auditEntry) {
           setAuditLogs((prev) =>
             [
@@ -173,10 +196,11 @@ export function ProjectFicheCard({
             ].slice(0, 8)
           );
         }
+        if (opts?.refreshBanner) {
+          router.refresh();
+        }
         if (!opts?.silentToast) {
-          showToast(
-            opts?.toastMessage ?? json.summary ?? "Fiche projet enregistrée."
-          );
+          showToast(opts?.toastMessage ?? json.summary ?? "Brief enregistré.");
         }
       } catch {
         showToast("Erreur réseau lors de l'enregistrement.", "error");
@@ -184,7 +208,7 @@ export function ProjectFicheCard({
         setSaving(false);
       }
     },
-    [canEdit, projectId]
+    [canEdit, projectId, router]
   );
 
   useEffect(() => {
@@ -192,44 +216,12 @@ export function ProjectFicheCard({
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
-        void persistFiche(fiche);
+        void persistBrief(fiche, { refreshBanner: true });
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [expanded, isDirty, canEdit, fiche, persistFiche]);
-
-  function handleAddClient() {
-    const nextRole: ProjectClientRole = fiche.clients.some(
-      (c) => c.role === "AGENCE_INTERMEDIAIRE"
-    )
-      ? "PARTENAIRE"
-      : "AGENCE_INTERMEDIAIRE";
-    const nextClient: ProjectClientContact = {
-      id: uid("cli"),
-      name: "",
-      role: nextRole,
-      websiteUrl: "",
-    };
-    setFiche((prev) => ({ ...prev, clients: [...prev.clients, nextClient] }));
-  }
-
-  function handleUpdateClient(
-    id: string,
-    patch: Partial<ProjectClientContact>
-  ) {
-    setFiche((prev) => ({
-      ...prev,
-      clients: prev.clients.map((c) => (c.id === id ? { ...c, ...patch } : c)),
-    }));
-  }
-
-  function handleRemoveClient(id: string) {
-    setFiche((prev) => ({
-      ...prev,
-      clients: prev.clients.filter((c) => c.id !== id),
-    }));
-  }
+  }, [expanded, isDirty, canEdit, fiche, persistBrief]);
 
   function handleAddKpi(e: React.FormEvent) {
     e.preventDefault();
@@ -245,7 +237,10 @@ export function ProjectFicheCard({
     setFiche(next);
     setNewKpiLabel("");
     setNewKpiTarget("");
-    void persistFiche(next, { toastMessage: `KPI ajouté : « ${label} »` });
+    void persistBrief(next, {
+      toastMessage: `KPI ajouté : « ${label} »`,
+      refreshBanner: true,
+    });
   }
 
   function handleToggleKpi(id: string) {
@@ -257,7 +252,7 @@ export function ProjectFicheCard({
       ),
     };
     setFiche(next);
-    void persistFiche(next, { silentToast: true });
+    void persistBrief(next, { silentToast: true, refreshBanner: true });
   }
 
   function handleRemoveKpi(id: string) {
@@ -267,7 +262,7 @@ export function ProjectFicheCard({
       kpis: fiche.kpis.filter((k) => k.id !== id),
     };
     setFiche(next);
-    void persistFiche(next, { silentToast: true });
+    void persistBrief(next, { silentToast: true, refreshBanner: true });
   }
 
   function handleAddDeliverable(e: React.FormEvent) {
@@ -287,7 +282,7 @@ export function ProjectFicheCard({
     setFiche(next);
     setNewDelivTitle("");
     setNewDelivCat("");
-    void persistFiche(next, { toastMessage: `Livrable ajouté : « ${title} »` });
+    void persistBrief(next, { toastMessage: `Livrable ajouté : « ${title} »` });
   }
 
   function handleToggleDeliverable(id: string) {
@@ -301,7 +296,7 @@ export function ProjectFicheCard({
       ),
     };
     setFiche(next);
-    void persistFiche(next, {
+    void persistBrief(next, {
       toastMessage: nextValidated
         ? `Livrable validé : « ${target?.title ?? ""} »`
         : `Validation retirée : « ${target?.title ?? ""} »`,
@@ -315,7 +310,7 @@ export function ProjectFicheCard({
       deliverables: fiche.deliverables.filter((d) => d.id !== id),
     };
     setFiche(next);
-    void persistFiche(next, { silentToast: true });
+    void persistBrief(next, { silentToast: true });
   }
 
   function handleImportSuggestedDeliverables() {
@@ -339,7 +334,7 @@ export function ProjectFicheCard({
     }
     if (toAdd.length === 0) {
       showToast(
-        "Tous les livrables Drive / jalons sont déjà dans la fiche.",
+        "Tous les livrables Drive / jalons sont déjà dans le brief.",
         "info"
       );
       return;
@@ -349,22 +344,21 @@ export function ProjectFicheCard({
       deliverables: [...fiche.deliverables, ...toAdd],
     };
     setFiche(next);
-    void persistFiche(next, {
-      toastMessage: `${toAdd.length} livrable(s) importé(s) dans la fiche projet.`,
+    void persistBrief(next, {
+      toastMessage: `${toAdd.length} livrable(s) importé(s) dans le brief.`,
     });
   }
 
-  const editTabs: Array<{ id: EditTab; label: string; badge?: string }> = [
-    { id: "infos", label: "Infos & Brief" },
+  const editTabs: Array<{ id: BriefEditTab; label: string; badge?: string }> = [
     {
-      id: "deliverables",
-      label: "Livrables & KPIs",
+      id: "brief",
+      label: "Contexte, Livrables & KPIs",
       badge:
         totalDeliverablesCount + fiche.kpis.length > 0
           ? String(totalDeliverablesCount + fiche.kpis.length)
           : undefined,
     },
-    { id: "risks", label: "Risques & REX" },
+    { id: "risks", label: "Risques, Opportunités & REX" },
     {
       id: "history",
       label: "Historique",
@@ -381,25 +375,23 @@ export function ProjectFicheCard({
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 px-5 py-4 sm:px-6 dark:border-white/[0.06]">
         <div className="flex flex-wrap items-center gap-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-500/12 text-indigo-600 dark:bg-indigo-400/15 dark:text-indigo-300">
-            <ClipboardList className="h-4 w-4" />
+            <FileText className="h-4 w-4" />
           </span>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-sm font-bold tracking-tight text-zinc-950 dark:text-white">
-                Fiche projet
-              </h2>
-              {totalDeliverablesCount > 0 && (
-                <span className="rounded-md bg-emerald-500/12 px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
-                  {validatedDeliverablesCount}/{totalDeliverablesCount} livrables
-                </span>
-              )}
-              {fiche.risks.trim().length > 0 && (
-                <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
-                  <AlertTriangle className="h-3 w-3" />
-                  Risques
-                </span>
-              )}
-            </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-sm font-bold tracking-tight text-zinc-950 dark:text-white">
+              Brief
+            </h2>
+            {totalDeliverablesCount > 0 && (
+              <span className="rounded-md bg-emerald-500/12 px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
+                {validatedDeliverablesCount}/{totalDeliverablesCount} livrables
+              </span>
+            )}
+            {fiche.risks.trim().length > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                <AlertTriangle className="h-3 w-3" />
+                Risques
+              </span>
+            )}
           </div>
         </div>
 
@@ -408,7 +400,7 @@ export function ProjectFicheCard({
             <button
               type="button"
               disabled={saving}
-              onClick={() => void persistFiche(fiche)}
+              onClick={() => void persistBrief(fiche, { refreshBanner: true })}
               data-testid="fiche-save-btn"
               className="go-btn-primary go-tactile inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold disabled:opacity-50"
             >
@@ -430,90 +422,91 @@ export function ProjectFicheCard({
             ) : (
               <>
                 <Pencil className="h-3.5 w-3.5" />
-                Modifier la fiche
+                Modifier le brief
               </>
             )}
           </button>
         </div>
       </div>
 
-      {/* CLEAN READABLE SUMMARY MODE (default) */}
+      {/* CLEAN READABLE BRIEF VIEW (default): Contexte · Livrables · KPIs · Risques · Opportunités */}
       {!expanded && (
         <div className="space-y-5 p-5 sm:p-6">
-          {/* 1. Clients & Intermédiaires */}
+          {/* 1. Contexte / Brief */}
           <div className="space-y-2">
-            <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
-              <Building2 className="h-3.5 w-3.5 text-indigo-500" />
-              Client(s) &amp; Intermédiaire
-            </p>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {fiche.clients.map((client) => {
-                const safeUrl = normalizeWebsiteUrl(client.websiteUrl);
-                return (
-                  <div
-                    key={client.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-200/70 bg-zinc-50/70 px-3.5 py-2.5 text-xs dark:border-white/[0.06] dark:bg-white/[0.025]"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold text-zinc-900 dark:text-white">
-                        {client.name || "Client sans nom"}
-                      </p>
-                      <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-                        {client.role === "AGENCE_INTERMEDIAIRE"
-                          ? "Agence / Client direct"
-                          : client.role === "PARTENAIRE"
-                            ? "Partenaire"
-                            : "Client final"}
-                      </p>
-                    </div>
-                    {safeUrl && (
-                      <a
-                        href={safeUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex max-w-[160px] items-center gap-1 truncate rounded-lg bg-indigo-500/10 px-2.5 py-1 font-mono text-[11px] font-medium text-indigo-700 hover:bg-indigo-500/20 dark:bg-indigo-400/15 dark:text-indigo-300"
-                      >
-                        <Globe className="h-3 w-3 shrink-0" />
-                        <span className="truncate">
-                          {formatWebsiteDisplay(client.websiteUrl)}
-                        </span>
-                        <ExternalLink className="h-3 w-3 shrink-0" />
-                      </a>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 2. Brief du projet (aéré & lisible) */}
-          <div className="space-y-2 border-t border-zinc-100 pt-4 dark:border-white/[0.06]">
             <div className="flex items-center justify-between gap-2">
               <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
                 <FileText className="h-3.5 w-3.5 text-sky-500" />
-                Brief &amp; Contexte
+                Contexte &amp; Brief
               </p>
-              {canEdit && !fiche.brief.trim() && (
+              {canEdit && !editingBriefInline && (
                 <button
                   type="button"
                   onClick={() => {
-                    setActiveTab("infos");
-                    setExpanded(true);
+                    setBriefDraft(fiche.brief);
+                    setEditingBriefInline(true);
                   }}
                   className="text-[11px] font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
                 >
-                  + Rédiger le brief
+                  {fiche.brief.trim() ? "Modifier" : "+ Rédiger"}
                 </button>
               )}
             </div>
-            <p className="whitespace-pre-line text-[13px] leading-relaxed text-zinc-700 dark:text-zinc-200">
-              {fiche.brief.trim()
-                ? fiche.brief.trim()
-                : "Aucun brief renseigné pour l'instant. Cliquez sur « Modifier la fiche » pour préciser les objectifs, livrables et dates clés."}
-            </p>
+
+            {editingBriefInline && canEdit ? (
+              <div className="space-y-2">
+                <textarea
+                  autoFocus
+                  rows={4}
+                  value={briefDraft}
+                  onChange={(e) => setBriefDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                      e.preventDefault();
+                      const next = { ...fiche, brief: briefDraft };
+                      setFiche(next);
+                      setEditingBriefInline(false);
+                      void persistBrief(next, { toastMessage: "Contexte mis à jour." });
+                    } else if (e.key === "Escape") {
+                      setEditingBriefInline(false);
+                    }
+                  }}
+                  placeholder="Contexte, objectif business du client, dispositif créatif / gaming / influence, cible prioritaire..."
+                  className="w-full rounded-xl border border-indigo-300 bg-white p-3 text-xs leading-relaxed text-zinc-900 placeholder:text-zinc-400 focus:border-indigo-500 focus:outline-none dark:border-indigo-400/40 dark:bg-[#111216] dark:text-white"
+                />
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingBriefInline(false)}
+                    className="rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-white/10"
+                  >
+                    Annuler
+                  </button>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => {
+                      const next = { ...fiche, brief: briefDraft };
+                      setFiche(next);
+                      setEditingBriefInline(false);
+                      void persistBrief(next, { toastMessage: "Contexte mis à jour." });
+                    }}
+                    className="go-btn-primary rounded-lg px-3 py-1 text-xs font-semibold disabled:opacity-50"
+                  >
+                    Enregistrer
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <p className="whitespace-pre-line text-[13px] leading-relaxed text-zinc-700 dark:text-zinc-200">
+                {fiche.brief.trim()
+                  ? fiche.brief.trim()
+                  : "Aucun contexte renseigné pour le moment."}
+              </p>
+            )}
           </div>
 
-          {/* 3. Livrables & KPIs clés (lecture directe + coche rapide) */}
+          {/* 2. Livrables & KPIs attendus */}
           <div className="grid gap-4 border-t border-zinc-100 pt-4 sm:grid-cols-2 dark:border-white/[0.06]">
             {/* Livrables */}
             <div className="space-y-2">
@@ -527,7 +520,7 @@ export function ProjectFicheCard({
                   <button
                     type="button"
                     onClick={() => {
-                      setActiveTab("deliverables");
+                      setActiveTab("brief");
                       setExpanded(true);
                     }}
                     className="text-[11px] font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
@@ -543,7 +536,7 @@ export function ProjectFicheCard({
                 </p>
               ) : (
                 <div className="space-y-1.5">
-                  {fiche.deliverables.slice(0, 4).map((deliv) => (
+                  {fiche.deliverables.slice(0, 5).map((deliv) => (
                     <button
                       key={deliv.id}
                       type="button"
@@ -569,16 +562,16 @@ export function ProjectFicheCard({
                       </span>
                     </button>
                   ))}
-                  {fiche.deliverables.length > 4 && (
+                  {fiche.deliverables.length > 5 && (
                     <button
                       type="button"
                       onClick={() => {
-                        setActiveTab("deliverables");
+                        setActiveTab("brief");
                         setExpanded(true);
                       }}
                       className="text-[11px] font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
                     >
-                      Voir les {fiche.deliverables.length - 4} autres livrables →
+                      Voir les {fiche.deliverables.length - 5} autres livrables →
                     </button>
                   )}
                 </div>
@@ -596,7 +589,7 @@ export function ProjectFicheCard({
                   <button
                     type="button"
                     onClick={() => {
-                      setActiveTab("deliverables");
+                      setActiveTab("brief");
                       setExpanded(true);
                     }}
                     className="text-[11px] font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
@@ -612,7 +605,7 @@ export function ProjectFicheCard({
                 </p>
               ) : (
                 <div className="space-y-1.5">
-                  {fiche.kpis.slice(0, 4).map((kpi) => (
+                  {fiche.kpis.slice(0, 5).map((kpi) => (
                     <button
                       key={kpi.id}
                       type="button"
@@ -646,98 +639,188 @@ export function ProjectFicheCard({
             </div>
           </div>
 
-          {/* 4. Risques identifiés (toujours directement visibles + édition rapide inline) */}
-          <div
-            data-testid="fiche-risks-section"
-            className={`rounded-xl border p-3.5 transition-colors ${
-              fiche.risks.trim().length > 0
-                ? "border-amber-500/30 bg-amber-50/70 dark:border-amber-400/25 dark:bg-amber-500/[0.08]"
-                : "border-dashed border-amber-400/35 bg-amber-50/25 dark:border-amber-400/20 dark:bg-amber-500/[0.03]"
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <p className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-amber-800 uppercase dark:text-amber-300">
-                <AlertTriangle className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
-                Risques identifiés
-              </p>
-              {canEdit && !editingRisksInline && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRisksDraft(fiche.risks);
-                    setEditingRisksInline(true);
-                  }}
-                  className="text-[11px] font-semibold text-amber-800 hover:underline dark:text-amber-300"
-                >
-                  {fiche.risks.trim().length > 0
-                    ? "Modifier"
-                    : "+ Noter un risque"}
-                </button>
+          {/* 3. Risques identifiés & Opportunités (toujours visibles côte à côte + édition inline) */}
+          <div className="grid gap-3 border-t border-zinc-100 pt-4 sm:grid-cols-2 dark:border-white/[0.06]">
+            {/* Risques identifiés */}
+            <div
+              data-testid="fiche-risks-section"
+              className={`rounded-xl border p-3.5 transition-colors ${
+                fiche.risks.trim().length > 0
+                  ? "border-amber-500/30 bg-amber-50/70 dark:border-amber-400/25 dark:bg-amber-500/[0.08]"
+                  : "border-dashed border-amber-400/35 bg-amber-50/25 dark:border-amber-400/20 dark:bg-amber-500/[0.03]"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-amber-800 uppercase dark:text-amber-300">
+                  <AlertTriangle className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                  Risques identifiés
+                </p>
+                {canEdit && !editingRisksInline && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRisksDraft(fiche.risks);
+                      setEditingRisksInline(true);
+                    }}
+                    className="text-[11px] font-semibold text-amber-800 hover:underline dark:text-amber-300"
+                  >
+                    {fiche.risks.trim().length > 0 ? "Modifier" : "+ Ajouter"}
+                  </button>
+                )}
+              </div>
+
+              {editingRisksInline && canEdit ? (
+                <div className="mt-2 space-y-2">
+                  <textarea
+                    autoFocus
+                    rows={3}
+                    value={risksDraft}
+                    onChange={(e) => setRisksDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                        e.preventDefault();
+                        const next = { ...fiche, risks: risksDraft };
+                        setFiche(next);
+                        setEditingRisksInline(false);
+                        void persistBrief(next, {
+                          toastMessage: "Risques identifiés mis à jour.",
+                        });
+                      } else if (e.key === "Escape") {
+                        setEditingRisksInline(false);
+                      }
+                    }}
+                    placeholder="Délais validation juridique, disponibilité talent, dépendance technique..."
+                    className="w-full rounded-xl border border-amber-300 bg-white p-2.5 text-xs leading-relaxed text-zinc-900 placeholder:text-zinc-400 focus:border-amber-500 focus:outline-none dark:border-amber-400/35 dark:bg-[#111216] dark:text-white"
+                  />
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditingRisksInline(false)}
+                      className="rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-600 hover:bg-black/5 dark:text-zinc-300 dark:hover:bg-white/10"
+                    >
+                      Annuler
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => {
+                        const next = { ...fiche, risks: risksDraft };
+                        setFiche(next);
+                        setEditingRisksInline(false);
+                        void persistBrief(next, {
+                          toastMessage: "Risques identifiés mis à jour.",
+                        });
+                      }}
+                      className="go-btn-primary rounded-lg px-3 py-1 text-xs font-semibold disabled:opacity-50"
+                    >
+                      Enregistrer
+                    </button>
+                  </div>
+                </div>
+              ) : fiche.risks.trim().length > 0 ? (
+                <p className="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-amber-950 dark:text-amber-100">
+                  {fiche.risks.trim()}
+                </p>
+              ) : (
+                <p className="mt-1.5 text-xs text-amber-900/75 dark:text-amber-200/75">
+                  Aucun risque identifié.
+                </p>
               )}
             </div>
 
-            {editingRisksInline && canEdit ? (
-              <div className="mt-2 space-y-2">
-                <textarea
-                  autoFocus
-                  rows={3}
-                  value={risksDraft}
-                  onChange={(e) => setRisksDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-                      e.preventDefault();
-                      const next = { ...fiche, risks: risksDraft };
-                      setFiche(next);
-                      setEditingRisksInline(false);
-                      void persistFiche(next, {
-                        toastMessage: "Risques identifiés mis à jour.",
-                      });
-                    } else if (e.key === "Escape") {
-                      setEditingRisksInline(false);
-                    }
-                  }}
-                  placeholder="Délais validation juridique, disponibilité talent, dépendance technique, contrainte budget..."
-                  className="w-full rounded-xl border border-amber-300 bg-white p-2.5 text-xs leading-relaxed text-zinc-900 placeholder:text-zinc-400 focus:border-amber-500 focus:outline-none dark:border-amber-400/35 dark:bg-[#111216] dark:text-white"
-                />
-                <div className="flex items-center justify-end gap-2">
+            {/* Opportunités */}
+            <div
+              data-testid="fiche-opportunities-section"
+              className={`rounded-xl border p-3.5 transition-colors ${
+                fiche.opportunities.trim().length > 0
+                  ? "border-emerald-500/30 bg-emerald-50/70 dark:border-emerald-400/25 dark:bg-emerald-500/[0.08]"
+                  : "border-dashed border-emerald-400/35 bg-emerald-50/25 dark:border-emerald-400/20 dark:bg-emerald-500/[0.03]"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-emerald-800 uppercase dark:text-emerald-300">
+                  <Lightbulb className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                  Opportunités
+                </p>
+                {canEdit && !editingOppInline && (
                   <button
                     type="button"
-                    onClick={() => setEditingRisksInline(false)}
-                    className="rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-600 hover:bg-black/5 dark:text-zinc-300 dark:hover:bg-white/10"
-                  >
-                    Annuler
-                  </button>
-                  <button
-                    type="button"
-                    disabled={saving}
                     onClick={() => {
-                      const next = { ...fiche, risks: risksDraft };
-                      setFiche(next);
-                      setEditingRisksInline(false);
-                      void persistFiche(next, {
-                        toastMessage: "Risques identifiés mis à jour.",
-                      });
+                      setOppDraft(fiche.opportunities);
+                      setEditingOppInline(true);
                     }}
-                    className="go-btn-primary rounded-lg px-3 py-1 text-xs font-semibold disabled:opacity-50"
+                    className="text-[11px] font-semibold text-emerald-800 hover:underline dark:text-emerald-300"
                   >
-                    Enregistrer
+                    {fiche.opportunities.trim().length > 0
+                      ? "Modifier"
+                      : "+ Ajouter"}
                   </button>
-                </div>
+                )}
               </div>
-            ) : fiche.risks.trim().length > 0 ? (
-              <p className="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-amber-950 dark:text-amber-100">
-                {fiche.risks.trim()}
-              </p>
-            ) : (
-              <p className="mt-1.5 text-xs text-amber-900/75 dark:text-amber-200/75">
-                Aucun risque identifié pour le moment.
-              </p>
-            )}
+
+              {editingOppInline && canEdit ? (
+                <div className="mt-2 space-y-2">
+                  <textarea
+                    autoFocus
+                    rows={3}
+                    value={oppDraft}
+                    onChange={(e) => setOppDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                        e.preventDefault();
+                        const next = { ...fiche, opportunities: oppDraft };
+                        setFiche(next);
+                        setEditingOppInline(false);
+                        void persistBrief(next, {
+                          toastMessage: "Opportunités mises à jour.",
+                        });
+                      } else if (e.key === "Escape") {
+                        setEditingOppInline(false);
+                      }
+                    }}
+                    placeholder="Upsells potentiels, saison 2, activation influence complémentaire, reconduction..."
+                    className="w-full rounded-xl border border-emerald-300 bg-white p-2.5 text-xs leading-relaxed text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:outline-none dark:border-emerald-400/35 dark:bg-[#111216] dark:text-white"
+                  />
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditingOppInline(false)}
+                      className="rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-600 hover:bg-black/5 dark:text-zinc-300 dark:hover:bg-white/10"
+                    >
+                      Annuler
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => {
+                        const next = { ...fiche, opportunities: oppDraft };
+                        setFiche(next);
+                        setEditingOppInline(false);
+                        void persistBrief(next, {
+                          toastMessage: "Opportunités mises à jour.",
+                        });
+                      }}
+                      className="go-btn-primary rounded-lg px-3 py-1 text-xs font-semibold disabled:opacity-50"
+                    >
+                      Enregistrer
+                    </button>
+                  </div>
+                </div>
+              ) : fiche.opportunities.trim().length > 0 ? (
+                <p className="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-emerald-950 dark:text-emerald-100">
+                  {fiche.opportunities.trim()}
+                </p>
+              ) : (
+                <p className="mt-1.5 text-xs text-emerald-900/75 dark:text-emerald-200/75">
+                  Aucune opportunité notée.
+                </p>
+              )}
+            </div>
           </div>
         </div>
       )}
 
-      {/* TABBED FULL EDIT MODE (clean & structured, never a giant vertical wall) */}
+      {/* TABBED FULL BRIEF EDIT MODE */}
       {expanded && (
         <div
           data-testid="project-fiche-full-view"
@@ -772,164 +855,30 @@ export function ProjectFicheCard({
             ))}
           </div>
 
-          {/* TAB 1: Infos, Clients, Dates & Brief */}
-          {activeTab === "infos" && (
+          {/* TAB 1: Contexte, Livrables & KPIs */}
+          {activeTab === "brief" && (
             <div className="space-y-5">
-              {/* Dates clés (Début & Fin — mise en avant!) */}
-              <div className="rounded-2xl border border-zinc-200/80 bg-white p-4 dark:border-white/[0.08] dark:bg-[#111216]">
-                <h3 className="mb-3 flex items-center gap-2 text-xs font-bold text-zinc-900 dark:text-white">
-                  <Calendar className="h-4 w-4 text-indigo-500" />
-                  Dates clés du projet
-                </h3>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1 block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                      Date de début
-                    </label>
-                    <input
-                      type="date"
-                      disabled={!canEdit}
-                      value={fiche.startDate}
-                      onChange={(e) =>
-                        setFiche((prev) => ({
-                          ...prev,
-                          startDate: e.target.value,
-                        }))
-                      }
-                      className="w-full rounded-xl border border-zinc-200 bg-zinc-50/70 px-3 py-2 font-mono text-xs text-zinc-900 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-white/[0.09] dark:bg-white/[0.04] dark:text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
-                      Date de fin du projet (importante)
-                    </label>
-                    <input
-                      type="date"
-                      disabled={!canEdit}
-                      value={fiche.endDate}
-                      onChange={(e) =>
-                        setFiche((prev) => ({
-                          ...prev,
-                          endDate: e.target.value,
-                        }))
-                      }
-                      className="w-full rounded-xl border border-indigo-300/80 bg-indigo-50/30 px-3 py-2 font-mono text-xs font-semibold text-zinc-900 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-indigo-400/35 dark:bg-indigo-500/[0.08] dark:text-white"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Clients */}
-              <div className="rounded-2xl border border-zinc-200/80 bg-white p-4 dark:border-white/[0.08] dark:bg-[#111216]">
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <h3 className="text-xs font-bold text-zinc-900 dark:text-white">
-                    Clients &amp; Agences intermédiaires
-                  </h3>
-                  {canEdit && (
-                    <button
-                      type="button"
-                      onClick={handleAddClient}
-                      className="go-tactile inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300"
-                    >
-                      <Plus className="h-3 w-3" />
-                      Ajouter
-                    </button>
-                  )}
-                </div>
-
-                <div className="space-y-2">
-                  {fiche.clients.map((client) => (
-                    <div
-                      key={client.id}
-                      className="grid gap-2 sm:grid-cols-12"
-                    >
-                      <input
-                        type="text"
-                        disabled={!canEdit}
-                        value={client.name}
-                        onChange={(e) =>
-                          handleUpdateClient(client.id, { name: e.target.value })
-                        }
-                        placeholder="Nom du client ou agence..."
-                        className="rounded-xl border border-zinc-200 bg-zinc-50/70 px-3 py-1.5 text-xs font-medium text-zinc-900 focus:border-indigo-500 focus:bg-white focus:outline-none sm:col-span-4 dark:border-white/[0.09] dark:bg-white/[0.04] dark:text-white"
-                      />
-                      <select
-                        aria-label="Rôle du client"
-                        disabled={!canEdit}
-                        value={client.role}
-                        onChange={(e) =>
-                          handleUpdateClient(client.id, {
-                            role: e.target.value as ProjectClientRole,
-                          })
-                        }
-                        className="rounded-xl border border-zinc-200 bg-zinc-50/70 px-2.5 py-1.5 text-xs text-zinc-700 focus:border-indigo-500 focus:outline-none sm:col-span-3 dark:border-white/[0.09] dark:bg-[#171920] dark:text-zinc-200"
-                      >
-                        {(
-                          Object.entries(CLIENT_ROLE_LABELS) as Array<
-                            [ProjectClientRole, string]
-                          >
-                        ).map(([roleKey, roleLabel]) => (
-                          <option key={roleKey} value={roleKey}>
-                            {roleLabel}
-                          </option>
-                        ))}
-                      </select>
-                      <div className="flex items-center gap-1.5 sm:col-span-5">
-                        <input
-                          type="url"
-                          disabled={!canEdit}
-                          value={client.websiteUrl}
-                          onChange={(e) =>
-                            handleUpdateClient(client.id, {
-                              websiteUrl: e.target.value,
-                            })
-                          }
-                          placeholder="https://site-client.com"
-                          className="min-w-0 flex-1 rounded-xl border border-zinc-200 bg-zinc-50/70 px-3 py-1.5 font-mono text-xs text-zinc-900 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-white/[0.09] dark:bg-white/[0.04] dark:text-white"
-                        />
-                        {canEdit && fiche.clients.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveClient(client.id)}
-                            aria-label={`Retirer ${client.name}`}
-                            className="rounded-lg p-1.5 text-zinc-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Brief */}
               <div className="rounded-2xl border border-zinc-200/80 bg-white p-4 dark:border-white/[0.08] dark:bg-[#111216]">
                 <label
                   htmlFor="fiche-brief-textarea"
                   className="mb-2 flex items-center gap-2 text-xs font-bold text-zinc-900 dark:text-white"
                 >
                   <FileText className="h-3.5 w-3.5 text-sky-500" />
-                  Brief concis du projet
+                  Contexte &amp; Brief
                 </label>
                 <textarea
                   id="fiche-brief-textarea"
-                  rows={5}
+                  rows={4}
                   disabled={!canEdit}
                   value={fiche.brief}
                   onChange={(e) =>
                     setFiche((prev) => ({ ...prev, brief: e.target.value }))
                   }
-                  placeholder="Contexte, objectif business du client, dispositif créatif / gaming / influence, cible prioritaire et messages clés..."
-                  className="w-full rounded-xl border border-zinc-200 bg-zinc-50/70 p-3 text-xs leading-relaxed text-zinc-900 placeholder:text-zinc-400 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-white/[0.09] dark:bg-white/[0.04] dark:text-white dark:placeholder:text-zinc-500"
+                  placeholder="Contexte, objectif business du client, dispositif créatif / gaming / influence..."
+                  className="w-full rounded-xl border border-zinc-200 bg-zinc-50/70 p-3 text-xs leading-relaxed text-zinc-900 placeholder:text-zinc-400 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-white/[0.09] dark:bg-white/[0.04] dark:text-white"
                 />
               </div>
-            </div>
-          )}
 
-          {/* TAB 2: Livrables & KPIs */}
-          {activeTab === "deliverables" && (
-            <div className="space-y-5">
               {/* Livrables */}
               <div className="rounded-2xl border border-zinc-200/80 bg-white p-4 dark:border-white/[0.08] dark:bg-[#111216]">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -955,16 +904,12 @@ export function ProjectFicheCard({
                   )}
                 </div>
 
-                {fiche.deliverables.length === 0 ? (
-                  <p className="mb-3 rounded-xl border border-dashed border-zinc-200 px-3 py-4 text-center text-xs text-zinc-500 dark:border-white/[0.08] dark:text-zinc-400">
-                    Aucun livrable listé pour le moment.
-                  </p>
-                ) : (
+                {fiche.deliverables.length > 0 && (
                   <div className="mb-3 space-y-2">
                     {fiche.deliverables.map((deliv) => (
                       <div
                         key={deliv.id}
-                        className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-xs ${
+                        className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
                           deliv.validated
                             ? "border-emerald-500/25 bg-emerald-500/[0.05] dark:border-emerald-400/25 dark:bg-emerald-500/[0.08]"
                             : "border-zinc-200/70 bg-zinc-50/70 dark:border-white/[0.06] dark:bg-white/[0.025]"
@@ -1138,7 +1083,7 @@ export function ProjectFicheCard({
             </div>
           )}
 
-          {/* TAB 3: Risques, Opportunités & REX */}
+          {/* TAB 2: Risques, Opportunités & REX */}
           {activeTab === "risks" && (
             <div className="space-y-4">
               <div className="rounded-2xl border border-amber-500/25 bg-white p-4 dark:border-amber-400/20 dark:bg-[#111216]">
@@ -1209,7 +1154,7 @@ export function ProjectFicheCard({
             </div>
           )}
 
-          {/* TAB 4: Historique */}
+          {/* TAB 3: Historique */}
           {activeTab === "history" && (
             <div className="rounded-2xl border border-zinc-200/80 bg-white p-4 dark:border-white/[0.08] dark:bg-[#111216]">
               <h3 className="mb-3 flex items-center gap-2 text-xs font-bold text-zinc-900 dark:text-white">
@@ -1260,11 +1205,11 @@ export function ProjectFicheCard({
               <button
                 type="button"
                 disabled={saving || !isDirty}
-                onClick={() => void persistFiche(fiche)}
+                onClick={() => void persistBrief(fiche, { refreshBanner: true })}
                 className="go-btn-primary go-tactile inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-45"
               >
                 <Save className="h-3.5 w-3.5" />
-                {saving ? "Enregistrement..." : "Enregistrer la fiche"}
+                {saving ? "Enregistrement..." : "Enregistrer le brief"}
               </button>
             </div>
           )}
