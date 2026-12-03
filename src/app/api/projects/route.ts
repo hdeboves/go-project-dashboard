@@ -8,6 +8,7 @@ import {
   getCurrentUser,
   requireWorkspaceUser,
   toPublicUser,
+  upsertUserByEmail,
 } from "@/lib/auth/session";
 import { getGoogleGateway } from "@/lib/container";
 import { toCents } from "@/lib/budget/calculator";
@@ -47,6 +48,15 @@ const CreateProjectSchema = z.object({
   kickoffDate: z.string().trim().optional(),
   launchDate: z.string().trim().optional(),
   memberEmails: z.array(z.string().email()).optional(),
+  members: z
+    .array(
+      z.object({
+        userId: z.string().min(1).optional(),
+        email: z.string().email().optional(),
+        role: z.enum(["EDITOR", "VIEWER"]).optional().default("EDITOR"),
+      })
+    )
+    .optional(),
 });
 
 export async function GET(req: NextRequest) {
@@ -537,6 +547,17 @@ export async function POST(req: NextRequest) {
       gateway = await getGoogleGateway();
     }
 
+    const initialFicheJson =
+      body.kickoffDate || body.launchDate
+        ? JSON.stringify(
+            parseProjectFiche(null, {
+              clientName: client,
+              derivedStartDate: body.kickoffDate || "",
+              derivedEndDate: body.launchDate || "",
+            })
+          )
+        : "{}";
+
     const project = await prisma.project.create({
       data: {
         codeProjet,
@@ -545,6 +566,7 @@ export async function POST(req: NextRequest) {
         category,
         ownerId: currentUser?.id ?? null,
         isSandbox,
+        ficheJson: initialFicheJson,
       },
     });
 
@@ -660,26 +682,65 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Optional initial team sharing
-    if (body.memberEmails && body.memberEmails.length > 0) {
-      for (const email of body.memberEmails) {
-        const clean = email.trim().toLowerCase();
-        const found = await prisma.user.findUnique({ where: { email: clean } });
-        if (found && found.id !== currentUser?.id) {
-          await prisma.projectMember
-            .upsert({
-              where: {
-                projectId_userId: { projectId: project.id, userId: found.id },
-              },
-              update: {},
-              create: {
-                projectId: project.id,
-                userId: found.id,
-                role: "EDITOR",
-              },
-            })
-            .catch(() => undefined);
+    // Optional initial team sharing (selected collaborators + emails)
+    const invitedMembers: Array<{
+      userId?: string;
+      email?: string;
+      role: "EDITOR" | "VIEWER";
+    }> = [
+      ...(body.members ?? []).map((m) => ({
+        userId: m.userId,
+        email: m.email,
+        role: (m.role ?? "EDITOR") as "EDITOR" | "VIEWER",
+      })),
+      ...(body.memberEmails ?? []).map((email) => ({
+        email,
+        role: "EDITOR" as const,
+      })),
+    ];
+
+    const addedUserIds = new Set<string>();
+    for (const entry of invitedMembers) {
+      let targetUserId: string | null = null;
+      if (entry.userId) {
+        const byId = await prisma.user.findUnique({
+          where: { id: entry.userId },
+          select: { id: true },
+        });
+        targetUserId = byId?.id ?? null;
+      } else if (entry.email) {
+        const clean = entry.email.trim().toLowerCase();
+        const existing = await prisma.user.findUnique({
+          where: { email: clean },
+          select: { id: true },
+        });
+        if (existing) {
+          targetUserId = existing.id;
+        } else {
+          const created = await upsertUserByEmail(prisma, { email: clean });
+          targetUserId = created.id;
         }
+      }
+
+      if (
+        targetUserId &&
+        targetUserId !== currentUser?.id &&
+        !addedUserIds.has(targetUserId)
+      ) {
+        addedUserIds.add(targetUserId);
+        await prisma.projectMember
+          .upsert({
+            where: {
+              projectId_userId: { projectId: project.id, userId: targetUserId },
+            },
+            update: { role: entry.role },
+            create: {
+              projectId: project.id,
+              userId: targetUserId,
+              role: entry.role,
+            },
+          })
+          .catch(() => undefined);
       }
     }
 

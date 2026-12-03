@@ -8,6 +8,7 @@ import {
   ArrowUpDown,
   Building2,
   CalendarClock,
+  Check,
   ExternalLink,
   FolderKanban,
   FolderOpen,
@@ -379,6 +380,14 @@ export default function ProjectsPage() {
   const [provisionDrive, setProvisionDrive] = useState(false);
   const [startPhaseValue, setStartPhaseValue] = useState<string>("0");
 
+  // Team collaborators picker for new project creation
+  const [teamUsers, setTeamUsers] = useState<PortfolioMemberUser[]>([]);
+  const [selectedMembers, setSelectedMembers] = useState<
+    Array<{ userId: string; role: "EDITOR" | "VIEWER" }>
+  >([]);
+  const [invitedEmailInput, setInvitedEmailInput] = useState("");
+  const [invitedEmails, setInvitedEmails] = useState<string[]>([]);
+
   const [shareTarget, setShareTarget] = useState<{
     id: string;
     label: string;
@@ -400,7 +409,10 @@ export default function ProjectsPage() {
       const projectsUrl = adminScopeAll
         ? "/api/projects?scope=all"
         : "/api/projects";
-      const projRes = await fetch(projectsUrl, { cache: "no-store" });
+      const [projRes, usersRes] = await Promise.all([
+        fetch(projectsUrl, { cache: "no-store" }),
+        fetch("/api/users", { cache: "no-store" }),
+      ]);
       if (projRes.ok) {
         const json = (await projRes.json()) as {
           projects: PortfolioProjectItem[];
@@ -410,6 +422,12 @@ export default function ProjectsPage() {
         setProjects(json.projects);
         setSummary(json.portfolioSummary ?? null);
         setIsAdmin(Boolean(json.isAdmin));
+      }
+      if (usersRes.ok) {
+        const usersJson = (await usersRes.json()) as {
+          users?: PortfolioMemberUser[];
+        };
+        setTeamUsers(usersJson.users ?? []);
       }
     } finally {
       setLoading(false);
@@ -462,6 +480,8 @@ export default function ProjectsPage() {
           cloneFromProjectId: cloneFromProjectId || undefined,
           kickoffDate: kickoffDate || undefined,
           launchDate: launchDate || undefined,
+          members: selectedMembers.length > 0 ? selectedMembers : undefined,
+          memberEmails: invitedEmails.length > 0 ? invitedEmails : undefined,
           isSandbox: sandboxMode,
           provisionDrive,
           activateProject: true,
@@ -477,12 +497,20 @@ export default function ProjectsPage() {
           text: json.error ?? "Impossible de créer le projet.",
         });
       } else {
-        const msg = `Projet « ${nomJeu} » (CP ${codeProjet}) créé et activé.`;
+        const collabCount = selectedMembers.length + invitedEmails.length;
+        const collabSuffix =
+          collabCount > 0
+            ? ` avec ${collabCount} collaborateur${collabCount > 1 ? "s" : ""}`
+            : "";
+        const msg = `Projet « ${nomJeu} » (CP ${codeProjet}) créé${collabSuffix} et activé.`;
         setFeedback({ type: "success", text: msg });
         showToast(msg);
         setCodeProjet("");
         setClient("");
         setNomJeu("");
+        setSelectedMembers([]);
+        setInvitedEmails([]);
+        setInvitedEmailInput("");
         setCreateOpen(false);
         await loadProjects();
         await refreshShell();
@@ -1218,6 +1246,175 @@ export default function ProjectsPage() {
                 tabular
                 className="min-h-10 text-xs"
               />
+            </div>
+
+            {/* Collaborateurs sur le projet */}
+            <div
+              data-testid="create-project-collaborators"
+              className="space-y-2.5 rounded-xl border border-[var(--go-border)] bg-[var(--go-surface-subtle)] p-3.5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--go-text)]">
+                  <Users
+                    className="h-3.5 w-3.5 text-[var(--go-primary)]"
+                    aria-hidden="true"
+                  />
+                  Collaborateurs sur le projet
+                </span>
+                <span className="text-[11px] text-[var(--go-muted)]">
+                  Cliquez sur vos collègues pour leur donner accès dès la
+                  création
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {shellStatus?.currentUser && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--go-primary)]/30 bg-[var(--go-primary-container)] py-1 pr-2.5 pl-1.5 text-xs font-semibold text-[var(--go-primary-on-container)]">
+                    <AvatarDisplay
+                      avatarId={shellStatus.currentUser.avatarId}
+                      avatarBg={shellStatus.currentUser.avatarBg}
+                      size="xs"
+                    />
+                    <span>
+                      {firstNameOf(
+                        shellStatus.currentUser.name,
+                        shellStatus.currentUser.email
+                      )}{" "}
+                      (Propriétaire)
+                    </span>
+                  </span>
+                )}
+
+                {teamUsers
+                  .filter((u) => u.id !== shellStatus?.currentUser?.id)
+                  .map((user) => {
+                    const selected = selectedMembers.find(
+                      (m) => m.userId === user.id
+                    );
+                    return (
+                      <div
+                        key={user.id}
+                        className={`inline-flex items-center gap-1 rounded-full border py-0.5 pr-1.5 pl-1 text-xs transition-colors ${
+                          selected
+                            ? "border-[var(--go-primary)] bg-[var(--go-primary-container)] text-[var(--go-primary-on-container)]"
+                            : "border-[var(--go-border-strong)] bg-[var(--go-surface)] text-[var(--go-text-secondary)] hover:border-[var(--go-primary)]/50"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedMembers((prev) =>
+                              prev.some((m) => m.userId === user.id)
+                                ? prev.filter((m) => m.userId !== user.id)
+                                : [...prev, { userId: user.id, role: "EDITOR" }]
+                            );
+                          }}
+                          className="inline-flex items-center gap-1.5 px-1 py-0.5 font-medium"
+                        >
+                          <AvatarDisplay
+                            avatarId={user.avatarId}
+                            avatarBg={user.avatarBg}
+                            size="xs"
+                          />
+                          <span>{firstNameOf(user.name, user.email)}</span>
+                          {selected && <Check className="h-3 w-3" />}
+                        </button>
+
+                        {selected && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedMembers((prev) =>
+                                prev.map((m) =>
+                                  m.userId === user.id
+                                    ? {
+                                        ...m,
+                                        role:
+                                          m.role === "EDITOR"
+                                            ? "VIEWER"
+                                            : "EDITOR",
+                                      }
+                                    : m
+                                )
+                              );
+                            }}
+                            title="Basculer entre Édition et Lecture seule"
+                            className="rounded-full bg-[var(--go-surface)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--go-text)]"
+                          >
+                            {selected.role === "EDITOR" ? "Édition" : "Lecture"}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+
+                {invitedEmails.map((email) => (
+                  <span
+                    key={email}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[var(--go-primary)]/40 bg-[var(--go-primary-container)] px-2.5 py-1 text-xs font-medium text-[var(--go-primary-on-container)]"
+                  >
+                    <span>{email}</span>
+                    <button
+                      type="button"
+                      aria-label={`Retirer ${email}`}
+                      onClick={() =>
+                        setInvitedEmails((prev) =>
+                          prev.filter((e) => e !== email)
+                        )
+                      }
+                      className="rounded-full p-0.5 hover:bg-black/10"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+
+              {/* Optional invite by email */}
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <Input
+                  type="email"
+                  aria-label="Ajouter un collaborateur par email"
+                  value={invitedEmailInput}
+                  onChange={(e) => setInvitedEmailInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      const clean = invitedEmailInput.trim().toLowerCase();
+                      if (
+                        clean &&
+                        /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean) &&
+                        !invitedEmails.includes(clean)
+                      ) {
+                        setInvitedEmails((prev) => [...prev, clean]);
+                        setInvitedEmailInput("");
+                      }
+                    }
+                  }}
+                  placeholder="Inviter par email (ex : prenom@gamersorigin.com)"
+                  containerClassName="min-w-[220px] flex-1 sm:max-w-xs"
+                  className="min-h-9 text-xs"
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    const clean = invitedEmailInput.trim().toLowerCase();
+                    if (!clean || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
+                      showToast("Saisissez une adresse email valide.", "error");
+                      return;
+                    }
+                    if (!invitedEmails.includes(clean)) {
+                      setInvitedEmails((prev) => [...prev, clean]);
+                    }
+                    setInvitedEmailInput("");
+                  }}
+                  icon={<Plus className="h-3.5 w-3.5" />}
+                >
+                  Ajouter
+                </Button>
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--go-border)] pt-3.5">
