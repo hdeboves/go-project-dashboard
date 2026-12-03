@@ -87,7 +87,7 @@ export function CascadeRulesPanel({
               className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2 text-xs dark:border-slate-800/80 dark:bg-slate-800/60"
             >
               <div className="flex min-w-0 items-center gap-2">
-                <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">
+                <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">
                   {MILESTONE_LABELS[rule.milestoneType] ?? rule.milestoneType}
                 </span>
                 <span className="font-mono text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
@@ -109,14 +109,14 @@ export function CascadeRulesPanel({
                       setConfirmDeleteId(null);
                       void onDeleteRule(rule.id);
                     }}
-                    className="rounded-lg bg-rose-600 px-2 py-1 text-[10px] font-semibold text-white hover:bg-rose-700"
+                    className="rounded-lg bg-rose-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-rose-700"
                   >
                     Confirmer
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmDeleteId(null)}
-                    className="rounded-lg px-1.5 py-1 text-[10px] text-slate-500"
+                    className="rounded-lg px-1.5 py-1 text-[11px] text-slate-500"
                   >
                     Annuler
                   </button>

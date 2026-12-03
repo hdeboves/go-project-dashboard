@@ -77,7 +77,7 @@ export function VeilleProposalPanel({
           type="button"
           disabled={runningVeille}
           onClick={() => void onRunVeille()}
-          className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white shadow-2xs hover:bg-rose-700 disabled:opacity-50"
+          className="go-btn-primary inline-flex items-center gap-2 px-4 py-2 text-xs disabled:opacity-50"
         >
           <Sparkles className="h-3.5 w-3.5" />
           {runningVeille ? "Analyse en cours..." : "Analyser emails & Drive"}

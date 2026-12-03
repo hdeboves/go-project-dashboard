@@ -62,7 +62,7 @@ export async function GET() {
       prisma.calendarEvent.findMany({
         where: {
           projectId: { in: projectIds },
-          status: "ACTIVE",
+          status: { in: ["SCHEDULED", "ACTIVE"] },
           startAt: { gte: pastWindow },
         },
         orderBy: [{ startAt: "asc" }],

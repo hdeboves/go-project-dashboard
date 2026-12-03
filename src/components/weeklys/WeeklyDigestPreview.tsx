@@ -59,14 +59,14 @@ export function WeeklyDigestPreview({
                 </p>
                 <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-slate-500 dark:text-slate-400">
                   <span className="truncate">{t.phase}</span>
-                  <span className="whitespace-nowrap font-mono text-[10px]">
+                  <span className="whitespace-nowrap font-mono text-[11px]">
                     {t.startDate?.slice(0, 10) ?? "?"} →{" "}
                     {t.endDate?.slice(0, 10) ?? "?"}
                   </span>
                 </p>
               </div>
               <span
-                className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                   t.status === "TERMINE"
                     ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
                     : t.status === "EN_ATTENTE_CLIENT"

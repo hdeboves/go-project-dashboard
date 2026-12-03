@@ -18,6 +18,8 @@ import {
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useShell } from "@/components/ShellContext";
+import { WorkspaceSmartChip } from "@/components/workspace/WorkspaceSmartChip";
 import {
   INFLUENCE_PLATFORMS,
   type InfluencePlatform,
@@ -32,22 +34,6 @@ import {
   extractYouTubeVideoId,
   isYouTubeUrl,
 } from "@/lib/reporting/youtube-fetcher";
-
-interface ShellStatus {
-  activeProjectId: string | null;
-  activeProject: {
-    id: string;
-    codeProjet: string;
-    client: string;
-    nomJeu: string;
-    isSandbox: boolean;
-    reportingSheetId?: string | null;
-    reportingTemplateSlidesId?: string | null;
-    talentsJson?: string;
-  } | null;
-  googleConnected: boolean;
-  geminiConfigured: boolean;
-}
 
 interface FortniteRow {
   id: string;
@@ -191,9 +177,14 @@ function metricToDraft(m: InfluenceMetricItem): EditableMetricDraft {
 export function ReportingDashboard() {
   const searchParams = useSearchParams();
   const queryProjectId = searchParams.get("projectId");
+  const {
+    status: shell,
+    loading: shellLoading,
+    setWorkspaceOpen,
+    setActiveWorkspaceTab,
+  } = useShell();
 
   const [stepTab, setStepTab] = useState<StepTab>("fortnite");
-  const [shell, setShell] = useState<ShellStatus | null>(null);
   const [projectId, setProjectId] = useState<string | null>(queryProjectId);
   const [loading, setLoading] = useState(true);
 
@@ -284,17 +275,15 @@ export function ReportingDashboard() {
 
   const loadAllData = useCallback(
     async (explicitProjectId?: string | null, showSpinner = false) => {
+      if (shellLoading && !explicitProjectId && !queryProjectId && !shell) {
+        return;
+      }
       if (showSpinner) setLoading(true);
       try {
-        const shellRes = await fetch("/api/shell/status", {
-          cache: "no-store",
-        });
-        let resolvedId = explicitProjectId ?? queryProjectId ?? null;
-        if (shellRes.ok) {
-          const shellJson = (await shellRes.json()) as ShellStatus;
-          setShell(shellJson);
-          if (!resolvedId) resolvedId = shellJson.activeProjectId;
-          setReportingSheetId(shellJson.activeProject?.reportingSheetId || "");
+        const resolvedId =
+          explicitProjectId ?? queryProjectId ?? shell?.activeProjectId ?? null;
+        if (shell?.activeProject?.reportingSheetId) {
+          setReportingSheetId(shell.activeProject.reportingSheetId);
         }
         setProjectId(resolvedId);
         setSlidesFileId(null);
@@ -382,10 +371,12 @@ export function ReportingDashboard() {
           }
         }
       } finally {
-        setLoading(false);
+        if (!(shellLoading && !explicitProjectId && !queryProjectId && !shell)) {
+          setLoading(false);
+        }
       }
     },
-    [queryProjectId]
+    [queryProjectId, shell, shellLoading]
   );
 
   useEffect(() => {
@@ -957,7 +948,7 @@ export function ReportingDashboard() {
   ];
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="mx-auto max-w-[1600px] space-y-6">
       {/* Calm Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -969,6 +960,47 @@ export function ReportingDashboard() {
               ? `${shell.activeProject.client} — ${shell.activeProject.nomJeu} (CP ${shell.activeProject.codeProjet})`
               : "Sélectionnez un projet dans la barre latérale."}
           </p>
+          <div className="mt-2.5 flex flex-wrap items-center gap-2">
+            <WorkspaceSmartChip
+              app="sheets"
+              label="Sheet Bilan 06.2"
+              status={reportingSheetId ? "Consolidé" : "À générer"}
+              tone={reportingSheetId ? "success" : "neutral"}
+              href={
+                reportingSheetId
+                  ? `https://docs.google.com/spreadsheets/d/${reportingSheetId}/edit`
+                  : undefined
+              }
+              onPreview={() => {
+                setActiveWorkspaceTab("drive");
+                setWorkspaceOpen(true);
+              }}
+              previewLabel="Ouvrir panneau Workspace"
+              meta={{
+                title: "06.2 Reporting Bilan (4 onglets)",
+                description:
+                  "Classeur Google Sheets consolidant Fortnite, Influence validée et Verbatims.",
+                policyNote: "Exclusivement réservé aux captures validées",
+              }}
+            />
+            <WorkspaceSmartChip
+              app="slides"
+              label="Slides Client 06.3"
+              status={publishedExtMessage ? "Publié [EXT]" : slidesFileId ? "Prêt" : "À créer"}
+              tone={publishedExtMessage ? "success" : "neutral"}
+              href={
+                slidesFileId
+                  ? `https://docs.google.com/presentation/d/${slidesFileId}/edit`
+                  : undefined
+              }
+              meta={{
+                title: "06.3 Deck Bilan & Miroir [EXT.04]",
+                description:
+                  "Généré en brouillon interne puis publié manuellement dans l'espace client après validation.",
+                policyNote: "Publication client sur validation humaine",
+              }}
+            />
+          </div>
         </div>
 
         <button
@@ -1179,7 +1211,7 @@ export function ReportingDashboard() {
                 disabled={uploadingFortnite || !projectId}
                 onClick={() => void handleFortniteUpload()}
                 data-testid="fortnite-import-btn"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                className="go-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-xs disabled:opacity-50"
               >
                 <Upload className="h-3.5 w-3.5" />
                 {uploadingFortnite ? "Import..." : "Importer"}
@@ -1673,7 +1705,7 @@ export function ReportingDashboard() {
                   href={`/api/projects/${projectId}/reporting/export-xlsx`}
                   download={`reporting_${shell?.activeProject?.codeProjet ?? projectId}.xlsx`}
                   data-testid="export-xlsx-link"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700"
+                  className="go-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-xs"
                 >
                   <Download className="h-4 w-4" />
                   Télécharger Excel
@@ -2054,7 +2086,7 @@ export function ReportingDashboard() {
                 }
                 onClick={() => void handlePublishExt()}
                 data-testid="publish-ext-btn"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-45"
+                className="go-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-xs disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <ExternalLink className="h-4 w-4" />
                 {publishingExt ? "Publication..." : "Publier pour le client"}
@@ -2093,7 +2125,7 @@ export function ReportingDashboard() {
                   key={slide.objectId}
                   className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/60"
                 >
-                  <span className="text-[10px] font-semibold text-indigo-600 uppercase dark:text-indigo-400">
+                  <span className="text-[11px] font-semibold text-indigo-600 uppercase dark:text-indigo-400">
                     Slide {slide.index}
                   </span>
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white">

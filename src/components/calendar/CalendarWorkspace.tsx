@@ -22,6 +22,7 @@ import {
   CascadeTimeline,
   type CalendarEventView,
 } from "@/components/calendar/CascadeTimeline";
+import { WorkspaceSmartChip } from "@/components/workspace/WorkspaceSmartChip";
 
 interface GlobalAgendaItem {
   id: string;
@@ -40,21 +41,15 @@ interface GlobalAgendaItem {
   };
 }
 
-interface ShellStatusResponse {
-  activeProjectId: string | null;
-  projects: Array<{
-    id: string;
-    codeProjet: string;
-    client: string;
-    nomJeu: string;
-    isSandbox: boolean;
-  }>;
-  googleConnected: boolean;
-}
-
 export function CalendarWorkspace() {
   const router = useRouter();
-  const { selectProject } = useShell();
+  const {
+    selectProject,
+    status: shellStatus,
+    loading: shellLoading,
+    setWorkspaceOpen,
+    setActiveWorkspaceTab,
+  } = useShell();
   const searchParams = useSearchParams();
   const queryProjectId = searchParams.get("projectId");
 
@@ -81,11 +76,11 @@ export function CalendarWorkspace() {
   const loadCalendar = useCallback(async () => {
     setLoading(true);
     try {
-      const shellRes = await fetch("/api/shell/status", { cache: "no-store" });
-      const shell = shellRes.ok
-        ? ((await shellRes.json()) as ShellStatusResponse)
-        : null;
-      const targetId = queryProjectId || shell?.activeProjectId || null;
+      if (shellLoading && !queryProjectId && !shellStatus) {
+        return;
+      }
+
+      const targetId = queryProjectId || shellStatus?.activeProjectId || null;
 
       if (!targetId) {
         setProjectId(null);
@@ -95,14 +90,14 @@ export function CalendarWorkspace() {
       }
 
       setProjectId(targetId);
-      const proj = shell?.projects.find((p) => p.id === targetId);
+      const proj = shellStatus?.projects.find((p) => p.id === targetId);
       setProjectLabel(
         proj
           ? `${proj.client} — ${proj.nomJeu} (CP ${proj.codeProjet})`
           : `Projet actif`
       );
 
-      if (shell && !shell.googleConnected) {
+      if (shellStatus && !shellStatus.googleConnected) {
         setSetupRequiredMsg(
           "Connectez Google Workspace dans Paramètres pour activer l'agenda projet."
         );
@@ -138,9 +133,11 @@ export function CalendarWorkspace() {
         });
       }
     } finally {
-      setLoading(false);
+      if (!(shellLoading && !queryProjectId && !shellStatus)) {
+        setLoading(false);
+      }
     }
-  }, [queryProjectId]);
+  }, [queryProjectId, shellLoading, shellStatus]);
 
   useEffect(() => {
     let active = true;
@@ -298,7 +295,7 @@ export function CalendarWorkspace() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="mx-auto max-w-[1600px] space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
@@ -307,6 +304,37 @@ export function CalendarWorkspace() {
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {projectLabel || "Sélectionnez un projet dans la barre du haut."}
           </p>
+          <div className="mt-2.5 flex flex-wrap items-center gap-2">
+            <WorkspaceSmartChip
+              app="calendar"
+              label="Agenda secondaire projet"
+              status={calendarId ? "Actif" : "À créer"}
+              tone={calendarId ? "success" : "neutral"}
+              onPreview={() => {
+                setActiveWorkspaceTab("overview");
+                setWorkspaceOpen(true);
+              }}
+              previewLabel="Ouvrir panneau Workspace"
+              meta={{
+                title: calendarSummary || "Agenda dédié projet",
+                description:
+                  "Agenda Google secondaire isolé par projet pour vos jalons Influence, Map Fortnite et Weeklys.",
+                policyNote: "Isolation agenda personnel garantie",
+              }}
+            />
+            <WorkspaceSmartChip
+              app="calendar"
+              label="Agenda personnel (primary)"
+              status="Protégé"
+              tone="locked"
+              meta={{
+                title: "Protection R4 Google Calendar",
+                description:
+                  "L'application n'écrit jamais sur l'agenda principal (primary) des collaborateurs.",
+                policyNote: "Écriture strictement sur agenda secondaire",
+              }}
+            />
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -484,7 +512,7 @@ export function CalendarWorkspace() {
             value={shareEmailsInput}
             onChange={(e) => setShareEmailsInput(e.target.value)}
             placeholder="Partager avec des collègues (emails séparés par virgule)"
-            className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-rose-400 focus:bg-white focus:outline-none dark:border-slate-800 dark:bg-slate-800/60 dark:text-white dark:focus:bg-slate-900"
+            className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white focus:outline-none dark:border-slate-800 dark:bg-slate-800/60 dark:text-white dark:focus:bg-slate-900"
           />
         </div>
       </div>

@@ -54,7 +54,7 @@ export function CascadeTimeline({ events }: { events: CalendarEventView[] }) {
                 </div>
 
                 <span
-                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                     cancelled
                       ? "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
                       : "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"

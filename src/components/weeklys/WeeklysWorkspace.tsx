@@ -13,7 +13,9 @@ import {
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useShell } from "@/components/ShellContext";
 import { WeeklyTemplateEditor } from "@/components/templates/WeeklyTemplateEditor";
+import { WorkspaceSmartChip } from "@/components/workspace/WorkspaceSmartChip";
 import {
   VisualPicker,
   type WeeklyVisualView,
@@ -37,25 +39,20 @@ interface WeeklyReportView {
   createdAt: string;
 }
 
-interface ShellStatusResponse {
-  activeProjectId: string | null;
-  projects: Array<{
-    id: string;
-    codeProjet: string;
-    client: string;
-    nomJeu: string;
-  }>;
-  googleConnected: boolean;
-}
-
 function currentWorkWeekWindow(): { weekStart: string; weekEnd: string } {
   return getParisWorkWeekWindow();
 }
 
 export function WeeklysWorkspace() {
   const searchParams = useSearchParams();
+  const {
+    status: shellStatus,
+    setWorkspaceOpen,
+    setActiveWorkspaceTab,
+  } = useShell();
   const queryProjectId = searchParams.get("projectId");
   const queryTab = searchParams.get("tab");
+  const queryFromMeetingId = searchParams.get("fromMeetingId");
   const lastProjectIdRef = useRef<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<"composer" | "template">(
@@ -95,46 +92,34 @@ export function WeeklysWorkspace() {
     text: string;
   } | null>(null);
 
-  // 1. Resolve active project from shell (only on mount / shell refresh, NOT on date change!)
-  const resolveShell = useCallback(async () => {
-    try {
-      const shellRes = await fetch("/api/shell/status", { cache: "no-store" });
-      if (!shellRes.ok) return;
-      const shell = (await shellRes.json()) as ShellStatusResponse;
-      const targetId = queryProjectId || shell.activeProjectId || null;
+  // 1. Resolve active project from shell context (never re-fetch /api/shell/status on date change)
+  useEffect(() => {
+    if (!shellStatus) return;
+    let active = true;
+    const sync = async () => {
+      await Promise.resolve();
+      if (!active) return;
+      const targetId = queryProjectId || shellStatus.activeProjectId || null;
       setProjectId(targetId);
-      const proj = shell.projects.find((p) => p.id === targetId);
+      const proj = shellStatus.projects.find((p) => p.id === targetId);
       setProjectLabel(
         proj
           ? `${proj.client} — ${proj.nomJeu} (CP ${proj.codeProjet})`
           : "Projet actif"
       );
-      if (!shell.googleConnected) {
+      if (!shellStatus.googleConnected) {
         setSetupRequiredMsg(
           "Connectez Google Workspace dans Paramètres pour créer vos Slides et brouillons Gmail."
         );
       } else {
         setSetupRequiredMsg(null);
       }
-    } catch {
-      // ignore transient error
-    }
-  }, [queryProjectId]);
-
-  useEffect(() => {
-    let active = true;
-    const init = async () => {
-      await Promise.resolve();
-      if (active) await resolveShell();
     };
-    void init();
-    const onRefresh = () => void resolveShell();
-    window.addEventListener("go:shell-refresh", onRefresh);
+    void sync();
     return () => {
       active = false;
-      window.removeEventListener("go:shell-refresh", onRefresh);
     };
-  }, [resolveShell]);
+  }, [queryProjectId, shellStatus]);
 
   // 2. Load Weekly preview when project or dates change
   const loadWeeklys = useCallback(async () => {
@@ -299,8 +284,13 @@ export function WeeklysWorkspace() {
     }
   }
 
+  const latestWeeklySlidesId =
+    weeklys.find((w) => w.slidesFileId)?.slidesFileId ??
+    shellStatus?.activeProject?.weeklyTemplateSlidesId ??
+    null;
+
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="mx-auto max-w-[1600px] space-y-6">
       {/* Calm Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -312,10 +302,58 @@ export function WeeklysWorkspace() {
               <Mail className="h-3 w-3" />
               Brouillon Gmail uniquement (zéro envoi auto)
             </span>
+            {queryFromMeetingId && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">
+                <Sparkles className="h-3 w-3" />
+                Préparé depuis CR réunion
+              </span>
+            )}
           </div>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {projectLabel || "Sélectionnez un projet dans la barre latérale."}
           </p>
+          <div className="mt-2.5 flex flex-wrap items-center gap-2">
+            <WorkspaceSmartChip
+              app="slides"
+              label="Slides 03.2"
+              status={latestWeeklySlidesId ? "Prêt" : "Modèle"}
+              tone={latestWeeklySlidesId ? "success" : "neutral"}
+              href={
+                latestWeeklySlidesId
+                  ? `https://docs.google.com/presentation/d/${latestWeeklySlidesId}/edit`
+                  : undefined
+              }
+              onPreview={() => {
+                setActiveWorkspaceTab("drive");
+                setWorkspaceOpen(true);
+              }}
+              previewLabel="Ouvrir panneau Workspace"
+              meta={{
+                title: "03.2 Weeklys (Google Slides)",
+                description:
+                  "Deck hebdomadaire client généré dans le dossier Drive client.",
+                policyNote: "Deck partagé client après relecture",
+              }}
+            />
+            <WorkspaceSmartChip
+              app="gmail"
+              label="Brouillons Gmail"
+              status="Draft-First"
+              tone="neutral"
+              href="https://mail.google.com/mail/u/0/#drafts"
+              onPreview={() => {
+                setActiveWorkspaceTab("comms");
+                setWorkspaceOpen(true);
+              }}
+              previewLabel="Voir communications"
+              meta={{
+                title: "Gmail Draft-First",
+                description:
+                  "L'application crée uniquement des brouillons Gmail prêts à relire (users.drafts.create), jamais d'envoi automatique.",
+                policyNote: "R4 · Aucun envoi mail automatique",
+              }}
+            />
+          </div>
         </div>
       </div>
 
@@ -373,7 +411,7 @@ export function WeeklysWorkspace() {
             onClick={() => setActiveTab("composer")}
             className={`inline-flex items-center gap-2 border-b-2 pb-3 text-xs font-semibold transition-colors ${
               activeTab === "composer"
-                ? "border-rose-600 text-slate-900 dark:border-rose-400 dark:text-white"
+                ? "border-indigo-600 text-slate-900 dark:border-indigo-400 dark:text-white"
                 : "border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
             }`}
           >
@@ -386,11 +424,11 @@ export function WeeklysWorkspace() {
             data-testid="weekly-tab-template"
             className={`inline-flex items-center gap-1.5 border-b-2 pb-3 text-xs font-semibold transition-colors ${
               activeTab === "template"
-                ? "border-rose-600 text-rose-700 dark:border-rose-400 dark:text-rose-300"
+                ? "border-indigo-600 text-indigo-700 dark:border-indigo-400 dark:text-indigo-300"
                 : "border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
             }`}
           >
-            <Sparkles className="h-3.5 w-3.5 text-rose-500" />
+            <Sparkles className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />
             Modèle vierge
           </button>
         </div>
@@ -702,7 +740,7 @@ export function WeeklysWorkspace() {
               type="button"
               disabled={!projectId || generating}
               onClick={() => void handleGenerateWeekly()}
-              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-rose-700 disabled:opacity-50"
+              className="go-btn-primary mt-4 flex w-full items-center justify-center gap-2 px-4 py-2.5 text-xs disabled:opacity-50"
             >
               <Sparkles className="h-4 w-4" />
               {generating ? "Création en cours..." : "Générer le Weekly"}

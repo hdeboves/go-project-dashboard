@@ -35,27 +35,19 @@ import {
   type RetroProposalView,
 } from "@/components/retroplanning/VeilleProposalPanel";
 import { RetroTemplateEditor } from "@/components/templates/RetroTemplateEditor";
+import { WorkspaceSmartChip } from "@/components/workspace/WorkspaceSmartChip";
 import { showToast } from "@/lib/toast";
-
-interface ShellStatusResponse {
-  activeProjectId: string | null;
-  projects: Array<{
-    id: string;
-    codeProjet: string;
-    client: string;
-    nomJeu: string;
-    isSandbox: boolean;
-    retroplanningSheetId?: string | null;
-  }>;
-  googleConnected: boolean;
-  geminiConfigured: boolean;
-}
 
 type AsanaTab = "list" | "kanban" | "timeline" | "ai" | "history" | "template";
 
 export function RetroplanningWorkspace() {
   const searchParams = useSearchParams();
-  const { status: shellStatus } = useShell();
+  const {
+    status: shellStatus,
+    loading: shellLoading,
+    setWorkspaceOpen,
+    setActiveWorkspaceTab,
+  } = useShell();
   const queryProjectId = searchParams.get("projectId");
   const queryTab = searchParams.get("tab");
   const queryOnlyMine = searchParams.get("mine") === "1";
@@ -138,12 +130,11 @@ export function RetroplanningWorkspace() {
         setLoading(true);
       }
       try {
-        const shellRes = await fetch("/api/shell/status", { cache: "no-store" });
-        const shell = shellRes.ok
-          ? ((await shellRes.json()) as ShellStatusResponse)
-          : null;
+        if (shellLoading && !queryProjectId && !shellStatus) {
+          return;
+        }
 
-        const targetId = queryProjectId || shell?.activeProjectId || null;
+        const targetId = queryProjectId || shellStatus?.activeProjectId || null;
         if (!targetId) {
           setProjectId(null);
           setRetroSheetId(null);
@@ -154,7 +145,7 @@ export function RetroplanningWorkspace() {
         }
 
         setProjectId(targetId);
-        const proj = shell?.projects.find((p) => p.id === targetId);
+        const proj = shellStatus?.projects.find((p) => p.id === targetId);
         setProjectLabel(
           proj
             ? `${proj.client} — ${proj.nomJeu} (CP ${proj.codeProjet})`
@@ -162,7 +153,7 @@ export function RetroplanningWorkspace() {
         );
         setRetroSheetId(proj?.retroplanningSheetId ?? null);
 
-        if (shell && !shell.googleConnected) {
+        if (shellStatus && !shellStatus.googleConnected) {
           setSetupRequiredMsg(
             "Connectez Google Workspace dans Paramètres pour synchroniser le planning avec Google Sheets."
           );
@@ -206,11 +197,13 @@ export function RetroplanningWorkspace() {
           showToast("Planning synchronisé depuis Google Sheets.");
         }
       } finally {
-        setLoading(false);
+        if (!(shellLoading && !queryProjectId && !shellStatus)) {
+          setLoading(false);
+        }
         setSyncingSheet(false);
       }
     },
-    [queryProjectId]
+    [queryProjectId, shellLoading, shellStatus]
   );
 
   useEffect(() => {
@@ -656,7 +649,7 @@ export function RetroplanningWorkspace() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="mx-auto max-w-[1600px] space-y-6">
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -682,6 +675,42 @@ export function RetroplanningWorkspace() {
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {projectLabel || "Sélectionnez un projet dans le menu de gauche."}
           </p>
+          <div className="mt-2.5 flex flex-wrap items-center gap-2">
+            <WorkspaceSmartChip
+              app="sheets"
+              label="Sheet 02.1"
+              status={retroSheetId ? "Lié" : "À lier"}
+              tone={retroSheetId ? "success" : "neutral"}
+              href={
+                retroSheetId
+                  ? `https://docs.google.com/spreadsheets/d/${retroSheetId}/edit`
+                  : undefined
+              }
+              onPreview={() => {
+                setActiveWorkspaceTab("drive");
+                setWorkspaceOpen(true);
+              }}
+              previewLabel="Ouvrir panneau Workspace"
+              meta={{
+                title: "02.1 Retroplanning (Google Sheets)",
+                description:
+                  "Planning interne de production synchronisé manuellement depuis Google Sheets.",
+                policyNote: "Usage interne agence uniquement",
+              }}
+            />
+            <WorkspaceSmartChip
+              app="drive"
+              label="Verrou [EXT] 02.1"
+              status="Protégé"
+              tone="locked"
+              meta={{
+                title: "Verrou permanent 02.1 → [EXT]",
+                description:
+                  "Le retroplanning n'est jamais synchronisé automatiquement vers l'espace client. Utilisez un export PDF ponctuel validé dans Drive.",
+                policyNote: "R4 · Aucune synchro continue client",
+              }}
+            />
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -1073,7 +1102,7 @@ export function RetroplanningWorkspace() {
             <Sparkles className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />
             Veille IA
             {pendingProposalsCount > 0 && (
-              <span className="rounded-full bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">
+              <span className="rounded-full bg-indigo-100 px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">
                 {pendingProposalsCount}
               </span>
             )}

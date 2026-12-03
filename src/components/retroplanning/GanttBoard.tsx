@@ -574,7 +574,7 @@ export function GanttBoard({
               <UserCheck className="h-3.5 w-3.5" />
               Mes tâches
               <span
-                className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
+                className={`rounded-full px-1.5 py-0.5 font-mono text-[11px] tabular-nums ${
                   onlyMine
                     ? "bg-white/20 text-white"
                     : "bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300"
@@ -963,7 +963,7 @@ export function GanttBoard({
                               {task.owner && (
                                 <span
                                   title={task.owner}
-                                  className="flex h-5 w-5 items-center justify-center rounded-full bg-indigo-50 text-[10px] font-bold text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300"
+                                  className="flex h-5 w-5 items-center justify-center rounded-full bg-indigo-50 text-[11px] font-bold text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300"
                                 >
                                   {initials(task.owner)}
                                 </span>
@@ -980,7 +980,7 @@ export function GanttBoard({
                             </div>
                             <div className="flex items-center gap-1.5">
                               {task.isMilestone && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700 ring-1 ring-violet-600/20 dark:bg-violet-500/15 dark:text-violet-300">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700 ring-1 ring-violet-600/20 dark:bg-violet-500/15 dark:text-violet-300">
                                   <Flag className="h-2.5 w-2.5" />
                                   Jalon
                                 </span>
@@ -992,7 +992,7 @@ export function GanttBoard({
                                 onChange={(e) =>
                                   void handleQuickStatus(task, e.target.value)
                                 }
-                                className="rounded-lg border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                                className="rounded-lg border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                               >
                                 {KANBAN_COLUMNS.map((c) => (
                                   <option key={c.id} value={c.id}>
@@ -1095,14 +1095,14 @@ export function GanttBoard({
                                 setPhaseBusy(null);
                               }
                             }}
-                            className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white hover:bg-rose-700"
+                            className="rounded bg-rose-600 px-1.5 py-0.5 text-[11px] font-bold text-white hover:bg-rose-700"
                           >
                             Oui
                           </button>
                           <button
                             type="button"
                             onClick={() => setConfirmDeletePhase(null)}
-                            className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                            className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
                           >
                             Non
                           </button>
@@ -1195,13 +1195,13 @@ export function GanttBoard({
                                   {task.tache}
                                 </span>
                                 {task.isMilestone && (
-                                  <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700 ring-1 ring-violet-600/20 dark:bg-violet-500/15 dark:text-violet-300">
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700 ring-1 ring-violet-600/20 dark:bg-violet-500/15 dark:text-violet-300">
                                     <Flag className="h-2.5 w-2.5" />
                                     Jalon
                                   </span>
                                 )}
                                 {isLate && (
-                                  <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700 dark:bg-rose-500/20 dark:text-rose-300">
+                                  <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 dark:bg-rose-500/20 dark:text-rose-300">
                                     Retard
                                   </span>
                                 )}
@@ -1217,7 +1217,7 @@ export function GanttBoard({
                           <div className="flex flex-wrap items-center gap-2.5">
                             {task.owner && (
                               <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 py-0.5 pr-2.5 pl-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-sky-100 text-[10px] font-bold text-sky-700 dark:bg-sky-500/20 dark:text-sky-300">
+                                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-sky-100 text-[11px] font-bold text-sky-700 dark:bg-sky-500/20 dark:text-sky-300">
                                   {initials(task.owner)}
                                 </span>
                                 {task.owner}
@@ -1234,7 +1234,7 @@ export function GanttBoard({
                                   onChange={(e) => setInlineStartVal(e.target.value)}
                                   className="rounded-lg border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
                                 />
-                                <span className="text-[10px] text-slate-400">→</span>
+                                <span className="text-[11px] text-slate-400">→</span>
                                 <input
                                   type="date"
                                   aria-label="Date de fin"
@@ -1253,7 +1253,7 @@ export function GanttBoard({
                                       expectedUpdatedAt: task.updatedAt,
                                     });
                                   }}
-                                  className="rounded-lg bg-sky-600 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-sky-700"
+                                  className="rounded-lg bg-sky-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-sky-700"
                                 >
                                   OK
                                 </button>
@@ -1327,14 +1327,14 @@ export function GanttBoard({
                                       setConfirmDeleteId(null);
                                       void onDeleteTask(task.id);
                                     }}
-                                    className="rounded-lg bg-rose-600 px-2 py-1 text-[10px] font-semibold text-white hover:bg-rose-700"
+                                    className="rounded-lg bg-rose-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-rose-700"
                                   >
                                     Confirmer
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => setConfirmDeleteId(null)}
-                                    className="rounded-lg px-1.5 py-1 text-[10px] text-slate-500 hover:text-slate-700"
+                                    className="rounded-lg px-1.5 py-1 text-[11px] text-slate-500 hover:text-slate-700"
                                   >
                                     Annuler
                                   </button>
@@ -1407,7 +1407,7 @@ export function GanttBoard({
                   return (
                     <th
                       key={w.label}
-                      className={`min-w-[68px] border-l border-slate-200/70 px-1.5 py-2 text-center font-mono text-[10px] font-semibold tabular-nums dark:border-slate-800 ${
+                      className={`min-w-[68px] border-l border-slate-200/70 px-1.5 py-2 text-center font-mono text-[11px] font-semibold tabular-nums dark:border-slate-800 ${
                         isCurrentWeek
                           ? "bg-indigo-50/80 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300"
                           : "text-slate-500 dark:text-slate-400"
@@ -1418,7 +1418,7 @@ export function GanttBoard({
                         {w.label}
                         {isCurrentWeek ? " · Auj." : ""}
                       </div>
-                      <div className="font-sans text-[9px] font-normal opacity-80">
+                      <div className="font-sans text-[11px] font-normal opacity-80">
                         {formatShortDate(w.startIso)}
                       </div>
                     </th>
@@ -1456,7 +1456,7 @@ export function GanttBoard({
                     </td>
                     <td className="px-3 py-2.5">
                       <span
-                        className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold ${badgeClass}`}
+                        className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${badgeClass}`}
                       >
                         {statusLabel}
                       </span>
