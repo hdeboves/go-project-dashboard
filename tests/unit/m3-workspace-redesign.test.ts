@@ -6,12 +6,35 @@ import { toCents } from "@/lib/budget/calculator";
 const ROOT = path.resolve(__dirname, "../..");
 
 describe("M3 Redesign: Cockpit, Drive Explorer & Meetings Google Docs", () => {
-  it("Cockpit (src/app/page.tsx) uses WorkspaceHub, Studio3DDiorama collapsed default, and exact cent precision R4 thresholds", () => {
+  it("Cockpit (src/app/page.tsx) features Hero Banner, top Quick Actions, Montant vendu HT, Date de fin, no Workspace clutter, and R4 cent precision", () => {
     const pageSource = fs.readFileSync(
       path.join(ROOT, "src/app/page.tsx"),
       "utf8"
     );
-    expect(pageSource).toContain("CockpitWorkspaceHub");
+    expect(pageSource).toContain("ProjectHeroBanner");
+    expect(pageSource).toContain('data-testid="cockpit-quick-actions"');
+    expect(pageSource).toContain('data-testid="cockpit-sold-budget-kpi"');
+    expect(pageSource).toContain('data-testid="cockpit-end-date-kpi"');
+    expect(pageSource).toContain("Montant vendu (HT)");
+    expect(pageSource).toContain("Date de fin");
+
+    // Hugo's ergonomic ordering: Hero Banner -> Quick Actions -> KPIs -> Fiche Projet
+    const heroIdx = pageSource.indexOf("<ProjectHeroBanner");
+    const quickIdx = pageSource.indexOf('data-testid="cockpit-quick-actions"');
+    const kpiIdx = pageSource.indexOf('data-testid="cockpit-sold-budget-kpi"');
+    const ficheIdx = pageSource.indexOf("<ProjectFicheCard");
+    expect(heroIdx).toBeGreaterThan(-1);
+    expect(quickIdx).toBeGreaterThan(heroIdx);
+    expect(kpiIdx).toBeGreaterThan(quickIdx);
+    expect(ficheIdx).toBeGreaterThan(kpiIdx);
+
+    // Explicitly removed clutter from Fiche Projet
+    expect(pageSource).not.toContain("CockpitWorkspaceHub");
+    expect(pageSource).not.toContain("Studio3DDiorama");
+    expect(pageSource).not.toContain("Coûts engagés");
+    expect(pageSource).not.toContain("Marge à terminaison");
+
+    // R4 cent-exact budget thresholds preserved
     expect(pageSource).toContain("toCents");
     expect(pageSource).toContain("Soldé 100 %");
     expect(pageSource).toContain("Vigilance ");
@@ -53,22 +76,22 @@ describe("M3 Redesign: Cockpit, Drive Explorer & Meetings Google Docs", () => {
       warn90: false,
     });
 
-    const hubSource = fs.readFileSync(
-      path.join(ROOT, "src/components/cockpit/CockpitWorkspaceHub.tsx"),
+    const bannerSource = fs.readFileSync(
+      path.join(ROOT, "src/components/cockpit/ProjectHeroBanner.tsx"),
       "utf8"
     );
-    expect(hubSource).toContain("WorkspaceSmartChip");
-    expect(hubSource).toContain("VERROU 02.1");
-    expect(hubSource).toContain("Gmail #drafts");
-    expect(hubSource).toContain("Draft-First");
-    expect(hubSource).not.toContain("text-[10px]");
+    expect(bannerSource).toContain('data-testid="project-hero-banner"');
+    expect(bannerSource).toContain("normalizeBannerImageUrl");
+    expect(bannerSource).not.toContain("text-[10px]");
 
-    const dioramaSource = fs.readFileSync(
-      path.join(ROOT, "src/components/cockpit/Studio3DDiorama.tsx"),
+    const ficheSource = fs.readFileSync(
+      path.join(ROOT, "src/components/cockpit/ProjectFicheCard.tsx"),
       "utf8"
     );
-    expect(dioramaSource).toContain("useState(true)");
-    expect(dioramaSource).not.toContain("text-[10px]");
+    expect(ficheSource).toContain("Infos & Brief");
+    expect(ficheSource).toContain("Livrables & KPIs");
+    expect(ficheSource).not.toContain("text-[10px]");
+    expect(ficheSource).not.toContain("text-[10.5px]");
   });
 
   it("Drive Explorer (/drive) implements 3-zone split, useShell(), Modal, PdfPreviewModal, and R4 02.1/PROD guards", () => {

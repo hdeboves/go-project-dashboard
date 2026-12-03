@@ -34,6 +34,17 @@ export const ProjectDeliverableItemSchema = z.object({
   validatedAt: z.string().trim().max(64).nullable().optional().default(null),
 });
 
+export const BANNER_THEMES = [
+  "indigo",
+  "sky",
+  "emerald",
+  "violet",
+  "amber",
+  "slate",
+] as const;
+
+export type ProjectBannerTheme = (typeof BANNER_THEMES)[number];
+
 export const ProjectFicheSchema = z.object({
   clients: z.array(ProjectClientContactSchema).default([]),
   startDate: z.string().trim().max(32).default(""),
@@ -44,6 +55,8 @@ export const ProjectFicheSchema = z.object({
   risks: z.string().max(4000).default(""),
   opportunities: z.string().max(4000).default(""),
   rex: z.string().max(4000).default(""),
+  bannerTheme: z.enum(BANNER_THEMES).optional().default("indigo"),
+  bannerImageUrl: z.string().trim().max(1000).optional().default(""),
   updatedByName: z.string().nullable().optional().default(null),
   updatedAtIso: z.string().nullable().optional().default(null),
 });
@@ -54,6 +67,13 @@ export type ProjectDeliverableItem = z.infer<
   typeof ProjectDeliverableItemSchema
 >;
 export type ProjectFicheData = z.infer<typeof ProjectFicheSchema>;
+
+export function normalizeBannerImageUrl(raw: string | null | undefined): string {
+  const trimmed = (raw ?? "").trim();
+  if (!trimmed) return "";
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return "";
+}
 
 export function normalizeWebsiteUrl(raw: string): string {
   const trimmed = raw.trim();
@@ -101,6 +121,8 @@ export function parseProjectFiche(
         risks: "",
         opportunities: "",
         rex: "",
+        bannerTheme: "indigo",
+        bannerImageUrl: "",
         updatedByName: null,
         updatedAtIso: null,
       };
@@ -162,6 +184,12 @@ export function summarizeFicheDiff(
   }
   if (prev.rex.trim() !== next.rex.trim()) {
     changed.push("REX");
+  }
+  if (
+    (prev.bannerTheme ?? "indigo") !== (next.bannerTheme ?? "indigo") ||
+    (prev.bannerImageUrl ?? "").trim() !== (next.bannerImageUrl ?? "").trim()
+  ) {
+    changed.push("bannière");
   }
 
   if (changed.length === 0) return "Fiche projet enregistrée";

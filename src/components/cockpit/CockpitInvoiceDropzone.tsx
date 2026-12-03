@@ -931,7 +931,7 @@ export function CockpitInvoiceDropzone({
             void handleFilesUpload(e.dataTransfer.files);
           }
         }}
-        className={`col-span-2 rounded-xl border p-3.5 transition-all duration-150 ease-out-quint ${
+        className={`flex h-full flex-col justify-between rounded-xl border p-3.5 transition-all duration-150 ease-out-quint ${
           dragOver
             ? "border-indigo-500 bg-indigo-500/12 ring-2 ring-indigo-500/25 dark:border-indigo-400 dark:bg-indigo-500/20"
             : "border-indigo-500/25 bg-gradient-to-br from-indigo-500/[0.06] via-white to-white hover:border-indigo-500/45 hover:shadow-[0_6px_18px_-10px_rgba(79,70,229,0.45)] dark:border-indigo-400/20 dark:from-indigo-500/[0.11] dark:via-[#15171E] dark:to-[#15171E] dark:hover:border-indigo-400/45"
@@ -975,7 +975,7 @@ export function CockpitInvoiceDropzone({
               </p>
             </div>
           </div>
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-indigo-500/20 bg-indigo-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-700 dark:border-indigo-400/25 dark:text-indigo-300">
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-indigo-500/20 bg-indigo-500/10 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-indigo-700 dark:border-indigo-400/25 dark:text-indigo-300">
             <Upload className="h-3 w-3" />
             PDF
           </span>
@@ -992,7 +992,7 @@ export function CockpitInvoiceDropzone({
               <ArrowRight className="h-3 w-3" />
             </button>
           ) : (
-            <span className="font-mono text-[10.5px] text-zinc-500 dark:text-zinc-400">
+            <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
               01.3 Factures
             </span>
           )}

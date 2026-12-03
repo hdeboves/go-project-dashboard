@@ -468,7 +468,7 @@ export function CockpitQuoteDropzone({
             void handleFilesUpload(e.dataTransfer.files);
           }
         }}
-        className={`col-span-2 rounded-xl border p-3.5 transition-all duration-150 ease-out-quint ${
+        className={`flex h-full flex-col justify-between rounded-xl border p-3.5 transition-all duration-150 ease-out-quint ${
           dragOver
             ? "border-emerald-500 bg-emerald-500/12 ring-2 ring-emerald-500/25 dark:border-emerald-400 dark:bg-emerald-500/20"
             : "border-emerald-500/25 bg-gradient-to-br from-emerald-500/[0.06] via-white to-white hover:border-emerald-500/45 hover:shadow-[0_6px_18px_-10px_rgba(16,185,129,0.4)] dark:border-emerald-400/20 dark:from-emerald-500/[0.1] dark:via-[#15171E] dark:to-[#15171E] dark:hover:border-emerald-400/45"
@@ -512,11 +512,18 @@ export function CockpitQuoteDropzone({
               </p>
             </div>
           </div>
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-emerald-500/20 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-700 dark:border-emerald-400/25 dark:text-emerald-300">
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-emerald-500/20 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-700 dark:border-emerald-400/25 dark:text-emerald-300">
             <Upload className="h-3 w-3" />
             PDF
           </span>
         </button>
+
+        <div className="mt-3 flex items-center justify-between gap-2 border-t border-emerald-500/15 pt-2.5 text-[11px] text-zinc-500 dark:border-white/[0.07] dark:text-zinc-400">
+          <span className="font-mono">01.2 Devis</span>
+          <span className="font-medium text-emerald-700 dark:text-emerald-300">
+            Extraction IA auto
+          </span>
+        </div>
       </div>
 
       {/* FULL-SCREEN SPLIT-VIEW QUOTE VERIFICATION & DRIVE SYNC MODAL */}
