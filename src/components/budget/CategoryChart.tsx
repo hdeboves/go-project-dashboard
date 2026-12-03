@@ -303,7 +303,7 @@ export function CategoryChart({
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-7 text-center">
               {activeSlice ? (
                 <>
-                  <span className="line-clamp-2 text-[10px] font-medium leading-tight text-slate-500 dark:text-slate-400">
+                  <span className="line-clamp-2 text-[11px] font-medium leading-tight text-slate-500 dark:text-slate-400">
                     {shortCategoryLabel(activeSlice.category)}
                   </span>
                   <span className="mt-1 font-mono text-sm font-bold text-slate-900 dark:text-white">
@@ -318,13 +318,13 @@ export function CategoryChart({
                 </>
               ) : (
                 <>
-                  <span className="text-[10px] font-semibold tracking-wide text-slate-400 uppercase">
+                  <span className="text-[11px] font-semibold tracking-wide text-slate-400 uppercase">
                     {metricLabel}
                   </span>
                   <span className="mt-0.5 font-mono text-sm font-bold text-slate-900 dark:text-white">
                     {formatEur(pieSlices.total)}
                   </span>
-                  <span className="mt-0.5 text-[10px] text-slate-400">
+                  <span className="mt-0.5 text-[11px] text-slate-400">
                     Cliquez pour filtrer
                   </span>
                 </>

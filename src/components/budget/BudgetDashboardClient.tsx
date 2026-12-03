@@ -2,7 +2,6 @@
 
 import {
   AlertTriangle,
-  ArrowLeft,
   Copy,
   ExternalLink,
   FileSpreadsheet,
@@ -18,6 +17,7 @@ import {
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useShell } from "@/components/ShellContext";
 import { BudgetTable } from "@/components/budget/BudgetTable";
 import { CategoryChart } from "@/components/budget/CategoryChart";
 import { InvoicePipelinePanel } from "@/components/budget/InvoicePipelinePanel";
@@ -29,6 +29,9 @@ import {
   type QuoteDto,
   formatEur,
 } from "@/components/budget/types";
+import { Badge, Button, Tabs } from "@/components/ui";
+import { WorkspaceSmartChip } from "@/components/workspace/WorkspaceSmartChip";
+import { toCents } from "@/lib/budget/calculator";
 import {
   PROJECT_CATEGORY_META,
   normalizeProjectCategory,
@@ -38,30 +41,32 @@ import { showToast } from "@/lib/toast";
 
 const PROD_BUDGET_SHEET_ID = "1QUSOShHJmAlch3kP5F0RIf5txwyQ7Y6wf20A0jgCtMw";
 
-interface ShellStatusResponse {
-  activeProjectId: string | null;
-  activeProject: {
-    id: string;
-    codeProjet: string;
-    client: string;
-    nomJeu: string;
-    category?: string;
-    isSandbox: boolean;
-  } | null;
-}
-
 type BudgetTab = "overview" | "table" | "quotes" | "invoices" | "template";
 
 export function BudgetDashboardClient() {
+  const { status: shellStatus, refreshShell } = useShell();
   const searchParams = useSearchParams();
   const queryProjectId = searchParams.get("projectId");
   const queryTab = searchParams.get("tab");
   const queryOverruns = searchParams.get("overruns") === "1";
 
-  const [projectId, setProjectId] = useState<string | null>(queryProjectId);
-  const [projectLabel, setProjectLabel] = useState<string>("");
-  const [projectCode, setProjectCode] = useState<string>("000000");
-  const [projectCategory, setProjectCategory] = useState<ProjectCategory>("JEU");
+  const resolvedProject =
+    (queryProjectId
+      ? shellStatus?.projects.find((p) => p.id === queryProjectId)
+      : null) ??
+    shellStatus?.activeProject ??
+    null;
+
+  const projectId = queryProjectId || shellStatus?.activeProjectId || null;
+  const projectLabel = resolvedProject
+    ? `${resolvedProject.client} — ${resolvedProject.nomJeu} (CP ${resolvedProject.codeProjet})`
+    : "";
+  const projectCode = resolvedProject?.codeProjet ?? "000000";
+  const initialCategory = normalizeProjectCategory(resolvedProject?.category);
+  const [overrideCategory, setOverrideCategory] =
+    useState<ProjectCategory | null>(null);
+  const projectCategory = overrideCategory ?? initialCategory;
+
   const [budget, setBudget] = useState<BudgetDataDto | null>(null);
   const [invoices, setInvoices] = useState<InvoiceDto[]>([]);
   const [quotes, setQuotes] = useState<QuoteDto[]>([]);
@@ -90,7 +95,7 @@ export function BudgetDashboardClient() {
   const [overrunsOnly, setOverrunsOnly] = useState(queryOverruns);
   const autoOpenedBlankTableRef = useRef<string | null>(null);
 
-  const prevTargetIdRef = useRef<string | null>(queryProjectId);
+  const prevTargetIdRef = useRef<string | null>(projectId);
   const querySyncKey = `${queryTab ?? ""}|${queryOverruns ? "1" : "0"}`;
   const [lastQuerySyncKey, setLastQuerySyncKey] = useState(querySyncKey);
   if (lastQuerySyncKey !== querySyncKey) {
@@ -111,48 +116,30 @@ export function BudgetDashboardClient() {
   }
 
   const loadData = useCallback(async () => {
+    if (!projectId) {
+      setBudget(null);
+      setInvoices([]);
+      setQuotes([]);
+      setLoading(false);
+      return;
+    }
+
+    if (prevTargetIdRef.current !== projectId) {
+      prevTargetIdRef.current = projectId;
+      setOverrideCategory(null);
+      setWarnings([]);
+      setCpConflictAlert(null);
+      setSetupRequiredMessage(null);
+      setActionError(null);
+      setSelectedCategory(null);
+      setOverrunsOnly(false);
+    }
+
     try {
-      let targetId = queryProjectId;
-      let label = "";
-
-      const shellRes = await fetch("/api/shell/status", { cache: "no-store" });
-      if (shellRes.ok) {
-        const shell = (await shellRes.json()) as ShellStatusResponse;
-        if (!targetId) targetId = shell.activeProjectId;
-        if (shell.activeProject && shell.activeProject.id === targetId) {
-          label = `${shell.activeProject.client} — ${shell.activeProject.nomJeu} (CP ${shell.activeProject.codeProjet})`;
-          setProjectCode(shell.activeProject.codeProjet);
-          setProjectCategory(
-            normalizeProjectCategory(shell.activeProject.category)
-          );
-        }
-      }
-
-      const normalizedTargetId = targetId ?? null;
-      if (prevTargetIdRef.current !== normalizedTargetId) {
-        prevTargetIdRef.current = normalizedTargetId;
-        setWarnings([]);
-        setCpConflictAlert(null);
-        setSetupRequiredMessage(null);
-        setActionError(null);
-        setSelectedCategory(null);
-        setOverrunsOnly(false);
-      }
-
-      if (!targetId) {
-        setProjectId(null);
-        setBudget(null);
-        setInvoices([]);
-        return;
-      }
-
-      setProjectId(targetId);
-      setProjectLabel(label);
-
       const [budgetRes, invoicesRes, quotesRes] = await Promise.all([
-        fetch(`/api/projects/${targetId}/budget`, { cache: "no-store" }),
-        fetch(`/api/projects/${targetId}/invoices`, { cache: "no-store" }),
-        fetch(`/api/projects/${targetId}/quotes`, { cache: "no-store" }),
+        fetch(`/api/projects/${projectId}/budget`, { cache: "no-store" }),
+        fetch(`/api/projects/${projectId}/invoices`, { cache: "no-store" }),
+        fetch(`/api/projects/${projectId}/quotes`, { cache: "no-store" }),
       ]);
 
       if (budgetRes.ok) {
@@ -165,13 +152,13 @@ export function BudgetDashboardClient() {
         if (
           !queryTab &&
           !queryOverruns &&
-          autoOpenedBlankTableRef.current !== targetId &&
+          autoOpenedBlankTableRef.current !== projectId &&
           bData.lines.length > 0 &&
           bData.summary.soldTotalHt === 0 &&
           bData.summary.preOpTotalHt === 0 &&
           bData.summary.postOpTotalHt === 0
         ) {
-          autoOpenedBlankTableRef.current = targetId;
+          autoOpenedBlankTableRef.current = projectId;
           setActiveTab("table");
         }
       }
@@ -188,13 +175,21 @@ export function BudgetDashboardClient() {
     } finally {
       setLoading(false);
     }
-  }, [queryProjectId, queryTab, queryOverruns]);
+  }, [projectId, queryTab, queryOverruns]);
 
   useEffect(() => {
-    void loadData();
+    let active = true;
+    const init = async () => {
+      await Promise.resolve();
+      if (active) await loadData();
+    };
+    void init();
     const handler = () => void loadData();
     window.addEventListener("go:shell-refresh", handler);
-    return () => window.removeEventListener("go:shell-refresh", handler);
+    return () => {
+      active = false;
+      window.removeEventListener("go:shell-refresh", handler);
+    };
   }, [loadData]);
 
   function handleApiError(
@@ -295,13 +290,13 @@ export function BudgetDashboardClient() {
         handleApiError(res.status, json);
         return;
       }
-      setProjectCategory(cat);
+      setOverrideCategory(cat);
       setBudget(json);
       setActiveTab("table");
       showToast(
         `Modèle budget vierge « ${PROJECT_CATEGORY_META[cat].label} » appliqué (montants à 0 €).`
       );
-      window.dispatchEvent(new CustomEvent("go:shell-refresh"));
+      await refreshShell();
     } finally {
       setImporting(false);
     }
@@ -382,18 +377,37 @@ export function BudgetDashboardClient() {
 
   const summary = budget?.summary;
   const alerts = budget?.alerts ?? [];
-  const consumedPct =
-    summary && summary.preOpTotalHt > 0
-      ? Math.round((summary.postOpTotalHt / summary.preOpTotalHt) * 1000) / 10
-      : 0;
+  const preOpCents = toCents(summary?.preOpTotalHt ?? 0);
+  const postOpCents = toCents(summary?.postOpTotalHt ?? 0);
+  const rawConsumedPct =
+    preOpCents > 0 ? Math.round((postOpCents / preOpCents) * 100) : 0;
+  const isSettled100 = preOpCents > 0 && postOpCents === preOpCents;
+  const isOverrunStrict =
+    preOpCents > 0 ? postOpCents > preOpCents : postOpCents > 0;
+  const isVigilance90 =
+    preOpCents > 0 &&
+    !isOverrunStrict &&
+    !isSettled100 &&
+    postOpCents * 10 >= preOpCents * 9;
+  const consumedDisplayPct = isOverrunStrict
+    ? Math.max(101, rawConsumedPct)
+    : isSettled100
+      ? 100
+      : isVigilance90
+        ? Math.min(99, Math.max(90, rawConsumedPct))
+        : Math.min(89, Math.max(0, rawConsumedPct));
+
+  const pendingInvoicesCount = invoices.filter(
+    (inv) => inv.status === "PENDING_VALIDATION" || inv.cpConflict
+  ).length;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      {/* Header */}
+    <div className="mx-auto max-w-[1600px] space-y-6">
+      {/* Header with Google Sheets 01.1 Smart Chip & HT Guarantee */}
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
+        <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+            <h1 className="text-2xl font-bold tracking-tight text-[var(--go-text)]">
               Budget
             </h1>
             <span
@@ -401,55 +415,70 @@ export function BudgetDashboardClient() {
             >
               {PROJECT_CATEGORY_META[projectCategory].label}
             </span>
+            <Badge tone="neutral">100 % HT (zéro TVA)</Badge>
+            {budget?.budgetSheetId && (
+              <WorkspaceSmartChip
+                app="sheets"
+                label="Sheet 01.1"
+                status={
+                  budget.syncMeta?.hasPendingLocalChanges
+                    ? "Modifs locales"
+                    : "Synchronisé"
+                }
+                tone={
+                  budget.syncMeta?.hasPendingLocalChanges ? "warning" : "success"
+                }
+                href={`https://docs.google.com/spreadsheets/d/${budget.budgetSheetId}/edit`}
+                meta={{
+                  title: "Google Sheets Budget (01.1)",
+                  description:
+                    "Tableau source Pre-Op / Engagé / Post-Op. La synchronisation bidirectionnelle détecte automatiquement le côté le plus récent.",
+                  policyNote: "100 % HT · Seuils 90 % / > 100 %",
+                }}
+              />
+            )}
           </div>
           {projectLabel && (
-            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            <p className="mt-1 text-sm text-[var(--go-muted)]">
               {projectLabel}
             </p>
           )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
+          <Button
+            variant={budget?.syncMeta?.hasPendingLocalChanges ? "tonal" : "secondary"}
+            size="md"
             disabled={syncing || importing}
             onClick={() => void handleSmartSync("auto")}
             data-testid="budget-smart-sync-btn"
             title="Synchronise le tableur du site avec le Google Sheet du budget sur le Drive : détecte automatiquement lequel des deux a reçu les dernières modifications et met l'autre à jour."
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-2xs transition-colors disabled:opacity-50 ${
-              budget?.syncMeta?.hasPendingLocalChanges
-                ? "border-indigo-300 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/40 dark:bg-indigo-500/15 dark:text-indigo-200"
-                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-            }`}
-          >
-            <RefreshCw
-              className={`h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400 ${
-                syncing ? "animate-spin" : ""
-              }`}
-            />
-            <span>{syncing ? "Synchro..." : "Synchroniser"}</span>
-            {budget?.syncMeta?.hasPendingLocalChanges && !syncing && (
-              <span
-                className="h-2 w-2 rounded-full bg-indigo-600 dark:bg-indigo-400"
-                aria-label="Modifications locales à synchroniser"
+            icon={
+              <RefreshCw
+                className={`h-3.5 w-3.5 text-[var(--go-primary)] ${
+                  syncing ? "animate-spin" : ""
+                }`}
+                aria-hidden="true"
               />
-            )}
-          </button>
+            }
+          >
+            {syncing ? "Synchro..." : "Synchroniser"}
+          </Button>
 
           {budget?.budgetSheetId && (
             <a
               href={`https://docs.google.com/spreadsheets/d/${budget.budgetSheetId}/edit`}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 shadow-2xs transition-colors hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:text-white"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--go-border-strong)] bg-[var(--go-surface)] px-3 py-2 text-xs font-semibold text-[var(--go-text-secondary)] transition-colors hover:bg-[var(--go-surface-subtle)] hover:text-[var(--go-text)] sm:min-h-9"
             >
               <span>Ouvrir le Sheet</span>
-              <ExternalLink className="h-3.5 w-3.5 text-slate-400" />
+              <ExternalLink className="h-3.5 w-3.5 text-[var(--go-muted)]" aria-hidden="true" />
             </a>
           )}
 
-          <label className="go-tactile inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 focus-within:ring-2 focus-within:ring-indigo-500 focus-within:ring-offset-1 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
-            <Upload className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+          <label className="go-tactile inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-[var(--go-border-strong)] bg-[var(--go-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--go-text)] hover:bg-[var(--go-surface-subtle)] focus-within:ring-2 focus-within:ring-[var(--go-primary)] focus-within:ring-offset-1 sm:min-h-9">
+            <Upload className="h-3.5 w-3.5 text-[var(--go-primary)]" aria-hidden="true" />
             <span>
               {importing ? "Import..." : "Importer un fichier Excel"}
             </span>
@@ -468,14 +497,14 @@ export function BudgetDashboardClient() {
             />
           </label>
 
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="md"
             onClick={() => setActiveTab("invoices")}
-            className="go-tactile inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700"
+            icon={<Receipt className="h-4 w-4" aria-hidden="true" />}
           >
-            <Receipt className="h-4 w-4" />
             Ajouter une facture
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -616,31 +645,46 @@ export function BudgetDashboardClient() {
             </p>
           </div>
 
-          <div className="bg-white p-5 dark:bg-[#111827]">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+          <div className="bg-[var(--go-surface)] p-5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-medium text-[var(--go-muted)]">
                 Coût réel post-op
               </p>
               <span
-                className={`font-mono text-xs font-bold tabular-nums ${
-                  consumedPct > 100
-                    ? "text-rose-600 dark:text-rose-400"
-                    : "text-indigo-600 dark:text-indigo-400"
+                data-testid="budget-kpi-status-pill"
+                className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
+                  isOverrunStrict
+                    ? "bg-[var(--go-danger-container)] text-[var(--go-danger)]"
+                    : isSettled100
+                      ? "bg-[var(--go-success-container)] text-[var(--go-success)]"
+                      : isVigilance90
+                        ? "bg-[var(--go-warning-container)] text-[var(--go-warning)]"
+                        : "bg-[var(--go-primary-container)] text-[var(--go-primary-on-container)]"
                 }`}
               >
-                {consumedPct.toFixed(0)}%
+                {isSettled100
+                  ? "Soldé 100 %"
+                  : isOverrunStrict
+                    ? `Dépassement (${consumedDisplayPct}%)`
+                    : isVigilance90
+                      ? `Vigilance ${consumedDisplayPct}%`
+                      : `${consumedDisplayPct}%`}
               </span>
             </div>
-            <p className="mt-1.5 font-mono text-2xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">
+            <p className="mt-1.5 font-mono text-2xl font-bold tracking-tight tabular-nums text-[var(--go-text)]">
               {formatEur(summary.postOpTotalHt)}
             </p>
-            <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+            <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--go-surface-subtle)]">
               <div
-                style={{ width: `${Math.min(100, consumedPct)}%` }}
+                style={{ width: `${Math.min(100, consumedDisplayPct)}%` }}
                 className={`h-full rounded-full transition-[width] duration-300 ease-out-quint ${
-                  consumedPct > 100
-                    ? "bg-rose-600"
-                    : "bg-indigo-600 dark:bg-indigo-500"
+                  isOverrunStrict
+                    ? "bg-[var(--go-danger)]"
+                    : isSettled100
+                      ? "bg-[var(--go-success)]"
+                      : isVigilance90
+                        ? "bg-[var(--go-warning)]"
+                        : "bg-[var(--go-primary)]"
                 }`}
               />
             </div>
@@ -692,82 +736,61 @@ export function BudgetDashboardClient() {
         </section>
       )}
 
-      {/* Unified Underline Tabs */}
-      <div
-        role="tablist"
-        aria-label="Vues du budget"
-        className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80 dark:border-slate-800"
-      >
-        <div className="flex flex-wrap items-center gap-6">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "overview"}
-            onClick={() => setActiveTab("overview")}
-            className={`-mb-px inline-flex items-center gap-2 border-b-2 pb-3 text-xs font-semibold transition-colors ${
-              activeTab === "overview"
-                ? "border-indigo-600 text-slate-900 dark:border-indigo-400 dark:text-white"
-                : "border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
-            }`}
-          >
-            <PieChart className="h-3.5 w-3.5" />
-            Synthèse
-          </button>
+      {/* Unified Segmented Tabs (Synthèse · Tableau · Devis · Factures · Modèle vierge) */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Tabs
+          variant="segmented"
+          ariaLabel="Vues du budget"
+          value={activeTab}
+          onChange={(id) => setActiveTab(id as BudgetTab)}
+          className="overflow-x-auto"
+          items={[
+            {
+              id: "overview",
+              label: "Synthèse",
+              icon: <PieChart className="h-3.5 w-3.5" aria-hidden="true" />,
+            },
+            {
+              id: "table",
+              label: "Tableau",
+              icon: <Table2 className="h-3.5 w-3.5" aria-hidden="true" />,
+              badge: budget?.lines.length ?? 0,
+            },
+            {
+              id: "quotes",
+              label: "Devis",
+              badge: quotes.length,
+            },
+            {
+              id: "invoices",
+              label: "Factures",
+              icon: <Receipt className="h-3.5 w-3.5" aria-hidden="true" />,
+              badge: pendingInvoicesCount > 0 ? pendingInvoicesCount : undefined,
+            },
+            {
+              id: "template",
+              label: "Modèle vierge",
+              icon: <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />,
+            },
+          ]}
+        />
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "table"}
-            onClick={() => setActiveTab("table")}
-            className={`-mb-px inline-flex items-center gap-2 border-b-2 pb-3 text-xs font-semibold tabular-nums transition-colors ${
-              activeTab === "table"
-                ? "border-indigo-600 text-slate-900 dark:border-indigo-400 dark:text-white"
-                : "border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
-            }`}
-          >
-            <Table2 className="h-3.5 w-3.5" />
-            Tableau ({budget?.lines.length ?? 0})
-          </button>
-        </div>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "template"}
-          onClick={() => setActiveTab("template")}
-          data-testid="budget-tab-template"
-          className={`-mb-px inline-flex items-center gap-1.5 border-b-2 pb-3 text-xs font-semibold transition-colors ${
-            activeTab === "template"
-              ? "border-indigo-600 text-indigo-700 dark:border-indigo-400 dark:text-indigo-300"
-              : "border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
-          }`}
-        >
-          <Sparkles className="h-3.5 w-3.5 text-indigo-500" />
-          Modèle vierge
-        </button>
+        {(activeTab === "invoices" || activeTab === "quotes") && (
+          <WorkspaceSmartChip
+            app="gmail"
+            label="Gmail #drafts"
+            status="Draft-First"
+            tone="neutral"
+            href="https://mail.google.com/mail/u/0/#drafts"
+            meta={{
+              title: "Brouillons comptabilité Pennylane",
+              description:
+                "Chaque facture validée crée strictement un brouillon Gmail HT (zéro envoi automatique).",
+              policyNote: "Gmail Draft-First · 100 % HT",
+            }}
+          />
+        )}
       </div>
-
-      {/* Contextual sub-view header when navigated to Invoices or Quotes */}
-      {(activeTab === "invoices" || activeTab === "quotes") && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200/70 bg-indigo-50/60 px-4 py-2.5 text-xs dark:border-indigo-500/30 dark:bg-indigo-500/10">
-          <div className="flex items-center gap-2 font-semibold text-indigo-900 dark:text-indigo-200">
-            <Receipt className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
-            <span>
-              {activeTab === "invoices"
-                ? "Factures & validation comptable"
-                : "Devis fournisseurs"}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setActiveTab("overview")}
-            className="go-tactile inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 ring-1 ring-slate-200/80 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-700 dark:hover:bg-slate-800"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            Retour à la synthèse
-          </button>
-        </div>
-      )}
 
       {/* TAB 1: Overview */}
       {activeTab === "overview" && (

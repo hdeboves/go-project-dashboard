@@ -320,7 +320,7 @@ export function BudgetLineSelector({
                   <Check className="h-2.5 w-2.5 stroke-[3]" />
                 </span>
                 <span
-                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+                  className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${
                     SIMPLE_CATEGORY_META[selectedEntry.bucket].badgeClass
                   }`}
                 >
@@ -560,7 +560,7 @@ export function BudgetLineSelector({
             </div>
           ) : (
             <div>
-              <p className="mb-2 font-mono text-[10px] font-semibold tracking-[0.08em] text-zinc-500 uppercase dark:text-zinc-400">
+              <p className="mb-2 font-mono text-[11px] font-semibold tracking-[0.08em] text-zinc-500 uppercase dark:text-zinc-400">
                 Choisir par grande famille
               </p>
               <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
@@ -593,7 +593,7 @@ export function BudgetLineSelector({
                                 {fam.meta.shortLabel}
                               </span>
                             </div>
-                            <p className="mt-0.5 font-mono text-[10px] tabular-nums text-zinc-500 dark:text-zinc-400">
+                            <p className="mt-0.5 font-mono text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
                               {fam.count} poste{fam.count > 1 ? "s" : ""} ·{" "}
                               {formatEurShort(fam.totalRemaining)}
                             </p>
@@ -647,13 +647,13 @@ export function BudgetLineSelector({
                               <p className="truncate text-[11.5px] font-semibold">
                                 {line.objet}
                               </p>
-                              <p className="font-mono text-[10px] tabular-nums text-zinc-500 dark:text-zinc-400">
+                              <p className="font-mono text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
                                 Prévu {formatEurShort(line.preOpTotalHt)} ·
                                 Engagé {formatEurShort(line.postOpTotalHt)}
                               </p>
                             </div>
                             <span
-                              className={`shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
+                              className={`shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums ${
                                 impact.willOverrun
                                   ? "bg-rose-500/15 text-rose-700 dark:text-rose-300"
                                   : "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
@@ -814,7 +814,7 @@ export function BudgetLineSelector({
                                   {line.objet}
                                 </p>
                                 {line.category !== group.category && (
-                                  <p className="truncate text-[10px] text-zinc-400">
+                                  <p className="truncate text-[11px] text-zinc-400">
                                     {line.category}
                                   </p>
                                 )}

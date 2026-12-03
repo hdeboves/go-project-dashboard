@@ -865,7 +865,10 @@ export function InvoicePipelinePanel({
                           </div>
                         </div>
 
-                        <div className="mt-4 flex justify-end">
+                        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                            100 % HT (zéro TVA) · Classement Drive 01.3 + brouillon Gmail
+                          </span>
                           <button
                             type="button"
                             disabled={
@@ -874,9 +877,9 @@ export function InvoicePipelinePanel({
                               !edits.budgetLineId
                             }
                             onClick={() => void handleValidate(inv)}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-40"
+                            className="go-btn-primary go-tactile inline-flex min-h-11 items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-9"
                           >
-                            <CheckCircle2 className="h-4 w-4" />
+                            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                             {validatingId === inv.id
                               ? "Validation..."
                               : "Valider et préparer Pennylane"}

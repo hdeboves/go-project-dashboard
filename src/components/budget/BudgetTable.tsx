@@ -938,12 +938,126 @@ export function BudgetTable({
       </div>
 
       <p className="mb-2.5 text-[11px] text-slate-400 dark:text-slate-500">
-        Tableur interactif : cliquez sur une cellule pour éditer (formules acceptées ex. <code className="font-mono">=500*3</code>) · <kbd className="rounded border border-slate-200 bg-slate-50 px-1 font-mono text-[10px] dark:border-slate-700 dark:bg-slate-800">Tab</kbd> droite · <kbd className="rounded border border-slate-200 bg-slate-50 px-1 font-mono text-[10px] dark:border-slate-700 dark:bg-slate-800">Entrée</kbd> / <kbd className="rounded border border-slate-200 bg-slate-50 px-1 font-mono text-[10px] dark:border-slate-700 dark:bg-slate-800">↑↓</kbd> lignes · bouton <strong className="font-semibold">+</strong> sur chaque ligne pour insérer en dessous.
+        Tableur interactif : cliquez sur une cellule pour éditer (formules acceptées ex. <code className="font-mono">=500*3</code>) · <kbd className="rounded border border-slate-200 bg-slate-50 px-1 font-mono text-[11px] dark:border-slate-700 dark:bg-slate-800">Tab</kbd> droite · <kbd className="rounded border border-slate-200 bg-slate-50 px-1 font-mono text-[11px] dark:border-slate-700 dark:bg-slate-800">Entrée</kbd> / <kbd className="rounded border border-slate-200 bg-slate-50 px-1 font-mono text-[11px] dark:border-slate-700 dark:bg-slate-800">↑↓</kbd> lignes · bouton <strong className="font-semibold">+</strong> sur chaque ligne pour insérer en dessous.
       </p>
+
+      {/* Mobile 390px Card Accordion (zero horizontal scroll) */}
+      <div className="space-y-3 md:hidden" data-testid="budget-mobile-cards">
+        {grouped.length === 0 ? (
+          <div className="rounded-xl border border-slate-200 bg-white px-4 py-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-[#111827] dark:text-slate-400">
+            {lines.length === 0
+              ? "Aucun poste budgétaire pour le moment. Cliquez sur « Nouvelle catégorie / ligne »."
+              : "Aucun poste ne correspond à votre recherche."}
+          </div>
+        ) : (
+          grouped.map((group) => {
+            const isCollapsed = collapsedCategories.has(group.category);
+            return (
+              <div
+                key={`mobile-${group.category}`}
+                className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#111827]"
+              >
+                <button
+                  type="button"
+                  onClick={() => toggleCategory(group.category)}
+                  className="flex min-h-11 w-full items-center justify-between gap-2 bg-slate-50 px-3.5 py-2.5 text-left text-xs font-bold text-slate-900 dark:bg-slate-800/80 dark:text-white"
+                >
+                  <span className="flex min-w-0 items-center gap-1.5 truncate">
+                    {isCollapsed ? (
+                      <ChevronRight className="h-4 w-4 shrink-0 text-slate-500" />
+                    ) : (
+                      <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />
+                    )}
+                    <span className="truncate uppercase">{group.category}</span>
+                    <span className="font-mono font-normal text-slate-500 dark:text-slate-400">
+                      ({group.rows.length})
+                    </span>
+                  </span>
+                  <span className="shrink-0 font-mono text-xs tabular-nums text-slate-700 dark:text-slate-200">
+                    {formatEur(group.postOpTotal)}
+                  </span>
+                </button>
+
+                {!isCollapsed && (
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {group.rows.map((line) => {
+                      const diff = round2(line.postOpTotalHt - line.preOpTotalHt);
+                      const isOverrun = diff > 0;
+                      const isExactSold = line.preOpTotalHt > 0 && diff === 0;
+                      const isWarning90 =
+                        !isOverrun &&
+                        line.preOpTotalHt > 0 &&
+                        diff < 0 &&
+                        line.postOpTotalHt / line.preOpTotalHt >= 0.9;
+                      const lineInvs = invoicesByLineId.get(line.id) ?? [];
+
+                      return (
+                        <div key={`m-row-${line.id}`} className="space-y-2.5 p-3.5 text-xs">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="font-semibold text-slate-900 dark:text-white">
+                                {line.objet}
+                              </p>
+                              <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                                {toResourceTypeOption(line.expenseType)}
+                                {lineInvs.length > 0 ? ` · ${lineInvs.length} facture(s)` : ""}
+                              </p>
+                            </div>
+                            {isOverrun ? (
+                              <span className="shrink-0 rounded-full bg-rose-100 px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums text-rose-700 dark:bg-rose-500/20 dark:text-rose-300">
+                                +{formatEur(diff)}
+                              </span>
+                            ) : isExactSold ? (
+                              <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
+                                Soldé 100 %
+                              </span>
+                            ) : isWarning90 ? (
+                              <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
+                                90%+ · {formatEur(diff)}
+                              </span>
+                            ) : null}
+                          </div>
+
+                          <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50 p-2 font-mono text-[11px] tabular-nums dark:bg-slate-800/50">
+                            <div>
+                              <span className="block text-[11px] font-sans text-slate-500 dark:text-slate-400">
+                                Vendu HT
+                              </span>
+                              <span className="font-semibold text-slate-900 dark:text-white">
+                                {formatEur(line.saleTotalHt)}
+                              </span>
+                            </div>
+                            <div>
+                              <span className="block text-[11px] font-sans text-slate-500 dark:text-slate-400">
+                                Pré-op HT
+                              </span>
+                              <span className="font-semibold text-slate-900 dark:text-white">
+                                {formatEur(line.preOpTotalHt)}
+                              </span>
+                            </div>
+                            <div>
+                              <span className="block text-[11px] font-sans text-slate-500 dark:text-slate-400">
+                                Post-op HT
+                              </span>
+                              <span className="font-bold text-indigo-700 dark:text-indigo-300">
+                                {formatEur(line.postOpTotalHt)}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
+      </div>
 
       {/* Zero-Horizontal-Scroll Adaptive Spreadsheet (Notion / Excel / Google Sheets) */}
       <div
-        className={`max-h-[640px] rounded-xl border border-slate-200 dark:border-slate-800 ${
+        className={`hidden max-h-[640px] rounded-xl border border-slate-200 dark:border-slate-800 md:block ${
           detailedView ? "overflow-auto" : "overflow-y-auto overflow-x-hidden"
         }`}
       >
@@ -1098,7 +1212,7 @@ export function BudgetTable({
                       value={qaCategory}
                       onChange={(e) => setQaCategory(e.target.value)}
                       placeholder="Catégorie..."
-                      className="w-full rounded-md border border-indigo-200 bg-white px-2 py-0.5 text-[10px] font-bold tracking-wide text-indigo-700 uppercase focus:border-indigo-500 focus:outline-none dark:border-indigo-500/30 dark:bg-slate-900 dark:text-indigo-300"
+                      className="w-full rounded-md border border-indigo-200 bg-white px-2 py-0.5 text-[11px] font-bold tracking-wide text-indigo-700 uppercase focus:border-indigo-500 focus:outline-none dark:border-indigo-500/30 dark:bg-slate-900 dark:text-indigo-300"
                     />
                     <datalist id="budget-categories-datalist">
                       {Array.from(
@@ -1231,7 +1345,7 @@ export function BudgetTable({
                       type="button"
                       disabled={qaSaving}
                       onClick={() => void handleQuickAddSubmit()}
-                      className="rounded bg-indigo-600 px-1.5 py-1 text-[10px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                      className="rounded bg-indigo-600 px-1.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
                     >
                       {qaSaving ? "…" : "OK"}
                     </button>
@@ -1258,11 +1372,11 @@ export function BudgetTable({
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     <span>Total ({filteredLines.length} postes)</span>
-                    <span className="rounded-full bg-indigo-50 px-2 py-0.5 font-mono text-[10px] font-bold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">
+                    <span className="rounded-full bg-indigo-50 px-2 py-0.5 font-mono text-[11px] font-bold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">
                       Marge {grandMarginPct.toFixed(1)}%
                     </span>
                     <span
-                      className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ${
+                      className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-bold ${
                         grandDiff > 0
                           ? "bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300"
                           : "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
@@ -1430,7 +1544,7 @@ function CategoryRows({
               <span className="font-normal text-slate-400">({rows.length})</span>
               {preOpTotal > 0 && (
                 <span
-                  className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold normal-case ${
+                  className={`rounded-full px-1.5 py-0.5 font-mono text-[11px] font-semibold normal-case ${
                     catOverrun
                       ? "bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300"
                       : catDiff === 0
@@ -1454,7 +1568,7 @@ function CategoryRows({
                 onInsertInCategory();
               }}
               title={`Ajouter une ligne dans ${category}`}
-              className="inline-flex shrink-0 items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-indigo-600 normal-case hover:bg-indigo-100/70 disabled:opacity-50 dark:text-indigo-300 dark:hover:bg-indigo-500/20"
+              className="inline-flex shrink-0 items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-indigo-600 normal-case hover:bg-indigo-100/70 disabled:opacity-50 dark:text-indigo-300 dark:hover:bg-indigo-500/20"
             >
               <Plus className="h-3 w-3" />
               Ligne
@@ -1738,7 +1852,7 @@ function LineRowWithDetail({
                 onClick={onToggleExpand}
                 data-testid={`line-invoices-toggle-${line.id}`}
                 title={`${lineInvoices.length} facture(s) reliée(s)`}
-                className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300"
+                className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-indigo-50 px-1.5 py-0.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300"
               >
                 <Receipt className="h-2.5 w-2.5" />
                 {lineInvoices.length}
@@ -1750,21 +1864,21 @@ function LineRowWithDetail({
               <span
                 data-testid="budget-alert-badge"
                 title={`Écart post-op vs pré-op : +${formatEur(diff)} (dépassement)`}
-                className="shrink-0 rounded-full bg-rose-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-700 dark:bg-rose-500/20 dark:text-rose-300"
+                className="shrink-0 rounded-full bg-rose-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-rose-700 dark:bg-rose-500/20 dark:text-rose-300"
               >
                 +{formatEur(diff)}
               </span>
             ) : isExactSold ? (
               <span
-                title="Écart : 0 € (budget exactement consommé)"
-                className="shrink-0 rounded-full bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                title="Budget exactement soldé à 100 % (aucun écart)"
+                className="shrink-0 rounded-full bg-emerald-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
               >
-                0 €
+                Soldé 100 %
               </span>
             ) : line.preOpTotalHt > 0 && diff < 0 ? (
               <span
                 title={`Écart post-op vs pré-op : ${formatEur(diff)} (reste disponible)`}
-                className={`shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+                className={`shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[11px] font-semibold ${
                   isWarning90
                     ? "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
                     : "bg-emerald-50/80 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
@@ -1776,7 +1890,7 @@ function LineRowWithDetail({
           </div>
 
           {validatedLineInvoices.length > 0 && (
-            <div className="mt-1 flex flex-wrap items-center gap-1 pl-9 font-mono text-[10px] text-indigo-600 dark:text-indigo-400">
+            <div className="mt-1 flex flex-wrap items-center gap-1 pl-9 font-mono text-[11px] text-indigo-600 dark:text-indigo-400">
               <span>
                 {validatedLineInvoices
                   .map((i) => formatEur(i.amountHt))
@@ -1789,7 +1903,7 @@ function LineRowWithDetail({
                   key={inv.id}
                   type="button"
                   onClick={() => onPreviewInvoice(inv)}
-                  className="inline-flex items-center gap-0.5 rounded bg-indigo-50 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-500/20 dark:text-indigo-300"
+                  className="inline-flex items-center gap-0.5 rounded bg-indigo-50 px-1.5 py-0.5 font-sans text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-500/20 dark:text-indigo-300"
                 >
                   <Eye className="h-2.5 w-2.5" />
                   {inv.invoiceNumber || "Facture"}
@@ -1913,7 +2027,7 @@ function LineRowWithDetail({
                       ? "Cliquer pour passer ce poste sans marge (0%)"
                       : `Cliquer pour appliquer la marge par défaut (${defaultMarginFactor}%)`
                   }
-                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold transition-colors disabled:opacity-50 ${
+                  className={`rounded-full px-1.5 py-0.5 text-[11px] font-bold transition-colors disabled:opacity-50 ${
                     isMarged
                       ? "bg-indigo-100 text-indigo-700 hover:bg-indigo-200 dark:bg-indigo-500/20 dark:text-indigo-300"
                       : "bg-slate-100 text-slate-500 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-400"
@@ -2099,7 +2213,7 @@ function LineRowWithDetail({
                 type="button"
                 disabled={isDeleting}
                 onClick={() => void onConfirmDelete()}
-                className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white hover:bg-rose-700 disabled:opacity-50"
+                className="rounded bg-rose-600 px-1.5 py-0.5 text-[11px] font-bold text-white hover:bg-rose-700 disabled:opacity-50"
               >
                 {isDeleting ? "…" : "Oui"}
               </button>
@@ -2107,7 +2221,7 @@ function LineRowWithDetail({
                 type="button"
                 disabled={isDeleting}
                 onClick={onCancelDelete}
-                className="rounded border border-slate-200 bg-white px-1 py-0.5 text-[10px] text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                className="rounded border border-slate-200 bg-white px-1 py-0.5 text-[11px] text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
               >
                 Non
               </button>
@@ -2150,7 +2264,7 @@ function LineRowWithDetail({
               {/* Addition & Calculation Breakdown */}
               <div className="grid gap-3 sm:grid-cols-3">
                 <div className="rounded-xl border border-slate-200/80 bg-white p-3 dark:border-slate-800 dark:bg-[#111827]">
-                  <p className="flex items-center gap-1.5 text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+                  <p className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-slate-400 uppercase">
                     <Calculator className="h-3 w-3 text-indigo-500" />
                     Détail Prix de vente HT
                   </p>
@@ -2162,7 +2276,7 @@ function LineRowWithDetail({
                 </div>
 
                 <div className="rounded-xl border border-slate-200/80 bg-white p-3 dark:border-slate-800 dark:bg-[#111827]">
-                  <p className="flex items-center gap-1.5 text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+                  <p className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-slate-400 uppercase">
                     <Calculator className="h-3 w-3 text-amber-500" />
                     Détail Coût réel pré-op
                   </p>
@@ -2174,7 +2288,7 @@ function LineRowWithDetail({
                 </div>
 
                 <div className="rounded-xl border border-slate-200/80 bg-white p-3 dark:border-slate-800 dark:bg-[#111827]">
-                  <p className="flex items-center gap-1.5 text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+                  <p className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-slate-400 uppercase">
                     <Receipt className="h-3 w-3 text-emerald-500" />
                     Addition Coût réel post-op
                   </p>
@@ -2239,7 +2353,7 @@ function LineRowWithDetail({
                               </span>
                             )}
                             <span
-                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                              className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                                 inv.status === "VALIDATED"
                                   ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
                                   : "bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
@@ -2250,7 +2364,7 @@ function LineRowWithDetail({
                                 : "En attente"}
                             </span>
                             {linkedQuote && (
-                              <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">
+                              <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">
                                 Devis {linkedQuote.quoteNumber}
                               </span>
                             )}
