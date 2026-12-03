@@ -218,30 +218,25 @@ export function ProjectStickyNotesCard({
   return (
     <section
       data-testid="project-sticky-notes-card"
-      className="go-card rounded-2xl p-5 sm:p-6"
+      className="go-card rounded-2xl p-4 sm:px-5 sm:py-4"
     >
-      {/* Header */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-400/20 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300">
-            <StickyNote className="h-4 w-4" />
+      {/* Compact Header */}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-400/20 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300">
+            <StickyNote className="h-3.5 w-3.5" />
           </span>
-          <div className="flex items-center gap-2">
-            <h2 className="text-sm font-bold tracking-tight text-zinc-950 dark:text-white">
-              Post-it &amp; Mémos
-            </h2>
-            <span className="rounded-md bg-zinc-100 px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-zinc-600 dark:bg-white/[0.07] dark:text-zinc-300">
-              {notes.length}
-            </span>
-          </div>
+          <h2 className="text-sm font-bold tracking-tight text-zinc-950 dark:text-white">
+            Post-it &amp; Mémos
+          </h2>
+          <span className="rounded-md bg-zinc-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-zinc-600 dark:bg-white/[0.07] dark:text-zinc-300">
+            {notes.length}
+          </span>
         </div>
 
         {/* Color picker for new sticky note */}
         {canEdit && (
           <div className="flex items-center gap-1.5">
-            <span className="mr-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-              Couleur :
-            </span>
             {STICKY_NOTE_COLORS.map((c) => (
               <button
                 key={c}
@@ -249,7 +244,7 @@ export function ProjectStickyNotesCard({
                 onClick={() => setSelectedColor(c)}
                 title={COLOR_STYLES[c].label}
                 aria-label={`Couleur ${COLOR_STYLES[c].label}`}
-                className={`h-4.5 w-4.5 rounded-full border transition-transform hover:scale-110 ${COLOR_STYLES[c].dot} ${
+                className={`h-4 w-4 rounded-full border transition-transform hover:scale-110 ${COLOR_STYLES[c].dot} ${
                   selectedColor === c
                     ? "scale-110 border-zinc-900 ring-2 ring-zinc-900/20 dark:border-white dark:ring-white/30"
                     : "border-black/10 opacity-75 hover:opacity-100"
@@ -264,7 +259,7 @@ export function ProjectStickyNotesCard({
       {canEdit && (
         <form
           onSubmit={handleAddNote}
-          className="mb-4 flex items-center gap-2 rounded-xl border border-zinc-200/90 bg-zinc-50/70 px-3 py-2 focus-within:border-indigo-400 focus-within:bg-white dark:border-white/[0.08] dark:bg-white/[0.03] dark:focus-within:border-indigo-400/50 dark:focus-within:bg-[#15171E]"
+          className="mb-3 flex items-center gap-2 rounded-xl border border-zinc-200/90 bg-zinc-50/70 px-3 py-1.5 focus-within:border-indigo-400 focus-within:bg-white dark:border-white/[0.08] dark:bg-white/[0.03] dark:focus-within:border-indigo-400/50 dark:focus-within:bg-[#15171E]"
         >
           <span
             className={`h-2.5 w-2.5 shrink-0 rounded-full ${COLOR_STYLES[selectedColor].dot}`}
@@ -280,7 +275,7 @@ export function ProjectStickyNotesCard({
             type="submit"
             disabled={!draft.trim() || saving}
             data-testid="add-sticky-note-btn"
-            className="go-btn-primary go-tactile inline-flex shrink-0 items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-40"
+            className="go-btn-primary go-tactile inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold disabled:opacity-40"
           >
             <Plus className="h-3.5 w-3.5" />
             Coller
@@ -290,12 +285,11 @@ export function ProjectStickyNotesCard({
 
       {/* Sticky Notes Board */}
       {sortedNotes.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-amber-300/70 bg-amber-50/40 px-4 py-6 text-center text-xs text-amber-900/80 dark:border-amber-400/20 dark:bg-amber-500/[0.05] dark:text-amber-200/80">
-          Aucun post-it sur ce projet. Notez ici vos mémos volants, relances ou
-          infos utiles à garder sous les yeux.
+        <div className="rounded-xl border border-dashed border-amber-300/70 bg-amber-50/40 px-4 py-3.5 text-center text-xs text-amber-900/80 dark:border-amber-400/20 dark:bg-amber-500/[0.05] dark:text-amber-200/80">
+          Aucun post-it sur ce projet. Notez ici vos mémos volants ou relances.
         </div>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
           {sortedNotes.map((note) => {
             const style = COLOR_STYLES[note.color] ?? COLOR_STYLES.amber;
             const isEditing = editingId === note.id;
@@ -303,7 +297,7 @@ export function ProjectStickyNotesCard({
               <article
                 key={note.id}
                 data-testid={`sticky-note-${note.id}`}
-                className={`group relative flex min-h-[124px] flex-col justify-between overflow-hidden rounded-xl border p-3.5 transition-all duration-150 hover:-translate-y-0.5 ${style.card}`}
+                className={`group relative flex min-h-[96px] flex-col justify-between overflow-hidden rounded-xl border p-3 transition-all duration-150 hover:-translate-y-0.5 ${style.card}`}
               >
                 {/* Top tape / accent bar */}
                 <div

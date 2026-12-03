@@ -2,19 +2,15 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import {
   ArrowRight,
-  BarChart3,
   Clock,
   ExternalLink,
-  FileText,
   FolderGit2,
   FolderKanban,
   FolderOpen,
-  GanttChartSquare,
   Presentation,
   Receipt,
   Settings,
   Sparkles,
-  Wallet,
   Zap,
 } from "lucide-react";
 import { ACTIVE_PROJECT_COOKIE } from "@/lib/auth/cookies";
@@ -503,7 +499,7 @@ export default async function CommandCenterPage({
   ];
 
   return (
-    <div className="mx-auto max-w-[1440px] space-y-5">
+    <div className="mx-auto max-w-[1440px] space-y-4">
       {/* 1. BANNIÈRE CONDENSÉE AVEC RÉCAP DES INFOS CRITIQUES + KPIS ATTENDUS */}
       {activeProject && parsedFiche ? (
         <ProjectHeroBanner
@@ -573,11 +569,11 @@ export default async function CommandCenterPage({
         </section>
       )}
 
-      {/* 2. CORPS PRINCIPAL : FICHE PROJET UNIFIÉE (GAUCHE) + PANNEAU ACTIONS RAPIDES (DROITE) */}
+      {/* 2. CORPS PRINCIPAL : BRIEF + POST-IT (GAUCHE) + ACTIONS RAPIDES COMPACTES (DROITE) */}
       {activeProject && parsedFiche && (
-        <div className="grid gap-6 lg:grid-cols-12">
-          {/* LEFT (8 cols): Fiche Projet lisible + Priorités + Tâches */}
-          <div className="min-w-0 space-y-5 lg:col-span-8">
+        <div className="grid gap-4 lg:grid-cols-12 lg:gap-5">
+          {/* LEFT (8 cols): Brief + Priorités (si urgences) + Post-it */}
+          <div className="min-w-0 space-y-4 lg:col-span-8">
             <ProjectFicheCard
               key={`fiche-${activeProject.id}`}
               projectId={activeProject.id}
@@ -648,14 +644,14 @@ export default async function CommandCenterPage({
             />
           </div>
 
-          {/* RIGHT (4 cols, sticky): Petit panneau Actions rapides à droite de la Fiche Projet + Activité récente */}
-          <aside className="min-w-0 space-y-5 self-start lg:sticky lg:top-6 lg:col-span-4">
+          {/* RIGHT (4 cols, sticky): Actions rapides épurées + Activité récente */}
+          <aside className="min-w-0 space-y-4 self-start lg:sticky lg:top-4 lg:col-span-4">
             <section
               data-testid="cockpit-quick-actions"
               aria-label="Actions rapides du projet"
-              className="go-card rounded-2xl p-4 sm:p-5"
+              className="go-card rounded-2xl p-4"
             >
-              <div className="mb-3.5 flex items-center justify-between gap-2">
+              <div className="mb-3 flex items-center justify-between gap-2">
                 <h2 className="inline-flex items-center gap-2 text-sm font-bold tracking-tight text-zinc-950 dark:text-white">
                   <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-indigo-500/12 text-indigo-600 dark:bg-indigo-400/15 dark:text-indigo-300">
                     <Zap className="h-3.5 w-3.5" />
@@ -664,27 +660,29 @@ export default async function CommandCenterPage({
                 </h2>
               </div>
 
-              <div className="space-y-2.5">
-                <Link
-                  href="/weeklys"
-                  data-testid="cockpit-weekly-action-btn"
-                  className="go-btn-primary go-tactile flex w-full items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-xs font-semibold"
-                >
-                  <span className="inline-flex items-center gap-2.5">
-                    <Presentation className="h-4 w-4 shrink-0" />
-                    Préparer le Weekly
-                  </span>
-                  <ArrowRight className="h-3.5 w-3.5 shrink-0" />
-                </Link>
+              <div className="space-y-2">
+                {/* 1-row paired primary triggers: Préparer Weekly + Nouvelle tâche */}
+                <div className="grid grid-cols-2 gap-2">
+                  <Link
+                    href="/weeklys"
+                    data-testid="cockpit-weekly-action-btn"
+                    className="go-btn-primary go-tactile inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold"
+                  >
+                    <Presentation className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">Préparer Weekly</span>
+                  </Link>
 
-                <CockpitTaskCreator
-                  key={`task-modal-${activeProject.id}`}
-                  projectId={activeProject.id}
-                  projectLabel={`${activeProject.client} — ${activeProject.nomJeu}`}
-                  phases={cockpitTaskPhases}
-                  teamUsers={cockpitTeamUsers}
-                  currentUserId={currentUser?.id ?? null}
-                />
+                  <CockpitTaskCreator
+                    key={`task-modal-${activeProject.id}`}
+                    projectId={activeProject.id}
+                    projectLabel={activeProject.nomJeu}
+                    phases={cockpitTaskPhases}
+                    teamUsers={cockpitTeamUsers}
+                    currentUserId={currentUser?.id ?? null}
+                    compactTrigger
+                  />
+                </div>
+
                 <CockpitInvoiceDropzone
                   key={`dropzone-${activeProject.id}`}
                   project={{
@@ -728,7 +726,7 @@ export default async function CommandCenterPage({
                     target="_blank"
                     rel="noreferrer"
                     data-testid="cockpit-drive-root-btn"
-                    className="go-tactile group flex items-center justify-between gap-3 rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-3 text-xs font-semibold text-zinc-800 hover:border-indigo-400/50 hover:bg-indigo-50/40 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-zinc-100 dark:hover:border-indigo-400/40 dark:hover:bg-indigo-500/[0.08]"
+                    className="go-tactile group flex items-center justify-between gap-3 rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-2.5 text-xs font-semibold text-zinc-800 hover:border-indigo-400/50 hover:bg-indigo-50/40 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-zinc-100 dark:hover:border-indigo-400/40 dark:hover:bg-indigo-500/[0.08]"
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
                       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-500/12 text-indigo-600 transition-colors group-hover:bg-indigo-600 group-hover:text-white dark:bg-indigo-400/15 dark:text-indigo-300">
@@ -749,7 +747,7 @@ export default async function CommandCenterPage({
                   <Link
                     href="/drive"
                     data-testid="cockpit-drive-root-btn"
-                    className="go-tactile group flex items-center justify-between gap-3 rounded-xl border border-dashed border-zinc-300/80 bg-zinc-50/50 p-3 text-xs font-semibold text-zinc-700 hover:border-indigo-400/60 hover:bg-indigo-50/30 dark:border-white/[0.1] dark:bg-white/[0.02] dark:text-zinc-200"
+                    className="go-tactile group flex items-center justify-between gap-3 rounded-xl border border-dashed border-zinc-300/80 bg-zinc-50/50 p-2.5 text-xs font-semibold text-zinc-700 hover:border-indigo-400/60 hover:bg-indigo-50/30 dark:border-white/[0.1] dark:bg-white/[0.02] dark:text-zinc-200"
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
                       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-zinc-200/70 text-zinc-600 dark:bg-white/[0.06] dark:text-zinc-300">
@@ -767,52 +765,20 @@ export default async function CommandCenterPage({
                     <ArrowRight className="h-4 w-4 shrink-0 text-zinc-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-300" />
                   </Link>
                 )}
-
-                {/* Raccourcis directs 1-clic */}
-                <div className="grid grid-cols-2 gap-2 border-t border-zinc-100 pt-3 dark:border-white/[0.07]">
-                  <Link
-                    href="/budget"
-                    className="inline-flex items-center gap-2 rounded-xl border border-zinc-200/80 bg-white px-3 py-2 text-xs font-semibold text-zinc-700 hover:border-indigo-300 hover:bg-indigo-50/40 hover:text-indigo-700 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-zinc-200 dark:hover:border-indigo-400/40 dark:hover:text-indigo-300"
-                  >
-                    <Wallet className="h-3.5 w-3.5 text-indigo-500" />
-                    Budget
-                  </Link>
-                  <Link
-                    href="/retroplanning"
-                    className="inline-flex items-center gap-2 rounded-xl border border-zinc-200/80 bg-white px-3 py-2 text-xs font-semibold text-zinc-700 hover:border-indigo-300 hover:bg-indigo-50/40 hover:text-indigo-700 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-zinc-200 dark:hover:border-indigo-400/40 dark:hover:text-indigo-300"
-                  >
-                    <GanttChartSquare className="h-3.5 w-3.5 text-sky-500" />
-                    Planning
-                  </Link>
-                  <Link
-                    href="/meetings"
-                    className="inline-flex items-center gap-2 rounded-xl border border-zinc-200/80 bg-white px-3 py-2 text-xs font-semibold text-zinc-700 hover:border-indigo-300 hover:bg-indigo-50/40 hover:text-indigo-700 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-zinc-200 dark:hover:border-indigo-400/40 dark:hover:text-indigo-300"
-                  >
-                    <FileText className="h-3.5 w-3.5 text-violet-500" />
-                    CR Réunion
-                  </Link>
-                  <Link
-                    href="/reporting"
-                    className="inline-flex items-center gap-2 rounded-xl border border-zinc-200/80 bg-white px-3 py-2 text-xs font-semibold text-zinc-700 hover:border-indigo-300 hover:bg-indigo-50/40 hover:text-indigo-700 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-zinc-200 dark:hover:border-indigo-400/40 dark:hover:text-indigo-300"
-                  >
-                    <BarChart3 className="h-3.5 w-3.5 text-emerald-500" />
-                    Reporting
-                  </Link>
-                </div>
               </div>
             </section>
 
             {/* Activité récente discrète */}
             {recentLogs.length > 0 && (
-              <section className="go-card rounded-2xl p-4 sm:p-5">
-                <div className="mb-3 flex items-center gap-2">
+              <section className="go-card rounded-2xl p-4">
+                <div className="mb-2.5 flex items-center gap-2">
                   <Clock className="h-3.5 w-3.5 text-zinc-400 dark:text-zinc-500" />
                   <h2 className="text-xs font-bold tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
                     Activité récente
                   </h2>
                 </div>
-                <div className="relative space-y-2.5 pl-4 before:absolute before:top-1.5 before:bottom-1.5 before:left-[5px] before:w-px before:bg-zinc-200 dark:before:bg-white/[0.08]">
-                  {recentLogs.slice(0, 5).map((log, idx) => (
+                <div className="relative space-y-2 pl-4 before:absolute before:top-1.5 before:bottom-1.5 before:left-[5px] before:w-px before:bg-zinc-200 dark:before:bg-white/[0.08]">
+                  {recentLogs.slice(0, 4).map((log, idx) => (
                     <div
                       key={log.id}
                       className="relative flex items-baseline justify-between gap-2 text-xs"

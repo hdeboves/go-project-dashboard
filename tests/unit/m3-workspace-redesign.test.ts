@@ -77,6 +77,8 @@ describe("M3 Redesign: Cockpit, Drive Explorer & Meetings Google Docs", () => {
     );
     expect(bannerSource).toContain('data-testid="project-hero-banner"');
     expect(bannerSource).toContain('data-testid="banner-key-recap"');
+    expect(bannerSource).toContain('data-testid="banner-project-title"');
+    expect(bannerSource).not.toContain("{projectClient} — {projectName}");
     expect(bannerSource).toContain('data-testid="banner-clients-list"');
     expect(bannerSource).toContain('data-testid="banner-edit-project-btn"');
     expect(bannerSource).toContain("Nom du projet");
@@ -111,12 +113,14 @@ describe("M3 Redesign: Cockpit, Drive Explorer & Meetings Google Docs", () => {
     expect(ficheSource).not.toContain("text-[10px]");
     expect(ficheSource).not.toContain("text-[10.5px]");
 
-    // Weekly & CockpitTaskCreator are both placed inside Quick Actions panel
+    // Weekly & CockpitTaskCreator are both placed inside Quick Actions panel; no redundant module nav shortcuts
     const weeklyBtnIdx = pageSource.indexOf('data-testid="cockpit-weekly-action-btn"');
     const taskCreatorIdx = pageSource.indexOf("<CockpitTaskCreator");
     expect(weeklyBtnIdx).toBeGreaterThan(quickIdx);
     expect(taskCreatorIdx).toBeGreaterThan(quickIdx);
     expect(pageSource).not.toContain("hideTrigger");
+    expect(pageSource).not.toContain("CR Réunion");
+    expect(pageSource).not.toContain(">Reporting<");
 
     // UpcomingTasksCard replaced by persistent Post-it widget
     expect(pageSource).not.toContain("UpcomingTasksCard");

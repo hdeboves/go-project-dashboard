@@ -284,7 +284,7 @@ export function ProjectHeroBanner({
       className="relative overflow-hidden rounded-2xl border border-slate-900/10 shadow-[0_8px_24px_-14px_rgba(30,27,75,0.45)] dark:border-white/[0.08]"
     >
       <div
-        className={`relative bg-gradient-to-r ${themeStyle.bg} px-4 py-3.5 sm:px-6 sm:py-4`}
+        className={`relative bg-gradient-to-r ${themeStyle.bg} px-4 py-3 sm:px-5 sm:py-3.5`}
       >
         {safeCoverUrl && (
           <>
@@ -304,19 +304,20 @@ export function ProjectHeroBanner({
           className="pointer-events-none absolute -top-20 -right-20 h-48 w-48 rounded-full bg-white/[0.08] blur-3xl"
         />
 
-        {/* Row 1: Project Title + Single CP + Edit Fiche & Theme buttons */}
-        <div className="relative z-10 flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0 flex-1 space-y-2">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="truncate text-lg font-extrabold tracking-[-0.025em] text-white sm:text-xl">
-                {projectClient} — {projectName}
-              </h1>
-              <span className="shrink-0 rounded-md border border-white/20 bg-white/12 px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-white backdrop-blur-xs">
-                CP {codeProjet}
-              </span>
-            </div>
+        {/* Row 1: Project Title (no client prefix) + Single CP + Clients inline + Edit & Theme buttons */}
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1.5">
+            <h1
+              data-testid="banner-project-title"
+              className="truncate text-lg font-extrabold tracking-[-0.025em] text-white sm:text-xl"
+            >
+              {projectName}
+            </h1>
+            <span className="shrink-0 rounded-md border border-white/20 bg-white/12 px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-white backdrop-blur-xs">
+              CP {codeProjet}
+            </span>
 
-            {/* Client(s) & Intermédiaire directly on the banner */}
+            {/* Client(s) & Intermédiaire inline right on the banner */}
             <div
               data-testid="banner-clients-list"
               className="flex flex-wrap items-center gap-1.5"
@@ -332,13 +333,13 @@ export function ProjectHeroBanner({
                 return (
                   <span
                     key={c.id}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-black/20 px-2.5 py-1 text-[11px] text-white/95 backdrop-blur-xs"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-black/20 px-2 py-0.5 text-[11px] text-white/95 backdrop-blur-xs"
                   >
                     <Building2 className="h-3 w-3 shrink-0 text-white/70" />
                     <span className="font-semibold">
                       {c.name || "Client sans nom"}
                     </span>
-                    <span className="rounded bg-white/12 px-1.5 py-0.2 text-[11px] text-white/80">
+                    <span className="rounded bg-white/12 px-1 text-[11px] text-white/80">
                       {roleTag}
                     </span>
                     {safeUrl && (
@@ -350,7 +351,7 @@ export function ProjectHeroBanner({
                         className="inline-flex items-center gap-0.5 text-indigo-200 hover:text-white hover:underline"
                       >
                         <Globe className="h-3 w-3" />
-                        <span className="hidden sm:inline">
+                        <span className="hidden md:inline">
                           {formatWebsiteDisplay(c.websiteUrl)}
                         </span>
                         <ExternalLink className="h-2.5 w-2.5" />
@@ -363,14 +364,14 @@ export function ProjectHeroBanner({
           </div>
 
           {canEdit && (
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
                 onClick={() =>
                   setActiveDrawer((d) => (d === "edit" ? "none" : "edit"))
                 }
                 data-testid="banner-edit-project-btn"
-                className={`go-tactile inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold backdrop-blur-xs transition-colors ${
+                className={`go-tactile inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold backdrop-blur-xs transition-colors ${
                   activeDrawer === "edit"
                     ? "bg-white text-indigo-700 shadow-sm"
                     : "border border-white/25 bg-white/12 text-white hover:bg-white/20"
@@ -387,22 +388,22 @@ export function ProjectHeroBanner({
                 }
                 aria-label="Personnaliser la bannière"
                 title="Personnaliser la bannière"
-                className={`go-tactile inline-flex h-9 w-9 items-center justify-center rounded-xl border backdrop-blur-xs transition-colors ${
+                className={`go-tactile inline-flex h-8 w-8 items-center justify-center rounded-lg border backdrop-blur-xs transition-colors ${
                   activeDrawer === "theme"
                     ? "border-white bg-white text-indigo-700"
                     : "border-white/20 bg-white/10 text-white hover:bg-white/20"
                 }`}
               >
-                <Palette className="h-4 w-4" />
+                <Palette className="h-3.5 w-3.5" />
               </button>
             </div>
           )}
         </div>
 
-        {/* Row 2: Condensed 5-Metric Recap Strip */}
+        {/* Row 2: Ultra-compact 5-Metric Recap Strip */}
         <div
           data-testid="banner-key-recap"
-          className="relative z-10 mt-3 grid grid-cols-2 gap-2 border-t border-white/15 pt-3 sm:grid-cols-3 lg:grid-cols-5"
+          className="relative z-10 mt-2.5 grid grid-cols-2 gap-1.5 border-t border-white/15 pt-2.5 sm:grid-cols-3 lg:grid-cols-5"
         >
           <Link
             href="/budget"

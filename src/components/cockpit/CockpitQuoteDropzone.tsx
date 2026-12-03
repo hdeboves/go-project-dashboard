@@ -468,7 +468,7 @@ export function CockpitQuoteDropzone({
             void handleFilesUpload(e.dataTransfer.files);
           }
         }}
-        className={`flex h-full flex-col justify-between rounded-xl border p-3.5 transition-all duration-150 ease-out-quint ${
+        className={`flex h-full flex-col justify-between rounded-xl border p-2.5 transition-all duration-150 ease-out-quint ${
           dragOver
             ? "border-emerald-500 bg-emerald-500/12 ring-2 ring-emerald-500/25 dark:border-emerald-400 dark:bg-emerald-500/20"
             : "border-emerald-500/25 bg-gradient-to-br from-emerald-500/[0.06] via-white to-white hover:border-emerald-500/45 hover:shadow-[0_6px_18px_-10px_rgba(16,185,129,0.4)] dark:border-emerald-400/20 dark:from-emerald-500/[0.1] dark:via-[#15171E] dark:to-[#15171E] dark:hover:border-emerald-400/45"
@@ -518,7 +518,7 @@ export function CockpitQuoteDropzone({
           </span>
         </button>
 
-        <div className="mt-3 flex items-center justify-between gap-2 border-t border-emerald-500/15 pt-2.5 text-[11px] text-zinc-500 dark:border-white/[0.07] dark:text-zinc-400">
+        <div className="mt-2 flex items-center justify-between gap-2 border-t border-emerald-500/15 pt-2 text-[11px] text-zinc-500 dark:border-white/[0.07] dark:text-zinc-400">
           <span className="font-mono">01.2 Devis</span>
           <span className="font-medium text-emerald-700 dark:text-emerald-300">
             Extraction IA auto
