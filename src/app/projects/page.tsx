@@ -8,8 +8,9 @@ import {
   ArrowUpDown,
   Building2,
   CalendarClock,
-  Download,
+  ExternalLink,
   FolderKanban,
+  FolderOpen,
   LayoutGrid,
   ListChecks,
   PackageCheck,
@@ -19,6 +20,7 @@ import {
   Sparkles,
   Table2,
   Target,
+  Users,
   Wallet,
   X,
   Zap,
@@ -45,8 +47,6 @@ import {
   Input,
   Select,
   SkeletonCard,
-  Tabs,
-  type TabItem,
 } from "@/components/ui";
 import { toCents } from "@/lib/budget/calculator";
 import type { ProjectBannerTheme } from "@/lib/projects/fiche";
@@ -231,17 +231,30 @@ function computeEndDateBadge(
   return { dateLabel, countdown: `J-${diffDays}`, tone: "primary" };
 }
 
-function healthBadgeMeta(health: "SAIN" | "VIGILANCE" | "CRITIQUE"): {
-  label: string;
-  tone: BadgeTone;
-} {
-  if (health === "CRITIQUE") {
-    return { label: "Critique", tone: "danger" };
+function firstNameOf(name: string | null | undefined, email?: string): string {
+  const clean = (name ?? "").trim();
+  if (clean) {
+    const first = clean.split(/\s+/)[0] ?? clean;
+    return first.charAt(0).toUpperCase() + first.slice(1);
   }
-  if (health === "VIGILANCE") {
-    return { label: "Vigilance", tone: "warning" };
+  const local = (email ?? "").split("@")[0]?.split(/[._-]+/)[0] ?? "";
+  return local ? local.charAt(0).toUpperCase() + local.slice(1) : "Membre";
+}
+
+function collectProjectPeople(p: PortfolioProjectItem): PortfolioMemberUser[] {
+  const seen = new Set<string>();
+  const list: PortfolioMemberUser[] = [];
+  if (p.owner && !seen.has(p.owner.id)) {
+    seen.add(p.owner.id);
+    list.push(p.owner);
   }
-  return { label: "Sain", tone: "success" };
+  for (const m of p.members ?? []) {
+    if (m.user && !seen.has(m.user.id)) {
+      seen.add(m.user.id);
+      list.push(m.user);
+    }
+  }
+  return list;
 }
 
 /**
@@ -344,13 +357,10 @@ export default function ProjectsPage() {
   const [openingId, setOpeningId] = useState<string | null>(null);
 
   const [viewMode, setViewMode] = useState<"cards" | "table">("cards");
-  const [sortBy, setSortBy] = useState<
-    "health" | "name" | "endDate" | "progress" | "sold"
-  >("health");
+  const [sortBy, setSortBy] = useState<"endDate" | "name" | "progress" | "sold">(
+    "endDate"
+  );
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
-  const [healthFilter, setHealthFilter] = useState<
-    "ALL" | "SAIN" | "VIGILANCE" | "CRITIQUE"
-  >("ALL");
   const [archiveTab, setArchiveTab] = useState<"active" | "archived">("active");
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminScopeAll, setAdminScopeAll] = useState(false);
@@ -534,16 +544,17 @@ export default function ProjectsPage() {
 
   const filteredProjects = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const healthRank = { CRITIQUE: 0, VIGILANCE: 1, SAIN: 2 };
     const pool = archiveTab === "archived" ? archivedProjects : activeProjects;
     const matched = pool.filter((p) => {
-      if (healthFilter !== "ALL" && p.health !== healthFilter) return false;
       if (q) {
         const clientsJoined = (p.ficheSummary?.clients ?? [])
           .map((c) => c.name.toLowerCase())
           .join(" ");
+        const peopleJoined = collectProjectPeople(p)
+          .map((u) => u.name.toLowerCase())
+          .join(" ");
         const haystack =
-          `${p.nomJeu} ${p.client} ${p.codeProjet} ${clientsJoined}`.toLowerCase();
+          `${p.nomJeu} ${p.client} ${p.codeProjet} ${clientsJoined} ${peopleJoined}`.toLowerCase();
         if (!haystack.includes(q)) return false;
       }
       return true;
@@ -551,9 +562,6 @@ export default function ProjectsPage() {
 
     const mult = sortDir === "asc" ? 1 : -1;
     return [...matched].sort((a, b) => {
-      if (sortBy === "health") {
-        return (healthRank[a.health] - healthRank[b.health]) * mult;
-      }
       if (sortBy === "name") {
         return a.nomJeu.localeCompare(b.nomJeu, "fr") * mult;
       }
@@ -571,98 +579,25 @@ export default function ProjectsPage() {
     activeProjects,
     archivedProjects,
     archiveTab,
-    healthFilter,
     searchQuery,
     sortBy,
     sortDir,
   ]);
 
-  function toggleSort(
-    col: "health" | "name" | "endDate" | "progress" | "sold"
-  ) {
+  function toggleSort(col: "name" | "endDate" | "progress" | "sold") {
     if (sortBy === col) {
       setSortDir((d) => (d === "asc" ? "desc" : "asc"));
     } else {
       setSortBy(col);
-      setSortDir(
-        col === "health" || col === "name" || col === "endDate" ? "asc" : "desc"
-      );
+      setSortDir(col === "name" || col === "endDate" ? "asc" : "desc");
     }
-  }
-
-  function handleExportCsv() {
-    const headers = [
-      "CP",
-      "Projet",
-      "Client(s)",
-      "Statut",
-      "Montant vendu HT (€)",
-      "Date de fin",
-      "Avancement %",
-      "Livrables validés",
-      "Risques identifiés",
-    ];
-    const rows = filteredProjects.map((p) => [
-      p.codeProjet,
-      p.nomJeu,
-      (p.ficheSummary?.clients ?? [{ name: p.client }])
-        .map((c) => c.name)
-        .filter(Boolean)
-        .join(" / "),
-      p.health,
-      Math.round(p.budget.totalSoldHt),
-      p.ficheSummary?.endDate || "",
-      p.tasks.progressPct,
-      `${p.ficheSummary?.deliverablesValidated ?? 0}/${p.ficheSummary?.deliverablesTotal ?? 0}`,
-      (p.ficheSummary?.risks ?? "").replace(/\s+/g, " "),
-    ]);
-    const csv =
-      "\uFEFF" +
-      [headers, ...rows]
-        .map((r) =>
-          r.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(";")
-        )
-        .join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `vue_ensemble_projets_${todayIso}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast("Vue d'ensemble exportée en CSV.");
   }
 
   const totalAlerts =
     (summary?.totalPendingInvoices ?? 0) + (summary?.totalLateTasks ?? 0);
 
-  const healthPool =
-    archiveTab === "archived" ? archivedProjects : activeProjects;
-  const healthTabItems: TabItem[] = useMemo(
-    () => [
-      { id: "ALL", label: "Tous", badge: healthPool.length },
-      {
-        id: "SAIN",
-        label: "Sains",
-        badge: healthPool.filter((p) => p.health === "SAIN").length,
-      },
-      {
-        id: "VIGILANCE",
-        label: "Vigilance",
-        badge: healthPool.filter((p) => p.health === "VIGILANCE").length,
-      },
-      {
-        id: "CRITIQUE",
-        label: "Critiques",
-        badge: healthPool.filter((p) => p.health === "CRITIQUE").length,
-      },
-    ],
-    [healthPool]
-  );
-
   function renderCondensedFicheCard(p: PortfolioProjectItem) {
     const isActive = p.id === activeProjectId;
-    const hb = healthBadgeMeta(p.health);
     const budgetState = getBudgetConsumptionState(
       p.budget.totalActualHt,
       p.budget.totalPreOpHt,
@@ -681,6 +616,7 @@ export default function ProjectsPage() {
       fs && fs.clients.length > 0
         ? fs.clients
         : [{ id: "main", name: p.client, role: "CLIENT_FINAL" }];
+    const people = collectProjectPeople(p);
     const showBudgetBadge =
       budgetState.tone === "danger" ||
       budgetState.tone === "warning" ||
@@ -705,7 +641,7 @@ export default function ProjectsPage() {
 
         <div className="flex flex-1 flex-col justify-between p-4">
           <div className="space-y-3">
-            {/* Row 1: Project Name (no client prefix) + Single CP + Health */}
+            {/* Row 1: Project Name (no client prefix) + Single CP + Active pill */}
             <div className="flex items-start justify-between gap-2">
               <button
                 type="button"
@@ -722,70 +658,67 @@ export default function ProjectsPage() {
                 </div>
               </button>
 
-              <div className="flex shrink-0 items-center gap-1.5">
-                {isActive && !p.isArchived && (
-                  <Badge tone="primary">Actif</Badge>
-                )}
-                <Badge
-                  tone={hb.tone}
-                  dot
-                  title={
-                    p.healthReasons && p.healthReasons.length > 0
-                      ? p.healthReasons.join(" · ")
-                      : "Projet sous contrôle"
-                  }
-                >
-                  {hb.label}
+              {isActive && !p.isArchived && (
+                <Badge tone="primary" className="shrink-0">
+                  Actif
                 </Badge>
-              </div>
-            </div>
-
-            {/* Row 2: Client(s) & Intermédiaire + Avatars */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {displayClients.map((c) => (
-                  <span
-                    key={c.id}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--go-border)] bg-[var(--go-surface-subtle)] px-2 py-0.5 text-[11px] text-[var(--go-text-secondary)]"
-                  >
-                    <Building2
-                      className="h-3 w-3 shrink-0 text-[var(--go-muted)]"
-                      aria-hidden="true"
-                    />
-                    <span className="font-semibold text-[var(--go-text)]">
-                      {c.name || "Client"}
-                    </span>
-                    {c.role === "AGENCE_INTERMEDIAIRE" && (
-                      <span className="text-[var(--go-muted)]">
-                        · Intermédiaire
-                      </span>
-                    )}
-                  </span>
-                ))}
-              </div>
-
-              {(p.owner || (p.members && p.members.length > 0)) && (
-                <div className="flex items-center gap-1">
-                  {p.owner && (
-                    <AvatarDisplay
-                      avatarId={p.owner.avatarId}
-                      avatarBg={p.owner.avatarBg}
-                      size="xs"
-                      title={p.owner.name}
-                    />
-                  )}
-                  {(p.members ?? []).slice(0, 2).map((m) => (
-                    <AvatarDisplay
-                      key={m.id}
-                      avatarId={m.user.avatarId}
-                      avatarBg={m.user.avatarBg}
-                      size="xs"
-                      title={m.user.name}
-                    />
-                  ))}
-                </div>
               )}
             </div>
+
+            {/* Row 2: Client(s) & Intermédiaire */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {displayClients.map((c) => (
+                <span
+                  key={c.id}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--go-border)] bg-[var(--go-surface-subtle)] px-2 py-0.5 text-[11px] text-[var(--go-text-secondary)]"
+                >
+                  <Building2
+                    className="h-3 w-3 shrink-0 text-[var(--go-muted)]"
+                    aria-hidden="true"
+                  />
+                  <span className="font-semibold text-[var(--go-text)]">
+                    {c.name || "Client"}
+                  </span>
+                  {c.role === "AGENCE_INTERMEDIAIRE" && (
+                    <span className="text-[var(--go-muted)]">
+                      · Intermédiaire
+                    </span>
+                  )}
+                </span>
+              ))}
+            </div>
+
+            {/* Row 2B: Rappel clair des personnes sur le projet */}
+            {people.length > 0 && (
+              <div
+                data-testid={`project-people-${p.codeProjet}`}
+                className="flex flex-wrap items-center gap-1.5"
+              >
+                <Users
+                  className="h-3.5 w-3.5 shrink-0 text-[var(--go-muted)]"
+                  aria-hidden="true"
+                />
+                {people.slice(0, 4).map((person) => (
+                  <span
+                    key={person.id}
+                    title={`${person.name} (${person.email})`}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[var(--go-border)] bg-[var(--go-surface)] py-0.5 pr-2 pl-1 text-[11px] font-medium text-[var(--go-text-secondary)]"
+                  >
+                    <AvatarDisplay
+                      avatarId={person.avatarId}
+                      avatarBg={person.avatarBg}
+                      size="xs"
+                    />
+                    <span>{firstNameOf(person.name, person.email)}</span>
+                  </span>
+                ))}
+                {people.length > 4 && (
+                  <span className="rounded-full bg-[var(--go-surface-subtle)] px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-[var(--go-muted)]">
+                    +{people.length - 4}
+                  </span>
+                )}
+              </div>
+            )}
 
             {/* Row 3: 3 Core Fiche Metrics (Montant vendu · Date de fin · Avancement) */}
             <div className="grid grid-cols-3 gap-2 rounded-xl border border-[var(--go-border)] bg-[var(--go-surface-subtle)] p-2.5">
@@ -929,9 +862,41 @@ export default function ProjectsPage() {
             )}
           </div>
 
-          {/* Clean Footer: Share, Archive + Primary Open CTA */}
+          {/* Clean Footer: Drive button, Share, Archive + Primary Open CTA */}
           <div className="mt-4 flex items-center justify-between gap-2 border-t border-[var(--go-border)] pt-3">
             <div className="flex items-center gap-1.5">
+              {p.driveInternalRootId ? (
+                <a
+                  href={`https://drive.google.com/drive/folders/${p.driveInternalRootId}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  data-testid={`project-drive-btn-${p.codeProjet}`}
+                  title="Ouvrir le dossier Google Drive du projet"
+                  className="go-tactile inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--go-border-strong)] bg-[var(--go-surface)] px-2.5 text-xs font-semibold text-[var(--go-text)] hover:border-[var(--go-primary)]/50 hover:text-[var(--go-primary)]"
+                >
+                  <FolderOpen
+                    className="h-3.5 w-3.5 text-[var(--go-primary)]"
+                    aria-hidden="true"
+                  />
+                  Drive
+                  <ExternalLink
+                    className="h-3 w-3 opacity-60"
+                    aria-hidden="true"
+                  />
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  data-testid={`project-drive-btn-${p.codeProjet}`}
+                  title="Configurer le dossier Drive du projet"
+                  onClick={() => void handleOpenProject(p.id, "/drive")}
+                  className="go-tactile inline-flex h-8 items-center gap-1.5 rounded-lg border border-dashed border-[var(--go-border-strong)] bg-[var(--go-surface)] px-2.5 text-xs font-semibold text-[var(--go-muted)] hover:border-[var(--go-primary)]/50 hover:text-[var(--go-primary)]"
+                >
+                  <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                  Drive
+                </button>
+              )}
+
               <IconButton
                 variant="secondary"
                 size="sm"
@@ -978,7 +943,7 @@ export default function ProjectsPage() {
               icon={<ArrowRight className="h-3.5 w-3.5" />}
               iconPosition="right"
             >
-              Ouvrir le projet
+              Ouvrir
             </Button>
           </div>
         </div>
@@ -1018,17 +983,6 @@ export default function ProjectsPage() {
           )}
 
           <Button
-            variant="secondary"
-            disabled={filteredProjects.length === 0}
-            onClick={handleExportCsv}
-            data-testid="export-portfolio-csv-btn"
-            icon={<Download className="h-3.5 w-3.5 text-[var(--go-primary)]" />}
-            className="min-h-10 sm:min-h-9"
-          >
-            Export CSV
-          </Button>
-
-          <Button
             variant="primary"
             onClick={() => {
               if (!createOpen) {
@@ -1066,25 +1020,9 @@ export default function ProjectsPage() {
               {summary?.totalProjects ?? activeProjects.length}
             </p>
             <p className="mt-1 text-[11px] text-[var(--go-muted)]">
-              <span className="font-mono font-semibold tabular-nums text-[var(--go-success)]">
-                {summary?.healthyCount ?? 0} sain(s)
-              </span>
-              {(summary?.watchCount ?? 0) > 0 && (
-                <>
-                  {" · "}
-                  <span className="font-mono font-semibold tabular-nums text-[var(--go-warning)]">
-                    {summary?.watchCount} vigilance
-                  </span>
-                </>
-              )}
-              {(summary?.criticalCount ?? 0) > 0 && (
-                <>
-                  {" · "}
-                  <span className="font-mono font-semibold tabular-nums text-[var(--go-danger)]">
-                    {summary?.criticalCount} critique
-                  </span>
-                </>
-              )}
+              {archivedProjects.length > 0
+                ? `${archivedProjects.length} projet(s) archivé(s)`
+                : "En cours de suivi"}
             </p>
           </div>
 
@@ -1383,18 +1321,6 @@ export default function ProjectsPage() {
               Archivés ({archivedProjects.length})
             </button>
           </div>
-
-          {/* Health Tabs */}
-          <Tabs
-            items={healthTabItems}
-            value={healthFilter}
-            onChange={(id) =>
-              setHealthFilter(id as "ALL" | "SAIN" | "VIGILANCE" | "CRITIQUE")
-            }
-            variant="underline"
-            ariaLabel="Filtrer par santé projet"
-            className="min-w-0 [&_[role=tab]]:min-h-8"
-          />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -1456,15 +1382,12 @@ export default function ProjectsPage() {
             title="Aucun projet correspondant"
             description="Ajustez votre recherche ou créez un nouveau projet."
             action={
-              healthFilter !== "ALL" || searchQuery.trim().length > 0 ? (
+              searchQuery.trim().length > 0 ? (
                 <Button
                   variant="secondary"
-                  onClick={() => {
-                    setHealthFilter("ALL");
-                    setSearchQuery("");
-                  }}
+                  onClick={() => setSearchQuery("")}
                 >
-                  Réinitialiser les filtres
+                  Réinitialiser la recherche
                 </Button>
               ) : undefined
             }
@@ -1524,29 +1447,20 @@ export default function ProjectsPage() {
                       <ArrowUpDown className="h-3 w-3 opacity-60" />
                     </button>
                   </th>
-                  <th className="px-3 py-3">
-                    <button
-                      type="button"
-                      onClick={() => toggleSort("health")}
-                      className="inline-flex items-center gap-1 hover:text-[var(--go-text)]"
-                    >
-                      Statut &amp; Risques
-                      <ArrowUpDown className="h-3 w-3 opacity-60" />
-                    </button>
-                  </th>
-                  <th className="px-4 py-3 text-right">Action</th>
+                  <th className="px-3 py-3">Équipe</th>
+                  <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--go-border)]">
                 {filteredProjects.map((p) => {
                   const isActive = p.id === activeProjectId;
-                  const hb = healthBadgeMeta(p.health);
                   const budgetState = getBudgetConsumptionState(
                     p.budget.totalActualHt,
                     p.budget.totalPreOpHt,
                     p.budget.consumedPct
                   );
                   const fs = p.ficheSummary;
+                  const people = collectProjectPeople(p);
                   const endDateInfo = computeEndDateBadge(
                     fs?.endDate,
                     todayIso,
@@ -1618,28 +1532,62 @@ export default function ProjectsPage() {
                         </div>
                       </td>
                       <td className="max-w-[220px] px-3 py-3">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <Badge tone={hb.tone} dot>
-                            {hb.label}
-                          </Badge>
-                          {fs?.risks && (
-                            <Badge tone="warning" title={fs.risks}>
-                              Risques
-                            </Badge>
+                        <div className="flex flex-wrap items-center gap-1">
+                          {people.slice(0, 3).map((person) => (
+                            <span
+                              key={person.id}
+                              className="inline-flex items-center gap-1 rounded-full border border-[var(--go-border)] bg-[var(--go-surface)] py-0.5 pr-2 pl-1 text-[11px] text-[var(--go-text-secondary)]"
+                            >
+                              <AvatarDisplay
+                                avatarId={person.avatarId}
+                                avatarBg={person.avatarBg}
+                                size="xs"
+                              />
+                              <span>{firstNameOf(person.name, person.email)}</span>
+                            </span>
+                          ))}
+                          {people.length > 3 && (
+                            <span className="font-mono text-[11px] text-[var(--go-muted)]">
+                              +{people.length - 3}
+                            </span>
                           )}
                         </div>
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          loading={openingId === p.id}
-                          onClick={() => void handleOpenProject(p.id, "/")}
-                          icon={<ArrowRight className="h-3 w-3" />}
-                          iconPosition="right"
-                        >
-                          Ouvrir
-                        </Button>
+                        <div className="inline-flex items-center gap-1.5">
+                          {p.driveInternalRootId ? (
+                            <a
+                              href={`https://drive.google.com/drive/folders/${p.driveInternalRootId}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--go-border-strong)] bg-[var(--go-surface)] px-2.5 text-xs font-semibold text-[var(--go-text)] hover:border-[var(--go-primary)]/50 hover:text-[var(--go-primary)]"
+                            >
+                              <FolderOpen className="h-3.5 w-3.5 text-[var(--go-primary)]" />
+                              Drive
+                            </a>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleOpenProject(p.id, "/drive")
+                              }
+                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-dashed border-[var(--go-border-strong)] px-2.5 text-xs font-semibold text-[var(--go-muted)] hover:border-[var(--go-primary)]/50 hover:text-[var(--go-primary)]"
+                            >
+                              <FolderOpen className="h-3.5 w-3.5" />
+                              Drive
+                            </button>
+                          )}
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            loading={openingId === p.id}
+                            onClick={() => void handleOpenProject(p.id, "/")}
+                            icon={<ArrowRight className="h-3 w-3" />}
+                            iconPosition="right"
+                          >
+                            Ouvrir
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   );
