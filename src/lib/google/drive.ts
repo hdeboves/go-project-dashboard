@@ -17,7 +17,7 @@ import type {
 
 const FOLDER_MIME = "application/vnd.google-apps.folder";
 const DEFAULT_FILE_FIELDS =
-  "id, name, mimeType, parents, modifiedTime, md5Checksum, webViewLink, driveId, trashed";
+  "id, name, mimeType, parents, modifiedTime, md5Checksum, webViewLink, driveId, trashed, shortcutDetails(targetId, targetMimeType)";
 
 function mapDriveFile(raw: drive_v3.Schema$File): DriveFileRecord {
   return {
@@ -30,6 +30,12 @@ function mapDriveFile(raw: drive_v3.Schema$File): DriveFileRecord {
     webViewLink: raw.webViewLink ?? null,
     driveId: raw.driveId ?? null,
     trashed: raw.trashed ?? false,
+    shortcutDetails: raw.shortcutDetails
+      ? {
+          targetId: raw.shortcutDetails.targetId ?? null,
+          targetMimeType: raw.shortcutDetails.targetMimeType ?? null,
+        }
+      : null,
   };
 }
 

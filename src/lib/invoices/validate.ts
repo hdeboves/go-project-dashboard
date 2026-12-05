@@ -38,6 +38,7 @@ import {
 import { PROCESSED_INVOICE_GMAIL_LABEL } from "@/lib/invoices/scan-job";
 import { getParisTodayIso } from "@/lib/shared/dates";
 import { buildValidatedInvoiceFilename } from "@/lib/shared/filenames";
+import { syncPipelineItemsOnInvoiceValidated } from "@/lib/talents/pipeline-service";
 import { recordVendorVigilance } from "@/lib/vendors/vendor-service";
 
 export { buildValidatedInvoiceFilename };
@@ -812,6 +813,18 @@ export async function validateInvoicePipeline(params: {
       }),
     },
   });
+
+  // Auto-advance matching TalentPipelineItem(s) to FACTURE
+  try {
+    await syncPipelineItemsOnInvoiceValidated(prisma, {
+      projectId,
+      invoiceId: invoice.id,
+      budgetLineId: budgetLine.id,
+      vendorName,
+    });
+  } catch {
+    // Non-fatal: never block invoice validation
+  }
 
   const allLines = await prisma.budgetLine.findMany({
     where: { projectId },

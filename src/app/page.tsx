@@ -722,6 +722,18 @@ export default async function CommandCenterPage({
                   />
                 </div>
 
+                <Link
+                  href="/talents"
+                  data-testid="cockpit-talents-pipeline-btn"
+                  className="go-tactile flex items-center justify-between gap-2 rounded-xl border border-indigo-200/80 bg-indigo-50/50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:border-indigo-400/70 hover:bg-indigo-50 dark:border-indigo-500/25 dark:bg-indigo-500/[0.08] dark:text-indigo-300 dark:hover:bg-indigo-500/[0.14]"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                    Pipeline Talents &amp; Prod
+                  </span>
+                  <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                </Link>
+
                 <CockpitInvoiceDropzone
                   key={`dropzone-${activeProject.id}`}
                   project={{

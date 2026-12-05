@@ -12,6 +12,8 @@ import type {
   InfluenceVisionOutput,
   InvoiceExtractionInput,
   InvoiceExtractionOutput,
+  MeetingExtractionInput,
+  MeetingExtractionOutput,
   RetroVeilleInput,
   RetroVeilleOutput,
 } from "@/lib/ports";
@@ -477,5 +479,83 @@ export class GeminiClient implements GeminiPort {
     }
 
     return validated;
+  }
+
+  async extractMeetingNotes(
+    input: MeetingExtractionInput
+  ): Promise<MeetingExtractionOutput> {
+    const responseSchema: Schema = {
+      type: Type.OBJECT,
+      properties: {
+        summary: { type: Type.STRING },
+        participants: { type: Type.ARRAY, items: { type: Type.STRING } },
+        keyDecisions: { type: Type.ARRAY, items: { type: Type.STRING } },
+        actionItems: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              text: { type: Type.STRING },
+              owner: { type: Type.STRING, nullable: true },
+              dueDate: { type: Type.STRING, nullable: true },
+            },
+            required: ["text", "owner", "dueDate"],
+          },
+        },
+      },
+      required: ["summary", "participants", "keyDecisions", "actionItems"],
+    };
+
+    const ctxLine = input.projectContext
+      ? `Contexte projet : ${input.projectContext.client} — ${input.projectContext.nomJeu} (CP ${input.projectContext.codeProjet}).`
+      : "Contexte : agence créative & gaming (GamersOrigin / L'Intrus).";
+
+    const prompt = [
+      ctxLine,
+      `Titre de la réunion : "${input.title}".`,
+      "Analyse ces notes/transcriptions Google Meet et extrais en français structuré :",
+      "- summary : un résumé exécutif clair de 3 à 5 phrases.",
+      "- participants : la liste des prénoms/noms détectés.",
+      "- keyDecisions : les décisions clés actées (phrases courtes et concrètes).",
+      "- actionItems : les actions concrètes à mener (text, owner ou null, dueDate au format YYYY-MM-DD ou null).",
+      "Ne fabrique aucune information absente du texte.",
+      "",
+      input.rawText.slice(0, 24_000),
+    ].join("\n");
+
+    const response = await withGeminiRetry(() =>
+      this.ai.models.generateContent({
+        model: GEMINI_MODEL,
+        contents: [{ text: prompt }],
+        config: {
+          responseMimeType: "application/json",
+          responseSchema,
+          temperature: 0.1,
+        },
+      })
+    );
+
+    const parsed = JSON.parse(response.text ?? "{}") as Partial<MeetingExtractionOutput>;
+    return {
+      summary: typeof parsed.summary === "string" ? parsed.summary.trim() : "",
+      participants: Array.isArray(parsed.participants)
+        ? parsed.participants.map((p) => String(p).trim()).filter(Boolean)
+        : [],
+      keyDecisions: Array.isArray(parsed.keyDecisions)
+        ? parsed.keyDecisions.map((d) => String(d).trim()).filter(Boolean)
+        : [],
+      actionItems: Array.isArray(parsed.actionItems)
+        ? parsed.actionItems
+            .map((a) => ({
+              text: typeof a?.text === "string" ? a.text.trim() : "",
+              owner: typeof a?.owner === "string" && a.owner.trim() ? a.owner.trim() : null,
+              dueDate:
+                typeof a?.dueDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(a.dueDate.trim())
+                  ? a.dueDate.trim()
+                  : null,
+            }))
+            .filter((a) => a.text.length > 0)
+        : [],
+    };
   }
 }

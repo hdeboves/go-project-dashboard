@@ -16,11 +16,13 @@ import {
   Settings2,
   Sparkles,
   Users,
+  Video,
   X,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { GoogleMeetImportModal } from "@/components/meetings/GoogleMeetImportModal";
 import { useShell } from "@/components/ShellContext";
 import {
   Badge,
@@ -110,6 +112,7 @@ export function MeetingsWorkspace() {
 
   const [setupOpen, setSetupOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [meetImportOpen, setMeetImportOpen] = useState(false);
   const [simulating, setSimulating] = useState(false);
   const [importing, setImporting] = useState(false);
   const [creatingTasks, setCreatingTasks] = useState(false);
@@ -527,7 +530,7 @@ export function MeetingsWorkspace() {
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-2xl font-bold tracking-tight text-[var(--go-text)]">
-              Comptes rendus Krisp
+              Comptes rendus · Krisp &amp; Meet
             </h1>
             <Badge
               tone="success"
@@ -552,10 +555,20 @@ export function MeetingsWorkspace() {
               meta={{
                 title: "02.3 Comptes Rendus (Google Docs)",
                 description:
-                  "Tous les CR Krisp convertis en Google Docs sont archivés automatiquement ici.",
+                  "Tous les CR Krisp & Google Meet convertis en Google Docs sont archivés automatiquement ici.",
               }}
             />
           )}
+
+          <Button
+            variant="tonal"
+            size="md"
+            onClick={() => setMeetImportOpen(true)}
+            data-testid="google-meet-scan-btn"
+            icon={<Video className="h-3.5 w-3.5" aria-hidden="true" />}
+          >
+            Scanner Google Meet
+          </Button>
 
           <Button
             variant="secondary"
@@ -1202,6 +1215,19 @@ export function MeetingsWorkspace() {
           </div>
         )}
       </Modal>
+
+      <GoogleMeetImportModal
+        open={meetImportOpen}
+        onClose={() => setMeetImportOpen(false)}
+        activeProjectId={projectId}
+        onImported={async (targetProjId, meetingId) => {
+          if (targetProjId === projectId) {
+            setSelectedId(meetingId);
+            await loadData();
+          }
+          await refreshShell();
+        }}
+      />
     </div>
   );
 }

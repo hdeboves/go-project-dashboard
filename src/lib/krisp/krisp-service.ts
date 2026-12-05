@@ -18,7 +18,7 @@ export interface KrispIngestInput {
   projectId?: string | null;
   projectCode?: string | null;
   externalId?: string | null;
-  source?: "KRISP_WEBHOOK" | "KRISP_IMPORT" | "MANUAL";
+  source?: "KRISP_WEBHOOK" | "KRISP_IMPORT" | "GOOGLE_MEET" | "MANUAL";
   title: string;
   meetingDate?: string | Date | null;
   durationMinutes?: number | null;

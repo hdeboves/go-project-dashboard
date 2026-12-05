@@ -148,6 +148,20 @@ const NAV_COMMANDS = [
     icon: GanttChartSquare,
   },
   {
+    href: "/talents",
+    label: "Talents & Prod (Pipeline)",
+    hint: "Suivi Brief → Contrat → Tournage → Publié → Facturé HT",
+    category: "projects" as const,
+    icon: Sparkles,
+  },
+  {
+    href: "/directory",
+    label: "Annuaire & Coffre URSSAF",
+    hint: "Influenceurs, créateurs UEFN, prestataires & Media Kits",
+    category: "projects" as const,
+    icon: Users,
+  },
+  {
     href: "/budget",
     label: "Budget",
     hint: "Tableur budget, marges, devis & factures",

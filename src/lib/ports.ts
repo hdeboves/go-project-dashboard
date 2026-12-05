@@ -8,6 +8,10 @@ export interface DriveFileRecord {
   webViewLink?: string | null;
   driveId?: string | null;
   trashed?: boolean;
+  shortcutDetails?: {
+    targetId?: string | null;
+    targetMimeType?: string | null;
+  } | null;
 }
 
 export interface DriveFileListResult {
@@ -393,6 +397,27 @@ export interface InfluenceVisionOutput {
   extractionNotes: string[];
 }
 
+export interface MeetingExtractionInput {
+  title: string;
+  rawText: string;
+  projectContext?: {
+    codeProjet: string;
+    client: string;
+    nomJeu: string;
+  };
+}
+
+export interface MeetingExtractionOutput {
+  summary: string;
+  participants: string[];
+  keyDecisions: string[];
+  actionItems: Array<{
+    text: string;
+    owner?: string | null;
+    dueDate?: string | null;
+  }>;
+}
+
 export interface GeminiPort {
   ping(): Promise<{ ok: true; model: string; latencyMs: number }>;
   extractInvoiceFromPdf(
@@ -404,4 +429,7 @@ export interface GeminiPort {
   extractInfluenceMetricsFromImage(
     input: InfluenceVisionInput
   ): Promise<InfluenceVisionOutput>;
+  extractMeetingNotes?(
+    input: MeetingExtractionInput
+  ): Promise<MeetingExtractionOutput>;
 }

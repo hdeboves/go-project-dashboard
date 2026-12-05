@@ -1134,15 +1134,23 @@ export default function TeamAndAdminPage() {
       {/* TAB 5: URSSAF VENDORS VAULT */}
       {activeTab === "vendors" && (
         <Card as="section" padding="none" className="overflow-hidden">
-          <div className="border-b border-[var(--go-border)] px-5 py-4">
-            <h2 className="text-sm font-bold text-[var(--go-text)]">
-              Coffre Prestataires — Attestations de vigilance URSSAF (6 mois)
-            </h2>
-            <p className="mt-0.5 text-xs text-[var(--go-muted)]">
-              Lorsqu&apos;un prestataire possède une attestation valide (&lt; 6
-              mois), elle est ré-attachée automatiquement sur ses nouvelles
-              factures &gt; 3 000 € HT.
-            </p>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--go-border)] px-5 py-4">
+            <div>
+              <h2 className="text-sm font-bold text-[var(--go-text)]">
+                Coffre Prestataires — Attestations de vigilance URSSAF (6 mois)
+              </h2>
+              <p className="mt-0.5 text-xs text-[var(--go-muted)]">
+                Lorsqu&apos;un prestataire possède une attestation valide (&lt; 6
+                mois), elle est ré-attachée automatiquement sur ses nouvelles
+                factures &gt; 3 000 € HT.
+              </p>
+            </div>
+            <Link
+              href="/directory"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--go-primary-container)] px-3 py-1.5 text-xs font-semibold text-[var(--go-primary-on-container)] hover:opacity-90"
+            >
+              Ouvrir l&apos;Annuaire complet (Influs · UEFN · Prestas) →
+            </Link>
           </div>
           {vendors.length === 0 ? (
             <EmptyState

@@ -124,9 +124,10 @@ model Project {
   fortniteMetrics   FortniteMetric[]
   influenceMetrics  InfluenceMetric[]
   verbatims         Verbatim[]
-  meetingNotes      MeetingNote[]
-  notifications     Notification[]
-  auditLogs         AuditLog[]
+  meetingNotes        MeetingNote[]
+  notifications       Notification[]
+  auditLogs           AuditLog[]
+  talentPipelineItems TalentPipelineItem[]
 
   @@unique([codeProjet, client, nomJeu])
   @@index([codeProjet])
@@ -203,9 +204,10 @@ model BudgetLine {
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
-  project  Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  quotes   Quote[]
-  invoices Invoice[]
+  project             Project              @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  quotes              Quote[]
+  invoices            Invoice[]
+  talentPipelineItems TalentPipelineItem[]
 
   @@index([projectId])
 }
@@ -274,10 +276,11 @@ model Invoice {
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
 
-  project    Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  uploadedBy User?       @relation("InvoiceUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
-  budgetLine BudgetLine? @relation(fields: [budgetLineId], references: [id], onDelete: SetNull)
-  quote      Quote?      @relation(fields: [quoteId], references: [id], onDelete: SetNull)
+  project             Project              @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  uploadedBy          User?                @relation("InvoiceUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
+  budgetLine          BudgetLine?          @relation(fields: [budgetLineId], references: [id], onDelete: SetNull)
+  quote               Quote?               @relation(fields: [quoteId], references: [id], onDelete: SetNull)
+  talentPipelineItems TalentPipelineItem[]
 
   @@index([projectId, status])
   @@index([projectId, uploadedById, status])
@@ -294,15 +297,70 @@ model Vendor {
   id                   String    @id @default(cuid())
   name                 String
   normalizedName       String    @unique
+  contactType          String    @default("PRESTA") // INFLUENCE | UEFN | PRESTA
+  specialty            String?
+  agency               String?
+  contactPerson        String?
   email                String?
+  phone                String?
+  discord              String?
   siret                String?
   category             String?
+  rateRange            String?
+  rating               Int?
+  mediaKitDriveId      String?
+  mediaKitUrl          String?
+  pastProjectsJson     String    @default("[]")
+  ownerName            String?
+  notes                String?
+  sourceSheet          String?
   vigilanceDriveFileId String?
   vigilanceFilename    String?
   vigilanceIssuedAt    DateTime?
   vigilanceExpiresAt   DateTime?
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
+
+  pipelineItems TalentPipelineItem[]
+
+  @@index([contactType])
+}
+
+model TalentPipelineItem {
+  id             String    @id @default(cuid())
+  projectId      String
+  vendorId       String?
+  name           String
+  itemType       String    @default("INFLUENCE") // INFLUENCE | PRESTA
+  agency         String?
+  platform       String?
+  deliverable    String
+  stage          String    @default("BRIEF") // BRIEF | CONTRAT | TOURNAGE | VALIDATION | PUBLIE | SPARK | FACTURE
+  sortOrder      Int       @default(0)
+  shootDate      String?
+  publishDate    String?
+  feeHt          Float     @default(0)
+  contractSigned Boolean   @default(false)
+  sparkCode      String?
+  contentUrl     String?
+  budgetLineId   String?
+  invoiceId      String?
+  driveFolderId  String?
+  briefDocId     String?
+  briefDocUrl    String?
+  notes          String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  project    Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  vendor     Vendor?     @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  budgetLine BudgetLine? @relation(fields: [budgetLineId], references: [id], onDelete: SetNull)
+  invoice    Invoice?    @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+
+  @@index([projectId, stage])
+  @@index([projectId, vendorId])
+  @@index([budgetLineId])
+  @@index([invoiceId])
 }
 
 model RetroTask {

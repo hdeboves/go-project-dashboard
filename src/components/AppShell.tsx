@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   AlertTriangle,
   BarChart3,
+  BookUser,
   Calendar,
   ChevronDown,
   Eye,
@@ -27,6 +28,7 @@ import {
   Settings,
   Share2,
   ShieldCheck,
+  Sparkles,
   Sun,
   UserCircle2,
   Users,
@@ -58,6 +60,7 @@ import { showToast } from "@/lib/toast";
 const NAV_PILOTAGE = [
   { href: "/", label: "Fiche projet", icon: Home },
   { href: "/retroplanning", label: "Tâches & Planning", icon: GanttChartSquare },
+  { href: "/talents", label: "Talents & Prod", icon: Sparkles },
   { href: "/calendar", label: "Agenda", icon: Calendar },
 ] as const;
 
@@ -76,9 +79,11 @@ const PAGE_TITLES: Record<string, string> = {
   "/": "Fiche projet",
   "/projects": "Vue d'ensemble (Tous les projets)",
   "/retroplanning": "Tâches & Planning",
+  "/talents": "Talents & Prod",
+  "/directory": "Annuaire & URSSAF",
   "/budget": "Budget",
   "/drive": "Fichiers Drive",
-  "/meetings": "Comptes rendus Krisp",
+  "/meetings": "Comptes rendus · Krisp & Meet",
   "/calendar": "Agenda & Rappels",
   "/weeklys": "Weeklys Clients",
   "/reporting": "Reporting Bilan",
@@ -684,8 +689,37 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {renderNavGroup("Livrables Client", NAV_CLIENT)}
           </nav>
 
-          {/* Footer: Équipe & Admin, Profil, Paramètres, PROD protégé */}
+          {/* Footer: Annuaire & URSSAF, Équipe & Admin, Profil, Paramètres, PROD protégé */}
           <div className="space-y-0.5 border-t border-[var(--go-border)] p-2.5">
+            <Link
+              href="/directory"
+              title="Annuaire Influenceurs, Créateurs UEFN, Prestataires & Coffre URSSAF"
+              onClick={() => setMobileOpen(false)}
+              className={`flex items-center rounded-xl px-2.5 py-2 text-[13px] transition-colors ${
+                sidebarCollapsed
+                  ? "justify-between lg:justify-center lg:px-0"
+                  : "justify-between"
+              } ${
+                pathname === "/directory"
+                  ? "go-nav-active font-semibold"
+                  : "font-medium text-[var(--go-text-secondary)] hover:bg-[var(--go-surface-subtle)] hover:text-[var(--go-text)]"
+              }`}
+            >
+              <span className="flex min-w-0 items-center gap-2.5">
+                <BookUser
+                  className={`h-4 w-4 shrink-0 ${
+                    pathname === "/directory"
+                      ? "text-[var(--go-primary)]"
+                      : "text-[var(--go-muted)]"
+                  }`}
+                  aria-hidden="true"
+                />
+                <span className={`truncate ${sidebarCollapsed ? "lg:hidden" : ""}`}>
+                  Annuaire &amp; URSSAF
+                </span>
+              </span>
+            </Link>
+
             <Link
               href="/team"
               title="Annuaire équipe, rôles admin & backups hebdomadaires"
